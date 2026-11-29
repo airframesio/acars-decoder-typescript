@@ -55,7 +55,7 @@ export class CBand extends DecoderPlugin {
     if (decoded.decoded) {
       ResultFormatter.flightNumber(
         decodeResult,
-        cband.groups.airline + Number(cband.groups.number),
+        `${cband.groups.airline}${cband.groups.number}`,
       );
       decodeResult.decoded = true;
       decodeResult.decoder.decodeLevel = decoded.decoder.decodeLevel;
