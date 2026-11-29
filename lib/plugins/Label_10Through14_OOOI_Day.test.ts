@@ -96,7 +96,7 @@ describe('Labels 10-14 OOOI reports with day and HHMMSS (JAL, ANA)', () => {
 
     expect(result.decoded).toBe(true);
     expect(result.decoder.name).toBe('c-band-label-10-14-oooi-day');
-    expect(result.raw.flight_number).toBe('JL111');
+    expect(result.raw.flight_number).toBe('JL0111');
     expect(result.raw.out_time).toBe(37 * 60 + 18);
   });
 

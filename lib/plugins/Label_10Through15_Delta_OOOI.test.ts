@@ -127,7 +127,7 @@ describe('Labels 10-15 Delta OOOI reports', () => {
     expect(result.decoder.name).toBe('c-band-label-10-15-delta-oooi');
     expect(result.raw.arrival_icao).toBe('NZAA');
     expect(result.raw.on_time).toBe(19 * 3600 + 47 * 60);
-    expect(result.raw.flight_number).toBe('DL65');
+    expect(result.raw.flight_number).toBe('DL0065');
     expect(
       result.formatted.items.filter((i) => i.type === 'flight_number'),
     ).toHaveLength(1);
