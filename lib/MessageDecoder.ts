@@ -92,6 +92,7 @@ const pluginClasses = [
   Plugins.Arinc622Cpdlc,
   Plugins.Arinc622_Text,
   Plugins.Label_H1_76401,
+  Plugins.Label_H1_A01,
   Plugins.Label_H1_A02,
   Plugins.Label_H1_ATIS,
   Plugins.Label_H1_EZF,
