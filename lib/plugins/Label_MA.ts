@@ -44,7 +44,6 @@ export class Label_MA extends DecoderPlugin {
         miamResult.message.data.complete &&
         messageText
       ) {
-        decodeResult.decoder.decodeLevel = 'full';
         const decoded = this.decoder.decode(
           {
             label: miamResult.message.data.acars.label,
@@ -55,11 +54,13 @@ export class Label_MA extends DecoderPlugin {
         );
 
         if (decoded.decoded) {
-          // decodeResult.decoder.decodeLevel = decoded.decoder.decodeLevel;
+          decodeResult.decoder.decodeLevel = decoded.decoder.decodeLevel;
           decodeResult.raw = { ...decodeResult.raw, ...decoded.raw };
           decodeResult.formatted.items.push(...decoded.formatted.items);
           decodeResult.remaining = decoded.remaining;
         } else {
+          // Wrapper decoded, but the inner content did not
+          decodeResult.decoder.decodeLevel = 'partial';
           ResultFormatter.text(decodeResult, messageText);
           decodeResult.remaining = { text: messageText };
         }

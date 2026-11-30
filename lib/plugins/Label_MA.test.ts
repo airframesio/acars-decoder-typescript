@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, test } from '@jest/globals';
+import { beforeEach, describe, expect, jest, test } from '@jest/globals';
 import { MessageDecoder } from '../MessageDecoder';
 import { Label_MA } from './Label_MA';
 
@@ -50,6 +50,45 @@ describe('Label_MA', () => {
     expect(decodeResult.raw.tail).toBe('ET-BAY');
     expect(decodeResult.remaining.text).toBe('A350,000243,1,1,');
     expect(decodeResult.formatted.items.length).toBe(3);
+  });
+
+  test('reports partial when the inner message fails to decode', () => {
+    const decoder = new MessageDecoder();
+    const localPlugin = new Label_MA(decoder);
+    message.text =
+      "T02!<<,:/k.E`;FOV@!'s.16q6R+p(RK,|D2ujNJhRah?_qrNftWiI-V,@*RQs,tn,FYN$/V1!gNIc6CO;$D,1:.4?dF952;>XP$\"B\"Ok-Fr'0^k?rP]3&UGoPX;\\<F`1mQ_(5_Z\\J01]+t9T9eu6ecjOlC7.H):6MAR4XuqGajJRp&=T3T7j1ipU;'tGF-f0nNn,XY\\/!!G&F*18E3l:kWakhBW\"b31<%oM6)jcY9:;p2\\5E'k3Yr1,d";
+    const innerFailure = decoder.decode({ label: 'ZZ', text: 'NO MATCH' });
+    const spy = jest
+      .spyOn(decoder, 'decode')
+      .mockReturnValueOnce({ ...innerFailure, decoded: false });
+
+    const decodeResult = localPlugin.decode(message);
+
+    expect(spy).toHaveBeenCalledTimes(1);
+    expect(decodeResult.decoded).toBe(true);
+    expect(decodeResult.decoder.decodeLevel).toBe('partial');
+    expect(decodeResult.remaining.text).toBe(spy.mock.calls[0][0].text);
+  });
+
+  test('propagates partial level from a successful inner decode', () => {
+    const decoder = new MessageDecoder();
+    const localPlugin = new Label_MA(decoder);
+    message.text =
+      "T02!<<,:/k.E`;FOV@!'s.16q6R+p(RK,|D2ujNJhRah?_qrNftWiI-V,@*RQs,tn,FYN$/V1!gNIc6CO;$D,1:.4?dF952;>XP$\"B\"Ok-Fr'0^k?rP]3&UGoPX;\\<F`1mQ_(5_Z\\J01]+t9T9eu6ecjOlC7.H):6MAR4XuqGajJRp&=T3T7j1ipU;'tGF-f0nNn,XY\\/!!G&F*18E3l:kWakhBW\"b31<%oM6)jcY9:;p2\\5E'k3Yr1,d";
+    const inner = decoder.decode({ label: 'ZZ', text: 'NO MATCH' });
+    const spy = jest.spyOn(decoder, 'decode').mockReturnValueOnce({
+      ...inner,
+      decoded: true,
+      decoder: { ...inner.decoder, decodeLevel: 'partial' },
+      remaining: { text: 'LEFTOVER' },
+    });
+
+    const decodeResult = localPlugin.decode(message);
+
+    expect(spy).toHaveBeenCalledTimes(1);
+    expect(decodeResult.decoded).toBe(true);
+    expect(decodeResult.decoder.decodeLevel).toBe('partial');
+    expect(decodeResult.remaining.text).toBe('LEFTOVER');
   });
 
   test('decodes twice', () => {
