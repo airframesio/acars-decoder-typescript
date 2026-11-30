@@ -1,11 +1,12 @@
 import { DecoderPlugin } from '../DecoderPlugin';
 import { DecodeResult, Message, Options } from '../DecoderPluginInterface';
 import {
-  dmuCodeItems,
-  DmuMassUnit,
-  dmuMassUnit,
-  parseDmuC1,
-} from '../utils/airbus_dmu';
+  isCcTime,
+  isMasked,
+  parseCcFields,
+  parseCutSegment,
+  rejoinSplitCc,
+} from '../utils/acms_cc';
 import { CoordinateUtils } from '../utils/coordinate_utils';
 import { ResultFormatter } from '../utils/result_formatter';
 
@@ -302,6 +303,10 @@ const GROUPS: Group[] = [
   },
 ];
 
+// unit configuration (C1 field 4): gross weight and fuel flow units
+const POUNDS = ['09', '11'];
+const KILOGRAMS = ['42', '45', '46'];
+
 const NOT_AVAILABLE = /^[X-]+$/;
 const NUMBER = /^[N-]?\d+$/;
 const BLOCK = /^(CC|C1|CE|CN|EC|EE|N1|N2|S1|S2|T1|T2|V[1-8]|X[1-7])(.*)$/;
@@ -339,21 +344,68 @@ export class Label_H1_A02 extends DecoderPlugin {
       return this.failUnknown(decodeResult, message.text, options);
     }
 
-    // a complete report ends with '/'; a copy of the first block alone is cut short
+    // A complete report ends with '/'. Without it the final segment was cut by
+    // the 220-character ARINC 618 block limit, and its last field may be a
+    // partial value.
     const cut = !text.endsWith('/');
+    const segments = parts.slice(2);
+    const cutIndex = cut
+      ? segments.reduce((last, s, i) => (s === '' ? last : i), -1)
+      : -1;
     const blocks: Record<string, string[]> = {};
     const unknown: string[] = [];
-    parts.slice(2).forEach((part, i, all) => {
+    let ccRaw: string | undefined;
+    let truncatedLastValue: string | undefined;
+    let truncatedLastBlockId: string | undefined;
+    let reportTruncated = false;
+
+    segments.forEach((part, i) => {
       if (part === '') return;
       const m = part.match(BLOCK);
-      // a block sent twice keeps its first copy
-      if (!m || (cut && i === all.length - 1) || blocks[m[1]]) {
-        unknown.push(part);
+
+      // Final segment of a cut report: decode only fields proven complete.
+      if (m && !blocks[m[1]] && i === cutIndex) {
+        const cutSegment = parseCutSegment(part, BLOCK);
+        if (!cutSegment || blocks[cutSegment.id]) {
+          unknown.push(part);
+          return;
+        }
+        blocks[cutSegment.id] = cutSegment.fields;
+        if (cutSegment.id === 'CC') ccRaw = part;
+        reportTruncated = true;
+        if (cutSegment.truncatedLastValue !== undefined) {
+          truncatedLastValue = cutSegment.truncatedLastValue;
+          truncatedLastBlockId = cutSegment.id;
+        }
         return;
       }
-      const fields = m[2].split(',');
-      if (fields[fields.length - 1] === '') fields.pop();
-      blocks[m[1]] = fields;
+
+      if (m) {
+        // a block sent twice keeps its first copy
+        if (blocks[m[1]]) {
+          unknown.push(part);
+          return;
+        }
+        blocks[m[1]] = this.fields(m[2]);
+        if (m[1] === 'CC') ccRaw = part;
+        return;
+      }
+
+      // Not a block id: try to repair a CC registration whose dash was sent
+      // as '/' (EI-DEI emits `CCEI/DEI,…`). The repaired block must pass the
+      // strict six-field shape, so a date-like value is never accepted.
+      if (ccRaw !== undefined && blocks['CC'] && blocks['CC'].length < 6) {
+        const repaired = rejoinSplitCc(ccRaw, part);
+        const repairedMatch = repaired?.match(BLOCK);
+        if (repaired && repairedMatch && repairedMatch[1] === 'CC') {
+          blocks['CC'] = this.fields(repairedMatch[2]);
+          ccRaw = repaired;
+          // The rejoin consumed the cut final segment: the report is still cut.
+          if (i === cutIndex) reportTruncated = true;
+          return;
+        }
+      }
+      unknown.push(part);
     });
     if (Object.keys(blocks).length === 0 && unknown.length === 0) {
       return this.failUnknown(decodeResult, message.text, options);
@@ -376,9 +428,7 @@ export class Label_H1_A02 extends DecoderPlugin {
     );
 
     this.flight(decodeResult, blocks['CC']);
-    // Gross weight and fuel flow units follow from the gross weight value (CE field 5).
-    const unit = dmuMassUnit(blocks['CE']?.[4] ?? '');
-    unknown.push(...this.codes(decodeResult, blocks['C1'], unit));
+    const config = this.codes(decodeResult, blocks['C1']);
     const iae = blocks['CE']?.[6]?.startsWith('I') ?? false;
 
     for (const group of GROUPS) {
@@ -407,7 +457,7 @@ export class Label_H1_A02 extends DecoderPlugin {
           continue;
         }
         if (field.key === 'gross_weight' || field.key === 'fuel_flow') {
-          this.unitField(decodeResult, field, values, unit);
+          this.unitField(decodeResult, field, values, config);
         } else if (field.key === 'longitude' || field.key === 'latitude') {
           // the pair of position fields is shown once, as a position
           if (field.key === 'latitude')
@@ -418,53 +468,149 @@ export class Label_H1_A02 extends DecoderPlugin {
       }
     }
 
+    if (truncatedLastValue !== undefined) {
+      ResultFormatter.raw(
+        decodeResult,
+        'truncated_last_value',
+        'TRUNC',
+        `${truncatedLastBlockId ?? 'Block'} last value (possibly cut mid-field)`,
+        truncatedLastValue,
+      );
+    }
+    if (reportTruncated) {
+      ResultFormatter.raw(
+        decodeResult,
+        'report_truncated',
+        'TRUNCATED',
+        'Report Truncated',
+        'yes',
+        true,
+      );
+    }
+
     if (unknown.length > 0)
       ResultFormatter.unknownArr(decodeResult, unknown, '/');
     this.setDecodeLevel(decodeResult, true);
     return decodeResult;
   }
 
+  /** Splits a block payload on `,`, dropping one trailing empty field. */
+  private fields(value: string): string[] {
+    const fields = value.split(',');
+    if (fields[fields.length - 1] === '') fields.pop();
+    return fields;
+  }
+
   private flight(decodeResult: DecodeResult, cc: string[] | undefined) {
-    if (!cc) return;
-    // registration (some send it after a '.'), date (no year), time, origin, destination, flight
-    const [registration, date, time, origin, destination, flight] = cc;
-    if (registration)
-      ResultFormatter.tail(decodeResult, registration.replace(/^\.+/, ''));
-    if (date)
+    if (!cc || cc.length === 0) return;
+    const block = parseCcFields(cc);
+
+    // Never emit a date-like, masked or invalid first field as a tail.
+    if (block.registration) {
+      ResultFormatter.tail(decodeResult, block.registration);
+    } else if (block.firstField !== undefined) {
+      ResultFormatter.raw(
+        decodeResult,
+        'cc_first_field',
+        'CC0',
+        'CC First Field (not a tail)',
+        block.firstField,
+      );
+    }
+    if (block.date) {
       ResultFormatter.raw(
         decodeResult,
         'report_date',
         'DATE',
         'Report Date',
-        date,
+        block.date,
       );
-    if (time && /^([01]\d|2[0-3])[0-5]\d[0-5]\d$/.test(time)) {
-      ResultFormatter.raw(
-        decodeResult,
-        'report_time',
-        'TIME',
-        'Report Time',
-        `${time.slice(0, 2)}:${time.slice(2, 4)}:${time.slice(4, 6)}`,
-        time,
-      );
-    } else if (time) {
-      ResultFormatter.unknown(decodeResult, time, '/');
     }
-    if (origin) ResultFormatter.departureAirport(decodeResult, origin);
-    if (destination) ResultFormatter.arrivalAirport(decodeResult, destination);
-    if (flight) ResultFormatter.flightNumber(decodeResult, flight);
+    if (block.time !== undefined) {
+      if (isCcTime(block.time)) {
+        ResultFormatter.raw(
+          decodeResult,
+          'report_time',
+          'TIME',
+          'Report Time',
+          `${block.time.slice(0, 2)}:${block.time.slice(2, 4)}:${block.time.slice(4, 6)}`,
+          block.time,
+        );
+      } else {
+        ResultFormatter.unknown(decodeResult, block.time, '/');
+      }
+    }
+    if (block.origin) {
+      ResultFormatter.departureAirport(decodeResult, block.origin);
+    }
+    if (block.destination) {
+      ResultFormatter.arrivalAirport(decodeResult, block.destination);
+    }
+    if (block.flight) {
+      ResultFormatter.flightNumber(decodeResult, block.flight);
+    }
+    for (const value of block.invalid) {
+      ResultFormatter.unknown(decodeResult, value, '/');
+    }
   }
 
-  /** C1: flight phase, report counter, trigger, pack flows, bleed and APU valves */
+  /** C1: flight phase, CNT, trigger code, unit configuration, bleed and APU flags */
   private codes(
     decodeResult: DecodeResult,
     c1: string[] | undefined,
-    unit: DmuMassUnit | undefined,
-  ): string[] {
-    if (!c1) return [];
-    const codes = parseDmuC1(`C1${c1.join(',')}`, '02');
-    if (!codes) return [`C1${c1.join(',')}`];
-    return dmuCodeItems(decodeResult, codes, unit);
+  ): string | undefined {
+    if (!c1) return undefined;
+    const [phase, cnt, code, config, ...bleed] = c1;
+    if (phase)
+      ResultFormatter.raw(
+        decodeResult,
+        'flight_phase',
+        'PH',
+        'Flight Phase (PH)',
+        phase,
+      );
+    // constant on unrelated aircraft, so not the report counter it is documented as
+    if (cnt)
+      ResultFormatter.raw(
+        decodeResult,
+        'cnt',
+        'CNT',
+        'CNT (not a report counter)',
+        cnt,
+      );
+    if (code)
+      ResultFormatter.raw(
+        decodeResult,
+        'trigger_code',
+        'CODE',
+        'Report Trigger Code',
+        code,
+      );
+    if (config) {
+      const units = POUNDS.includes(config)
+        ? 'pounds'
+        : KILOGRAMS.includes(config)
+          ? 'kilograms'
+          : 'units not sent';
+      ResultFormatter.raw(
+        decodeResult,
+        'unit_config',
+        'UNITS',
+        'Unit Configuration',
+        `${config} (${units})`,
+        config,
+      );
+    }
+    if (bleed.length > 0) {
+      ResultFormatter.raw(
+        decodeResult,
+        'bleed_apu',
+        'BLEED',
+        'Bleed Status and APU',
+        bleed.join(','),
+      );
+    }
+    return config;
   }
 
   private field(decodeResult: DecodeResult, field: Field, values: string[]) {
@@ -491,26 +637,25 @@ export class Label_H1_A02 extends DecoderPlugin {
   }
 
   /**
-   * Gross weight (x100 lb or x10 kg) and fuel flow per engine (x10 lb/h or x1 kg/h), in the
-   * unit the gross weight value shows. Without one the values are shown as sent.
+   * Gross weight (x100 lb or x10 kg) and fuel flow per engine (x10 lb/h or x1 kg/h): the unit
+   * configuration picks the units. Without a known one the values are shown as sent.
    */
   private unitField(
     decodeResult: DecodeResult,
     field: Field,
     values: string[],
-    unit: DmuMassUnit | undefined,
+    config: string | undefined,
   ) {
     const weight = field.key === 'gross_weight';
-    const scale: Scale | undefined =
-      unit === 'lb'
+    const scale: Scale | undefined = POUNDS.includes(config ?? '')
+      ? weight
+        ? { multiplier: 100, decimals: 0, unit: ' lb' }
+        : { multiplier: 10, decimals: 0, unit: ' lb/h' }
+      : KILOGRAMS.includes(config ?? '')
         ? weight
-          ? { multiplier: 100, decimals: 0, unit: ' lb' }
-          : { multiplier: 10, decimals: 0, unit: ' lb/h' }
-        : unit === 'kg'
-          ? weight
-            ? { multiplier: 10, decimals: 0, unit: ' kg' }
-            : { decimals: 0, unit: ' kg/h' }
-          : undefined;
+          ? { multiplier: 10, decimals: 0, unit: ' kg' }
+          : { decimals: 0, unit: ' kg/h' }
+        : undefined;
     if (scale) {
       this.field(decodeResult, { ...field, scale }, values);
     } else {
@@ -518,7 +663,7 @@ export class Label_H1_A02 extends DecoderPlugin {
         decodeResult,
         {
           ...field,
-          label: `${field.label} (unscaled, unit not known)`,
+          label: `${field.label} (unscaled, unit configuration not sent)`,
         },
         values,
       );
@@ -531,6 +676,24 @@ export class Label_H1_A02 extends DecoderPlugin {
     present: string[],
     blocks: Record<string, string[]>,
   ) {
+    // A masked coordinate is information sent by the aircraft ("not available"),
+    // not an unknown value: report it explicitly instead of leaving it in
+    // remaining. An out-of-range coordinate is a different case (invalid value)
+    // and stays in remaining.
+    if (
+      present.some(
+        (b) => isMasked(blocks[b][1] ?? '') || isMasked(blocks[b][2] ?? ''),
+      )
+    ) {
+      decodeResult.raw.position = undefined;
+      decodeResult.formatted.items.push({
+        type: 'aircraft_position',
+        code: 'POS',
+        label: 'Aircraft Position',
+        value: 'not available (masked by aircraft)',
+      });
+      return;
+    }
     const positions = present.map((b) => {
       const lon = blocks[b][1]?.match(/^([EW])(\d{4})$/);
       const lat = blocks[b][2]?.match(/^([NS])(\d{3})$/);
