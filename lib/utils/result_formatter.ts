@@ -381,11 +381,11 @@ export class ResultFormatter {
   }
 
   static temperature(decodeResult: DecodeResult, value: string) {
-    if (value.length === 0) {
+    if (value.trim().length === 0) {
       return;
     }
     const t = Number(value.replace('M', '-').replace('P', '+'));
-    if (isNaN(t)) {
+    if (!Number.isFinite(t)) {
       return;
     }
     decodeResult.raw.outside_air_temperature = t;
@@ -398,11 +398,11 @@ export class ResultFormatter {
   }
 
   static totalAirTemp(decodeResult: DecodeResult, value: string) {
-    if (value.length === 0) {
+    if (value.trim().length === 0) {
       return;
     }
     const t = Number(value.replace('M', '-').replace('P', '+'));
-    if (isNaN(t)) {
+    if (!Number.isFinite(t)) {
       return;
     }
     decodeResult.raw.total_air_temperature = t;

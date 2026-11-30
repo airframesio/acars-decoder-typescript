@@ -486,6 +486,25 @@ describe('ResultFormatter.temperature', () => {
     expect(decodeResult.raw.outside_air_temperature).toBeUndefined();
     expect(decodeResult.formatted.items).toHaveLength(0);
   });
+
+  test.each([' ', '\t', 'Infinity', '-Infinity'])(
+    'ignores invalid input %j',
+    (value) => {
+      const decodeResult = makeDecodeResult();
+      ResultFormatter.temperature(decodeResult, value);
+      expect(decodeResult.raw.outside_air_temperature).toBeUndefined();
+      expect(decodeResult.formatted.items).toHaveLength(0);
+    },
+  );
+
+  test.each([
+    { value: 'M25', expected: -25 },
+    { value: 'P12', expected: 12 },
+  ])('continues to parse $value', ({ value, expected }) => {
+    const decodeResult = makeDecodeResult();
+    ResultFormatter.temperature(decodeResult, value);
+    expect(decodeResult.raw.outside_air_temperature).toBe(expected);
+  });
 });
 
 describe('ResultFormatter.totalAirTemp', () => {
@@ -494,5 +513,24 @@ describe('ResultFormatter.totalAirTemp', () => {
     ResultFormatter.totalAirTemp(decodeResult, '----');
     expect(decodeResult.raw.total_air_temperature).toBeUndefined();
     expect(decodeResult.formatted.items).toHaveLength(0);
+  });
+
+  test.each([' ', '\t', 'Infinity', '-Infinity'])(
+    'ignores invalid input %j',
+    (value) => {
+      const decodeResult = makeDecodeResult();
+      ResultFormatter.totalAirTemp(decodeResult, value);
+      expect(decodeResult.raw.total_air_temperature).toBeUndefined();
+      expect(decodeResult.formatted.items).toHaveLength(0);
+    },
+  );
+
+  test.each([
+    { value: 'M25', expected: -25 },
+    { value: 'P12', expected: 12 },
+  ])('continues to parse $value', ({ value, expected }) => {
+    const decodeResult = makeDecodeResult();
+    ResultFormatter.totalAirTemp(decodeResult, value);
+    expect(decodeResult.raw.total_air_temperature).toBe(expected);
   });
 });
