@@ -478,3 +478,21 @@ describe('ResultFormatter.variableWind', () => {
     ]);
   });
 });
+
+describe('ResultFormatter.temperature', () => {
+  test('ignores non-numeric input instead of pushing "NaN degrees"', () => {
+    const decodeResult = makeDecodeResult();
+    ResultFormatter.temperature(decodeResult, '***');
+    expect(decodeResult.raw.outside_air_temperature).toBeUndefined();
+    expect(decodeResult.formatted.items).toHaveLength(0);
+  });
+});
+
+describe('ResultFormatter.totalAirTemp', () => {
+  test('ignores non-numeric input instead of pushing "NaN degrees"', () => {
+    const decodeResult = makeDecodeResult();
+    ResultFormatter.totalAirTemp(decodeResult, '----');
+    expect(decodeResult.raw.total_air_temperature).toBeUndefined();
+    expect(decodeResult.formatted.items).toHaveLength(0);
+  });
+});
