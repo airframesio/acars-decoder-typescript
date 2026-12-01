@@ -46,7 +46,6 @@ export class Arinc622_Text extends DecoderPlugin {
         'B0',
         'A1',
         'B1',
-        'A2',
         'B2',
         'A3',
         'A4',
@@ -77,6 +76,9 @@ export class Arinc622_Text extends DecoderPlugin {
     }
 
     this.envelope(result, env);
+    // H1 sublabel (`#M1B`, `- #M1B` -> `M1`).
+    const sublabel = env.prefix.match(/#([A-Z0-9]{2})/);
+    if (sublabel) ResultFormatter.sublabel(result, sublabel[1]);
     switch (env.imi) {
       case 'TI2':
         this.atis(result, parseAtis(env.text));
@@ -95,6 +97,11 @@ export class Arinc622_Text extends DecoderPlugin {
         else this.unparsed(result, env, options);
         break;
       }
+    }
+    // A failed CRC: the text may be the first blocks only, or damaged, and
+    // the four characters that did not match are still in it.
+    if (!env.crcOk && result.decoder.decodeLevel === 'full') {
+      this.setDecodeLevel(result, true, 'partial');
     }
     return result;
   }
@@ -143,21 +150,26 @@ export class Arinc622_Text extends DecoderPlugin {
         'ATIS Airport',
         atis.airport,
       );
+      if (atis.type) {
+        ResultFormatter.raw(
+          result,
+          'atis_type',
+          'ATIS_TYPE',
+          'ATIS Type',
+          atis.type,
+        );
+      } else {
+        ResultFormatter.unknown(result, atis.typeCode);
+      }
+      // Same key as Label_H1_ATIS: the display width, not a sequence.
       ResultFormatter.raw(
         result,
-        'atis_type',
-        'ATIS_TYPE',
-        'ATIS Type',
-        atis.type ?? atis.typeCode,
-      );
-      ResultFormatter.raw(
-        result,
-        'atis_request_code',
-        'ATIS_REQ',
-        'Request Code',
+        'atis_code',
+        'ATIS_CODE',
+        'Avionics Indicator',
         atis.code,
       );
-      this.setDecodeLevel(result, true, 'full');
+      this.setDecodeLevel(result, true);
       return;
     }
     if (atis.kind === 'other') {
@@ -430,7 +442,30 @@ export class Arinc622_Text extends DecoderPlugin {
       );
     if (c.remarks)
       ResultFormatter.raw(result, 'remarks', 'RMK', 'Remarks', c.remarks);
+    if (c.reclearance) {
+      ResultFormatter.raw(
+        result,
+        'clearance_reclearance',
+        'RECLR',
+        'Reclearance',
+        c.reclearance,
+      );
+    }
     ResultFormatter.text(result, c.text);
+    if (c.endOfMessage === false) {
+      // Shanwick ORCA 5.6: no END OF MESSAGE means the uplink lost data and
+      // the clearance must be ignored.
+      ResultFormatter.raw(
+        result,
+        'clearance_end_of_message',
+        'EOM',
+        'End of Message',
+        'Missing (clearance incomplete)',
+        false,
+      );
+      this.setDecodeLevel(result, true, 'partial');
+      return;
+    }
     this.setDecodeLevel(result, true, 'full');
   }
 }

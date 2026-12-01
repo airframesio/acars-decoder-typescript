@@ -23,18 +23,30 @@ export function fansJoined(text: string): string {
   return fansLines(text).join(' ').replace(/\s+/g, ' ');
 }
 
-/** `hhmm` + `yymmdd` to an ISO 8601 UTC time, or undefined. */
+/** A clock time `hhmm` (00:00 to 23:59). */
+export const HHMM = '(?:[01]\\d|2[0-3])[0-5]\\d';
+const HHMM_RE = new RegExp(`^${HHMM}$`);
+const HHMMSS_RE = new RegExp(`^${HHMM}[0-5]\\d$`);
+
+/** `hhmm` + `yymmdd` to an ISO 8601 UTC time, or undefined if not a real time. */
 export function fansTimestamp(
   hhmm: string,
   yymmdd: string,
 ): string | undefined {
-  const m = `${yymmdd}${hhmm}`.match(/^(\d\d)(\d\d)(\d\d)(\d\d)(\d\d)$/);
-  if (!m) return undefined;
-  const [, yy, mo, dd, hh, mi] = m;
-  if (+mo < 1 || +mo > 12 || +dd < 1 || +dd > 31 || +hh > 23 || +mi > 59) {
+  if (!HHMM_RE.test(hhmm) || !/^\d{6}$/.test(yymmdd)) return undefined;
+  const year = 2000 + +yymmdd.substring(0, 2);
+  const month = +yymmdd.substring(2, 4);
+  const day = +yymmdd.substring(4, 6);
+  // Date.UTC rolls 31 February over to March: a real day survives the trip.
+  const d = new Date(Date.UTC(year, month - 1, day));
+  if (
+    d.getUTCFullYear() !== year ||
+    d.getUTCMonth() !== month - 1 ||
+    d.getUTCDate() !== day
+  ) {
     return undefined;
   }
-  return `20${yy}-${mo}-${dd}T${hh}:${mi}:00Z`;
+  return `${year}-${yymmdd.substring(2, 4)}-${yymmdd.substring(4, 6)}T${hhmm.substring(0, 2)}:${hhmm.substring(2, 4)}:00Z`;
 }
 
 // ---------------------------------------------------------------------------
@@ -47,11 +59,14 @@ export interface AtisReport {
   /** ICAO (or the 3-letter FAA identifier some US services send). */
   airport?: string;
   type?: AtisType;
-  /** Information letter; undefined when the service says it is not available. */
+  /** Information letter, when the header has one. */
   letter?: string;
   /** Observation time `hhmm` (UTC) from the header or the first `hhmmZ`. */
   time?: string;
-  /** False for `INFORMATION NOT AVAILABLE` and contract terminations. */
+  /**
+   * False when the opening lines say `INFORMATION NOT AVAILABLE` or
+   * `CONTRACT TERMINATED`.
+   */
   available: boolean;
   /** Text after the header line. */
   text: string;
@@ -59,7 +74,10 @@ export interface AtisReport {
 
 export interface AtisRequest {
   kind: 'request';
-  /** Request code as sent (`024`). */
+  /**
+   * ARINC 623 avionics indicator as sent (`024`): the line width the uplink
+   * should wrap at, not a sequence number.
+   */
   code: string;
   airport: string;
   type?: AtisType;
@@ -82,15 +100,19 @@ const ATIS_TYPE: Record<string, AtisType> = {
   COM: 'combined',
   A: 'arrival',
   D: 'departure',
+  E: 'enroute',
+  C: 'combined',
 };
 
 // `YSSY ARR ATIS U`, `PHL  DEP ATIS V`, `EGCC ARR ATIS O 2110Z`, `LBSF ATIS J
 // 1300Z`, `EIDW ATIS ARR X 1529Z.`, `KSLC ATIS INFO X 1654Z.`, `KLGA ARR ATIS`
-const ATIS_HEADER =
-  /^([A-Z]{3,4})\s+(?:(ARR|DEP|ENR|COM)\s+)?(?:D-)?ATIS(?:\s+(ARR|DEP))?(?:\s+INFO(?:RMATION)?)?(?:\s+([A-Z])(?=\s|\.|$))?(?:\s+(\d{4})Z)?/;
+const ATIS_HEADER = new RegExp(
+  `^([A-Z]{3,4})\\s+(?:(ARR|DEP|ENR|COM)\\s+)?(?:D-)?ATIS(?:\\s+(ARR|DEP))?(?:\\s+INFO(?:RMATION)?)?(?:\\s+([A-Z])(?=\\s|\\.|$))?(?:\\s+(${HHMM})Z)?`,
+);
 // `ATIS YPPH O  011048`
-const ATIS_HEADER_AIRPORT_AFTER =
-  /^ATIS\s+([A-Z]{4})(?:\s+([A-Z])(?=\s|$))?(?:\s+\d\d(\d{4})(?=\s|$))?/;
+const ATIS_HEADER_AIRPORT_AFTER = new RegExp(
+  `^ATIS\\s+([A-Z]{4})(?:\\s+([A-Z])(?=\\s|$))?(?:\\s+\\d\\d(${HHMM})(?=\\s|$))?`,
+);
 // Request downlink: `024KDENA`, `024SFO A`
 const ATIS_REQUEST = /^(\d{3})([A-Z]{4}|[A-Z]{3} )([A-Z])$/;
 
@@ -118,13 +140,13 @@ export function parseAtis(text: string): AtisMessage {
   const h2 = h ? null : first.match(ATIS_HEADER_AIRPORT_AFTER);
   if (h) {
     airport = h[1];
+    // No ARR/DEP/ENR/COM: the header does not say, which is not COM.
     const t = h[2] || h[3];
-    type = t ? ATIS_TYPE[t] : 'combined';
+    type = t ? ATIS_TYPE[t] : undefined;
     letter = h[4];
     time = h[5];
   } else if (h2) {
     airport = h2[1];
-    type = 'combined';
     letter = h2[2];
     time = h2[3];
   } else {
@@ -139,11 +161,11 @@ export function parseAtis(text: string): AtisMessage {
     if (t) time = t[1] + t[2];
   }
   const joined = fansJoined(body);
+  // A missing letter is not a status (it may have wrapped to the next line).
+  // Only the opening lines: the ATIS text itself says NOT AVAILABLE about
+  // runways and navaids.
   const available =
-    letter !== undefined &&
     !/\b(INFORMATION NOT ?AVAILABLE|CONTRACT TERMINATED)\b/.test(
-      // Only the opening lines: the ATIS text itself says NOT AVAILABLE about
-      // runways and navaids.
       joined.substring(0, 80),
     );
   return {
@@ -202,17 +224,23 @@ export interface AfnMessage {
   unknown: string[];
 }
 
-// `N56147W168119`: degrees, minutes and tenths.
+// `N56147W168119`: degrees, minutes and tenths (ARINC 623 Table 1-3A ranges;
+// anything outside them is not a position).
 function afnPosition(
   s: string,
 ): { latitude: number; longitude: number } | undefined {
   const m = s.match(/^([NS])(\d{2})(\d{2})(\d)([EW])(\d{3})(\d{2})(\d)$/);
   if (!m) return undefined;
-  const lat = +m[2] + (+m[3] + +m[4] / 10) / 60;
-  const lon = +m[6] + (+m[7] + +m[8] / 10) / 60;
+  const latMin = +m[3] + +m[4] / 10;
+  const lonMin = +m[7] + +m[8] / 10;
+  if (+m[3] > 59 || +m[7] > 59) return undefined;
+  if (+m[2] > 90 || (+m[2] === 90 && latMin > 0)) return undefined;
+  if (+m[6] > 180 || (+m[6] === 180 && lonMin > 0)) return undefined;
+  const lat = +m[2] + latMin / 60;
+  const lon = +m[6] + lonMin / 60;
   return {
-    latitude: Math.round((m[1] === 'S' ? -lat : lat) * 1e4) / 1e4,
-    longitude: Math.round((m[5] === 'W' ? -lon : lon) * 1e4) / 1e4,
+    latitude: m[1] === 'S' ? -lat : lat,
+    longitude: m[5] === 'W' ? -lon : lon,
   };
 }
 
@@ -227,14 +255,23 @@ export function parseAfn(text: string): AfnMessage | undefined {
       case 'FMH':
         if (f[0]) msg.flight = f[0].trim();
         if (f[1]) msg.registration = f[1].replace(/^\.+/, '').trim();
-        if (f[2]) msg.icaoAddress = f[2];
-        if (f[3]) msg.time = f[3];
+        if (f[2]) {
+          if (/^[0-9A-F]{6}$/.test(f[2])) msg.icaoAddress = f[2];
+          else msg.unknown.push(f[2]);
+        }
+        if (f[3]) {
+          if (HHMMSS_RE.test(f[3])) msg.time = f[3];
+          else msg.unknown.push(f[3]);
+        }
         break;
       case 'FPO': {
         msg.type = 'contact';
         const p = afnPosition(f[0]);
         if (p) msg.position = p;
         else msg.unknown.push(g);
+        // The value after the position (`,0` on every logon seen) is not
+        // documented: kept as unknown until it is.
+        if (p) msg.unknown.push(...f.slice(1));
         break;
       }
       case 'FCO':
@@ -320,18 +357,28 @@ export interface Clearance {
   /** `hhmm` slot times. */
   ctot?: string;
   tsat?: string;
-  /** Oceanic: entry fix time `hhmm`, Mach (`0.83`), NAT track letter, route. */
+  /**
+   * Oceanic: entry fix time `hhmm`, Mach (`0.83`; sent in hundredths, `M083`),
+   * NAT track (`C`, or the word some centers send, `FOXTROT`), route as sent.
+   */
   entryTime?: string;
   mach?: string;
   track?: string;
   route?: string;
-  /** RCL / FSM free text: remarks, or the status lines. */
+  /** RCL / FSM free text, or the `ATC/` instructions of an oceanic clearance. */
   remarks?: string;
+  /** Oceanic: reclearance number (`RECLEARANCE 1`). */
+  reclearance?: string;
+  /**
+   * CLX / CLA: the `END OF MESSAGE` trailer is there. Without it the uplink
+   * lost data and the clearance must be ignored (Shanwick ORCA 5.6).
+   */
+  endOfMessage?: boolean;
   /** FSM: the message the status is about (`RCD`, `CDA`, `RCL`, `ATIS`). */
   subject?: string;
   /** FSM: `RECEIVED`, `REJECTED`, ... */
   status?: string;
-  /** Text as sent, after the header. */
+  /** The whole message text as sent (header included), trimmed. */
   text: string;
 }
 
@@ -343,12 +390,22 @@ function first(re: RegExp, s: string): string | undefined {
   return m ? m[1] : undefined;
 }
 
+/** Oceanic Mach is sent in hundredths: `080` is 0.80, `100` is 1.00. */
+function oceanicMach(hundredths: string): string {
+  return (parseInt(hundredths, 10) / 100).toFixed(2);
+}
+
+const NAT_TRACK =
+  '[A-Z]|ALPHA|BRAVO|CHARLIE|DELTA|ECHO|FOXTROT|GOLF|HOTEL|INDIA|JULIETT|KILO|LIMA|MIKE|NOVEMBER|OSCAR|PAPA|QUEBEC|ROMEO|SIERRA|TANGO|UNIFORM|VICTOR|WHISKEY|XRAY|YANKEE|ZULU';
+
 export function parseClearance(text: string): Clearance | undefined {
   const joined = fansJoined(text);
 
   // RCL 040 / DAL31-PIKIL/1427 M081F340 / -RMK/MAX FL350
   const rcl = joined.match(
-    /^RCL\s+(\d{3})\s+([A-Z0-9]{2,8})-([A-Z0-9]{2,11})\/(\d{4})\s+M(\d{3})F(\d{3})(?:\s+-RMK\/(.*))?$/,
+    new RegExp(
+      `^RCL\\s+(\\d{3})\\s+([A-Z0-9]{2,8})-([A-Z0-9]{2,11})\\/(${HHMM})\\s+M(\\d{3})F(\\d{3})(?:\\s+-RMK\\/(.*))?$`,
+    ),
   );
   if (rcl) {
     return {
@@ -357,7 +414,7 @@ export function parseClearance(text: string): Clearance | undefined {
       flight: rcl[2],
       via: rcl[3],
       entryTime: rcl[4],
-      mach: `0.${rcl[5].replace(/^0/, '')}`,
+      mach: oceanicMach(rcl[5]),
       altitude: `F${rcl[6]}`,
       ...(rcl[7] ? { remarks: rcl[7].trim() } : {}),
       text: text.trim(),
@@ -404,14 +461,15 @@ export function parseClearance(text: string): Clearance | undefined {
   }
   c.runway = first(/\bOFF (\d{2}[LRC]?)\b/, body);
   c.via = first(/\bVIA ([A-Z0-9]{2,})\b/, body);
-  c.squawk = first(/\bSQUAWK (\d{4})\b/, body);
+  // Squawk digits are octal.
+  c.squawk = first(/\bSQUAWK ([0-7]{4})\b/, body);
   c.frequency = first(
     /\b(?:NEXT|AIRBORNE|DEP(?:ARTURE)?) FREQ (\d{3}\.\d{1,3})\b/,
     body,
   );
   c.atis = first(/\bATIS ([A-Z])\b/, body);
-  c.ctot = first(/\bCTOT (\d{4})\b/, body);
-  c.tsat = first(/\bTSAT (\d{4})\b/, body);
+  c.ctot = first(new RegExp(`\\bCTOT (${HHMM})\\b`), body);
+  c.tsat = first(new RegExp(`\\bTSAT (${HHMM})\\b`), body);
   c.altitude =
     first(/\bMNTN (F\d{3})\b/, body) ??
     first(/\bCLRD (FL\d{3})\b/, body) ??
@@ -424,17 +482,26 @@ export function parseClearance(text: string): Clearance | undefined {
     first(/\bOFF \d{2}[LRC]? (\d{3,5} FT)\b/, body);
 
   if (c.messageType === 'CLX' || c.messageType === 'CLA') {
-    const fm = body.match(/\bFM ([A-Z0-9]+)\/(\d{4}) MNTN F(\d{3}) M(\d{3})\b/);
+    const fm = body.match(
+      new RegExp(`\\bFM ([A-Z0-9]+)\\/(${HHMM}) MNTN F(\\d{3}) M(\\d{3})\\b`),
+    );
     if (fm) {
       c.entryTime = fm[2];
       c.altitude = `F${fm[3]}`;
-      c.mach = `0.${fm[4].replace(/^0/, '')}`;
+      c.mach = oceanicMach(fm[4]);
     }
-    c.track = first(/\bNAT ([A-Z])\b/, body);
+    c.track = first(new RegExp(`\\bNAT (${NAT_TRACK})\\b`), body);
     const route = body.match(
-      /\bVIA [A-Z0-9]+ (?:RANDOM ROUTE|NAT [A-Z]) (.*?) FM [A-Z0-9]+\//,
+      new RegExp(
+        `\\bVIA [A-Z0-9]+ (?:RANDOM ROUTE|NAT (?:${NAT_TRACK})) (.*?) FM [A-Z0-9]+\\/`,
+      ),
     );
     if (route) c.route = route[1].trim();
+    // `ATC/LEVEL CHANGE NOT BEFORE 1426 AT 53N015W`
+    const atc = body.match(/\bATC\/(.*?)(?= RECLEARANCE \d| END OF MESSAGE|$)/);
+    if (atc) c.remarks = atc[1].trim();
+    c.reclearance = first(/\bRECLEARANCE (\d+)\b/, body);
+    c.endOfMessage = /\bEND OF MESSAGE\b/.test(body);
   }
 
   for (const k of Object.keys(c) as (keyof Clearance)[]) {
