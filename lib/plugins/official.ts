@@ -98,3 +98,4 @@ export * from './Label_81_TRAKK';
 export * from './Label_FPR';
 export * from './Label_C1_Part117';
 export * from './Label_C1_LoadInfo';
+export * from './Arinc622_Text';
