@@ -78,6 +78,15 @@ describe('parseArinc622', () => {
     expect(msg?.crcOk).toBe(true);
   });
 
+  test('message number and flight ID before an uplink sublabel', () => {
+    const msg = parseArinc622(
+      'F44AUP0024- #MD/A6 OAKODYA.ADS.50005B0807140A283050',
+    );
+    expect(msg?.prefix).toBe('F44AUP0024- #MD');
+    expect(msg?.mfi).toBe('A6');
+    expect(msg?.crcOk).toBe(true);
+  });
+
   test('no MFI without a sublabel', () => {
     expect(
       parseArinc622('/B6 OAKODYA.ADS.50005B0807140A283050'),

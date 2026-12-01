@@ -116,7 +116,7 @@ function adscDirection(
     if (l === 'B6') return true;
     if (l === 'A6') return false;
   }
-  if (prefix.startsWith('-')) return false;
+  if (/- ?#/.test(prefix)) return false;
   if (prefix.includes('#')) return true;
   return null;
 }
@@ -168,6 +168,16 @@ export class ADSC extends DecoderPlugin {
         downlink,
         disconnect,
       ));
+      // A header that names a direction the bytes do not use must not hide
+      // a clean decode the other way.
+      if (adsc.tags.length === 0) {
+        const other = Adsc.parseCounted(env.bytes, !downlink, disconnect);
+        if (other.message.tags.length > 0 && !other.message.err) {
+          downlink = !downlink;
+          adsc = other.message;
+          consumed = other.consumed;
+        }
+      }
     } else if (disconnect) {
       downlink = null;
       ({ message: adsc, consumed } = Adsc.parseCounted(env.bytes, true, true));
