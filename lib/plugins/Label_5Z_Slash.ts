@@ -10,6 +10,7 @@ export class Label_5Z_Slash extends DecoderPlugin {
   descriptions: Record<string, string> = {
     B1: 'Request Weight and Balance',
     B3: 'Request Departure Clearance',
+    B6: 'Request Landing Data',
     CD: 'Weight and Balance',
     CG: 'Request Pre-departure clearance, PDC',
     CM: 'Crew Scheduling',
@@ -91,6 +92,29 @@ export class Label_5Z_Slash extends DecoderPlugin {
           DateTimeUtils.convertHHMMSSToTod(info[4]),
         );
         ResultFormatter.arrivalRunway(decodeResult, info[5].slice(1));
+        ResultFormatter.unknownArr(decodeResult, data.slice(3), '/');
+      } else if (type === 'B6' && data[1].trim() === 'B6 LDG DATA REQ') {
+        // `/B6 LDG DATA REQ   / KIAD KMSP 30 155039 KMSP R12L/---- F30 G1481`:
+        // origin, destination, day, time, landing airport and runway.
+        const info = data[2].trim().split(/\s+/);
+        if (
+          info.length === 6 &&
+          /^\d{1,2}$/.test(info[2]) &&
+          /^(?:[01]\d|2[0-3])[0-5]\d[0-5]\d$/.test(info[3]) &&
+          /^R\d{1,2}[LRC]?$/.test(info[5])
+        ) {
+          ResultFormatter.departureAirport(decodeResult, info[0]);
+          ResultFormatter.arrivalAirport(decodeResult, info[1]);
+          decodeResult.raw.day = Number(info[2]);
+          ResultFormatter.timestamp(
+            decodeResult,
+            DateTimeUtils.convertHHMMSSToTod(info[3]),
+          );
+          ResultFormatter.landingAirport(decodeResult, info[4]);
+          ResultFormatter.arrivalRunway(decodeResult, info[5].slice(1));
+        } else {
+          ResultFormatter.unknown(decodeResult, data[2], '/');
+        }
         ResultFormatter.unknownArr(decodeResult, data.slice(3), '/');
       } else if (type === 'B3') {
         ResultFormatter.departureAirport(

@@ -87,6 +87,34 @@ describe('Label 5Z', () => {
     expect(decodeResult.formatted.items[4].value).toBe('27C');
   });
 
+  test('/B6 landing data request', () => {
+    message.text =
+      '/B6 LDG DATA REQ   / KEWR KORD 30 223441 KORD R27C/---- F30 G1481';
+    const decodeResult = plugin.decode(message);
+
+    expect(decodeResult.decoded).toBe(true);
+    expect(decodeResult.decoder.decodeLevel).toBe('partial');
+    expect(decodeResult.raw.message_type).toBe('B6');
+    expect(decodeResult.raw.departure_icao).toBe('KEWR');
+    expect(decodeResult.raw.arrival_icao).toBe('KORD');
+    expect(decodeResult.raw.day).toBe(30);
+    expect(decodeResult.raw.message_timestamp).toBe(22 * 3600 + 34 * 60 + 41);
+    expect(decodeResult.raw.landing_icao).toBe('KORD');
+    expect(decodeResult.raw.arrival_runway).toBe('27C');
+    expect(decodeResult.formatted.items[1].value).toBe(
+      'Request Landing Data (B6)',
+    );
+    expect(decodeResult.remaining.text).toBe('---- F30 G1481');
+  });
+
+  test('/B6 landing data request with a short runway', () => {
+    message.text =
+      '/B6 LDG DATA REQ   / KAUS KIAD 30 205219 KIAD R1L /---- G1590';
+    const decodeResult = plugin.decode(message);
+    expect(decodeResult.raw.arrival_runway).toBe('1L');
+    expect(decodeResult.raw.landing_icao).toBe('KIAD');
+  });
+
   test('/B3 request', () => {
     message.text =
       '/B3 TO DATA REQ    / KIAH KBOS 14 152532 R4R /---- BOPT/OFF C0.000/1 LNO  G1600';
