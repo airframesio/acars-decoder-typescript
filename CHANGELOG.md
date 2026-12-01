@@ -2,6 +2,30 @@
 
 All notable changes to this project will be documented in this file.
 
+## Unreleased
+
+### Changed
+
+- `Label_H1_MDC_Continuation` (`label-h1-mdc-continuation`) reads more of the
+  headerless later blocks of Bombardier CRJ MDC pages:
+  - Engine trend blocks that start with a `LEG:05651  DATE:01DEC26
+    TIME:00:00` line (the leg is published as `raw.leg`), short blocks of two
+    or three side-named rows (`L FADEC BLEED STATUS   1040 INT`), and the
+    FLEX DELTA counters, which carry no unit. Rows named for a side (`L`,
+    `R`, `LA`, `RA`, `LB`, `RB`, `LOB`...) are what let these through.
+  - The first row of a block is now kept as unknown unless it starts like an
+    MDC name (a side or `APU`): a block rarely starts on a line boundary, so
+    rows like `AL AIR TEMP` (from `TOTAL AIR TEMP`) were published under a
+    cut name.
+  - Fault pages (fault history, current faults): ATA, LRU, status, message
+    and equation id, as `parseMdc` reads them. A fault whose start was in the
+    previous block keeps what this block shows; a cut ATA line still gives
+    the system. Blocks of only LRU diagnostic data decode with no fault.
+  - On the 1-in-25 production sample from 2026-11-30/12-01: 1,505 more H1
+    messages decode (all `partial`), all from CRJ operators (PSA, SkyWest,
+    Jazz, Endeavor, GoJet, others); no message that decoded before changed
+    decoder or level.
+
 ## 1.13.0
 
 ### Added
