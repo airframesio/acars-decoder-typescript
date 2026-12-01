@@ -30,6 +30,23 @@ const HEADER =
  */
 const INNER_PLUGINS = new Set(['label-h1-76401']);
 
+/**
+ * Bodies of the wrapped form (below) are also read by the maintenance
+ * plugin (Delta 239 reports).
+ */
+const WRAPPED_INNER_PLUGINS = new Set([
+  'label-h1-76401',
+  'label-h1-maintenance',
+]);
+
+// Wrapped form: a line of digits, then `R<report>/<type><report>,<part>,<parts>`:
+//   239025602001010156059\r\nR39/A33039,1,1\r\n239N820NW386 ...
+//   001014800301010734166\r\nR01/A33001,1,1\r\nC1,F-UJCS ,26NOV30,...
+// `A33` is the A330 and the report number is repeated. The digit line is
+// not decoded (kept in remaining).
+const WRAPPED =
+  /^(?:#[A-Z]{3})?(\d{12,30})\r?\n(?:\r?\n)?R(\d\d)\/(A3\d)(\d{3}),(\d),(\d)[ \t]*\r?\n/;
+
 const TYPES = [
   'A318',
   'A319',
@@ -67,21 +84,46 @@ export class Label_H1_Airbus_ACMS extends DecoderPlugin {
   qualifiers() {
     return {
       labels: ['H1'],
-      preambles: TYPES.map((t) => `${t},`),
+      preambles: [
+        ...TYPES.map((t) => `${t},`),
+        // the wrapped form starts with its digit line
+        ...'0123456789'.split(''),
+        '#DFB',
+        '#CFB',
+      ],
     };
   }
 
   decode(message: Message, options: Options = {}): DecodeResult {
     const result = this.initResult(message, 'Airbus ACMS Report');
-    const h = HEADER.exec(message.text);
+    let h: (string | undefined)[] | null = HEADER.exec(message.text);
+    let inner_plugins = INNER_PLUGINS;
     if (!h) {
-      return this.failUnknown(result, message.text, options);
+      const w = WRAPPED.exec(message.text);
+      if (!w || Number(w[2]) !== Number(w[4]) % 100) {
+        return this.failUnknown(result, message.text, options);
+      }
+      // Same groups as HEADER: type, serial, part, parts, TB field,
+      // report, two counters, one more field. The digit line takes the TB
+      // field's place in remaining.
+      h = [
+        w[0],
+        `${w[3]}0`,
+        undefined,
+        w[5],
+        w[6],
+        w[1],
+        w[4],
+        undefined,
+        undefined,
+      ];
+      inner_plugins = WRAPPED_INNER_PLUGINS;
     }
     const report: MaintenanceReport = {
       family: 'airbus_acms',
       ...(h[6] ? { report: `REP${h[6]}` } : {}),
-      serial: h[2],
-      aircraft_type: h[1],
+      ...(h[2] ? { serial: h[2] } : {}),
+      aircraft_type: h[1]!,
       part: Number(h[3]),
       parts: Number(h[4]),
     };
@@ -89,11 +131,11 @@ export class Label_H1_Airbus_ACMS extends DecoderPlugin {
     const headerRest = [h[5], h[7], h[8], h[9]]
       .filter((v) => v !== undefined)
       .join(',');
-    let body = message.text.substring(h[0].length);
+    let body = message.text.substring(h[0]!.length);
     // A few reports repeat the REP block at the start of the body.
     body = body.replace(/^REP\d{3}\//, '');
 
-    const inner = this.decodeBody(message, body, options);
+    const inner = this.decodeBody(message, body, options, inner_plugins);
     if (inner) {
       report.name = h[6] ? `Airbus ACMS Report ${h[6]}` : undefined;
       result.decoder.name = `${this.name}-${inner.decoder.name}`;
@@ -179,15 +221,14 @@ export class Label_H1_Airbus_ACMS extends DecoderPlugin {
     message: Message,
     body: string,
     options: Options,
+    allowed: Set<string> = INNER_PLUGINS,
   ): DecodeResult | undefined {
     const candidates = new Set<string>([body]);
     candidates.add(body.replace(/^\/+/, ''));
     candidates.add(body.replace(/^[\r\n]+/, ''));
     // Only the allowlisted plugins are asked, so a wildcard plugin that
     // accepts the body cannot take it from them.
-    const plugins = this.decoder.plugins.filter((p) =>
-      INNER_PLUGINS.has(p.name),
-    );
+    const plugins = this.decoder.plugins.filter((p) => allowed.has(p.name));
     for (const text of candidates) {
       if (text.length === 0 || /^A3[0-9A-Z]{2},/.test(text)) continue;
       for (const plugin of plugins) {
@@ -273,6 +314,30 @@ export class Label_H1_Airbus_ACMS extends DecoderPlugin {
         this.flight(result, table[9]);
       }
       return table[0];
+    }
+
+    // Wrapped A330 reports send it comma separated with a full date:
+    //   C1,F-UJCS ,26NOV30,15.34.24,EHEH,EHEH,FAF4135   ,7000,379
+    const comma =
+      /^C1,([A-Z0-9-]{2,8}) *,(\d\d)([A-Z]{3})(\d\d),(\d\d)\.(\d\d)\.(\d\d),([A-Z]{4})?,([A-Z]{4})?,([A-Z0-9]*) *,/m.exec(
+        body,
+      );
+    if (comma && !isNaN(monthNumber(comma[3]))) {
+      ResultFormatter.tail(result, comma[1]);
+      const ts = utcEpoch(
+        Number(comma[2]),
+        monthNumber(comma[3]),
+        Number(comma[4]),
+        Number(comma[5]),
+        Number(comma[6]),
+        Number(comma[7]),
+      );
+      this.date(result, comma[3], comma[4]);
+      if (!isNaN(ts)) ResultFormatter.timestamp(result, ts);
+      if (comma[8]) ResultFormatter.departureAirport(result, comma[8]);
+      if (comma[9]) ResultFormatter.arrivalAirport(result, comma[9]);
+      if (comma[10]) this.flight(result, comma[10]);
+      return;
     }
 
     const section = body

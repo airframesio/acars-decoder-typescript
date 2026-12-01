@@ -11,8 +11,12 @@
 
 /** One fault, flight deck effect or maintenance message in a report. */
 export interface MaintenanceFault {
-  /** `fde` flight deck effect, `message` maintenance/service message, `fault` MDC fault. */
-  kind: 'fde' | 'message' | 'fault';
+  /**
+   * `fde` flight deck effect, `message` maintenance/service message, `fault`
+   * MDC fault, `warning` Airbus ECAM warning (WRN), `failure` Airbus CFDS
+   * failure (FLR).
+   */
+  kind: 'fde' | 'message' | 'fault' | 'warning' | 'failure';
   /** Fault or message number as sent (PLF MSG/FDE number, MDC equation id, FDE code). */
   code?: string;
   /** ATA chapter (two digits), from the MDC `ATAcc-ss` line or the first digits of a Boeing message number. */
@@ -23,6 +27,8 @@ export interface MaintenanceFault {
   system?: string;
   /** Unit or LRU the fault is on (MDC LRU line, PLF `DB` line). */
   lru?: string;
+  /** Systems that reported the fault (Airbus FLR `/ID`). */
+  reported_by?: string[];
   /** Status as sent (MDC `FAILED/WIRING`, PLF status letter). */
   status?: string;
   /** Fault text. */
@@ -957,7 +963,7 @@ export interface Delta239 {
 // The tail is five or six characters; both widths are tried (see
 // parseDelta239).
 const DELTA_239_FIELDS =
-  /^(\d{4})([\d ]{6})([\d ]{6})([\d ]{3})([- \d]{5})([- \d]{6})([\d ]{3})([- \d]{3})([- \d]{3})([\d ]{3})([\d ]{3})/;
+  /^(\d[\d ]{3})([\d ]{6})([\d ]{6})([\d ]{3})([- \d]{5})([- \d]{6})([\d ]{3})([- \d]{3})([- \d]{3})([\d ]{3})([\d ]{3})/;
 
 function delta239Layout(
   text: string,
@@ -966,8 +972,11 @@ function delta239Layout(
   if (!/^[A-Z0-9 ]+$/.test(text.substring(3, 3 + width))) return null;
   const m = DELTA_239_FIELDS.exec(text.substring(3 + width));
   if (!m) return null;
-  const n = (s: string) =>
-    /\d/.test(s) && /^\s*-?\d+$/.test(s) ? Number(s.trim()) : NaN;
+  // A330 reports pad after the sign (`- 9457`).
+  const n = (s: string) => {
+    const v = s.trim().replace(/^-\s+/, '-');
+    return /^-?\d+$/.test(v) ? Number(v) : NaN;
+  };
   const time = m[3].replace(/ /g, '0');
   const lat = n(m[5]) / 100;
   const lon = n(m[6]) / 100;
@@ -977,7 +986,8 @@ function delta239Layout(
   return {
     report: {
       tail: text.substring(3, 3 + width).trim(),
-      flight: m[1],
+      // A330 reports pad the flight number with spaces (`386 `).
+      flight: m[1].trim(),
       date: m[2],
       time,
       latitude: lat,
@@ -1166,4 +1176,57 @@ export function apuFromTables(cells: AirbusTableCell[]): {
     apu: Object.keys(apu).length > 0 ? apu : undefined,
     read,
   };
+}
+
+/**
+ * An Airbus CFDS warning (`WRN/WN...`) or failure (`FLR/FR...`) record:
+ * `WN` / `FR` + YYMMDDHHMMSS + a six-digit ATA reference + two more digits +
+ * the message text, then on failures `/ID` and the reporting systems:
+ *
+ *   WRN/WN26113015310028000006FUEL ACT PUMP LO PR
+ *   FLR/FR26113023590034510006DME1(2SD1)\r/IDDME 1
+ *
+ * The ATA reference matches the text (28 fuel, 29 hydraulics, 34
+ * navigation, 38 water/waste). The two digits after it are `06` on nearly
+ * every message and are kept unread. The `.1/WRN/` form has no seconds
+ * (`WN2612010039  383100506...`) and three digits after the ATA reference.
+ */
+export function parseAirbusFault(record: string): {
+  kind: 'warning' | 'failure';
+  /** YY, MM, DD, hh, mm, ss as sent. */
+  date: string;
+  clock: string;
+  fault: MaintenanceFault;
+  /** The digits after the ATA reference, unread. */
+  unparsed: string[];
+} | null {
+  const m = record.match(
+    /^(WN|FR)(\d{6})(\d{4})(\d{2}| {2})(\d{6})(\d{2,3})(?=\D)([\s\S]*)$/,
+  );
+  if (!m) return null;
+  const [, tag, date, hhmm, ss, ref, rest, body] = m;
+  const clock = hhmm + (ss.trim() === '' ? '00' : ss);
+  if (!isHhmmss(clock)) return null;
+  const kind = tag === 'WN' ? 'warning' : 'failure';
+  const idAt = body.indexOf('/ID');
+  const text = (idAt < 0 ? body : body.substring(0, idAt)).trim();
+  if (text === '') return null;
+  const chapter = ref.substring(0, 2);
+  const fault: MaintenanceFault = {
+    kind,
+    code: ref,
+    ata_chapter: chapter,
+    ata: `${chapter}-${ref.substring(2, 4)}-${ref.substring(4, 6)}`,
+    system: ataSystem(chapter),
+    description: text.replace(/\s+/g, ' '),
+  };
+  if (idAt >= 0) {
+    const ids = body
+      .substring(idAt + 3)
+      .split(',')
+      .map((v) => v.trim())
+      .filter((v) => v !== '');
+    if (ids.length > 0) fault.reported_by = ids;
+  }
+  return { kind, date, clock, fault, unparsed: [rest] };
 }

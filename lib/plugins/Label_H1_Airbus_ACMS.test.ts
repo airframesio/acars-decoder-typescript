@@ -268,6 +268,46 @@ describe('Label H1 Airbus ACMS reports', () => {
     expect(result.raw.maintenance?.aircraft_type).toBe('A320');
   });
 
+  test('decodes the wrapped A330 form with a Delta 239 body', () => {
+    const text =
+      '239025602001010156059\r\nR39/A33039,1,1\r\n' +
+      '239N820NW386 120126091421816 3831- 9457390-26-56273 59AG0516 30720 254 524 000 66620030W/XPHNLKDTW  681  693  70837984039';
+    const result = decoder.decode({ label: 'H1', text });
+
+    expect(result.decoded).toBe(true);
+    expect(result.decoder.name).toBe(
+      'label-h1-airbus-acms-label-h1-maintenance',
+    );
+    expect(result.decoder.decodeLevel).toBe('partial');
+    expect(result.raw.tail).toBe('N820NW');
+    expect(result.raw.flight_number).toBe('386');
+    expect(result.raw.position).toEqual({ latitude: 38.31, longitude: -94.57 });
+    expect(result.raw.maintenance?.aircraft_type).toBe('A330');
+    expect(result.raw.maintenance?.report).toBe('REP039');
+  });
+
+  test('decodes the wrapped A330 form with a comma C1 line', () => {
+    const text =
+      '001014800301010734166\r\nR01/A33001,1,1\r\n' +
+      'C1,F-UJCS ,26NOV30,15.34.24,EHEH,EHEH,FAF4135   ,7000,379\r\n' +
+      'C2,009,07.1,000000,D1333RR06C00000,000,136,136\r\n';
+    const result = plugin.decode({ label: 'H1', text });
+
+    expect(result.decoded).toBe(true);
+    expect(result.decoder.decodeLevel).toBe('partial');
+    expect(result.raw.tail).toBe('F-UJCS');
+    expect(result.raw.message_timestamp).toBe(1796052864);
+    expect(result.raw.departure_icao).toBe('EHEH');
+    expect(result.raw.arrival_icao).toBe('EHEH');
+    expect(result.raw.flight_number).toBe('FAF4135');
+    expect(result.raw.maintenance?.report).toBe('REP001');
+  });
+
+  test('does not read the wrapped form when the R number differs', () => {
+    const text = '001014800301010734166\r\nR02/A33001,1,1\r\nC1,X';
+    expect(plugin.decode({ label: 'H1', text }).decoded).toBe(false);
+  });
+
   test('does not decode text without the header', () => {
     const text = 'A320,not a report';
     const result = plugin.decode({ label: 'H1', text });
