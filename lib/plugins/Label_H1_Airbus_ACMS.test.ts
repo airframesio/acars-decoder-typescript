@@ -101,6 +101,21 @@ describe('Label H1 Airbus ACMS reports', () => {
     expect(result.raw.maintenance?.apu?.hours).toBe(41137);
   });
 
+  test('skips out-of-range clocks but keeps the route', () => {
+    const cc = plugin.decode({
+      label: 'H1',
+      text: 'A320,016940,1,1,TB000000/REP019,00,00,1/CCG-EUYN,NOV30,240000,EGLL,EHAM,0048/',
+    });
+    expect(cc.raw.message_timestamp).toBeUndefined();
+    expect(cc.raw.departure_icao).toBe('EGLL');
+    const c1 = plugin.decode({
+      label: 'H1',
+      text: 'A320,010688,1,1,TB000000/REP229,00,00,1/\r\nC1 VH-UVQ DEC01 24.00.00 YSSY YBBN 0418\r\n',
+    });
+    expect(c1.raw.message_timestamp).toBeUndefined();
+    expect(c1.raw.departure_icao).toBe('YSSY');
+  });
+
   test('reads a CC block without time or airports', () => {
     const text =
       'A320,015096,1,1,TB000000/REP021,00,00,4/CCN368FR,DEC01,    ,    ,0000/C1XXXX,X,01,01';

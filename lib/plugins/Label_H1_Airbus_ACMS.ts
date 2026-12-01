@@ -3,6 +3,7 @@ import { DecoderPlugin } from '../DecoderPlugin';
 import { DecodeResult, Message, Options } from '../DecoderPluginInterface';
 import {
   apuFromTables,
+  isHhmmss,
   MaintenanceReport,
   monthNumber,
   parseAirbusTables,
@@ -255,10 +256,13 @@ export class Label_H1_Airbus_ACMS extends DecoderPlugin {
     if (table) {
       ResultFormatter.tail(result, table[1]);
       this.date(result, table[2], table[3]);
-      ResultFormatter.timestamp(
-        result,
-        DateTimeUtils.convertHHMMSSToTod(`${table[4]}${table[5]}${table[6]}`),
-      );
+      const clock = `${table[4]}${table[5]}${table[6]}`;
+      if (isHhmmss(clock)) {
+        ResultFormatter.timestamp(
+          result,
+          DateTimeUtils.convertHHMMSSToTod(clock),
+        );
+      }
       if (table[7] && !table[7].startsWith('-')) {
         ResultFormatter.departureAirport(result, table[7]);
       }
@@ -297,7 +301,14 @@ export class Label_H1_Airbus_ACMS extends DecoderPlugin {
     ResultFormatter.tail(result, f[0].substring(2).replace(/^\./, ''));
     if (monthName && day) this.date(result, monthName, day);
     if (/^\d{6}$/.test(f[i] ?? '')) {
-      ResultFormatter.timestamp(result, DateTimeUtils.convertHHMMSSToTod(f[i]));
+      // A clock-shaped field is consumed even when out of range, so the
+      // route and flight that follow stay in place.
+      if (isHhmmss(f[i])) {
+        ResultFormatter.timestamp(
+          result,
+          DateTimeUtils.convertHHMMSSToTod(f[i]),
+        );
+      }
       i++;
     }
     const rest = f.slice(i).map((v) => v.trim());
