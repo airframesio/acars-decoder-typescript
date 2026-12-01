@@ -282,4 +282,26 @@ describe('ADS-C', () => {
       result.formatted.items.find((i) => i.code === 'ADSC_TIME')?.value,
     ).toBe('25:06.875 past the hour');
   });
+
+  test.each([
+    [
+      '- #MD/A6 OAKODYA.ADS.50005B0807140A283050',
+      false,
+      'ADS-C Contract Request',
+    ],
+    [
+      '#M1B/B6 OAKODYA.ADS.N933AK1421B1ED4833C0D851D40F0D21A66D482F0145003721A3ED477741FB80E384',
+      true,
+      'ADS-C Report',
+    ],
+  ])(
+    'reads the direction from the H1 MFI: %s',
+    (text, downlink, description) => {
+      const result = decoder.decode({ label: 'H1', text: text as string });
+      expect(result.decoder.name).toBe('adsc');
+      expect(result.decoder.decodeLevel).toBe('full');
+      expect(result.raw.adsc?.downlink).toBe(downlink);
+      expect(result.formatted.description).toBe(description);
+    },
+  );
 });

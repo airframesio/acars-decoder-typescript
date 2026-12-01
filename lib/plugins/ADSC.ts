@@ -106,6 +106,21 @@ function describeGroup(g: AdscRequestGroup): string {
   }
 }
 
+/** True for a downlink, false for an uplink, null when the text does not say. */
+function adscDirection(
+  label: string,
+  mfi: string | undefined,
+  prefix: string,
+): boolean | null {
+  for (const l of [label, mfi]) {
+    if (l === 'B6') return true;
+    if (l === 'A6') return false;
+  }
+  if (prefix.startsWith('-')) return false;
+  if (prefix.includes('#')) return true;
+  return null;
+}
+
 /**
  * FANS-1/A ADS-C (ARINC 745) in the ARINC 622 envelope: reports from the
  * aircraft (label B6, some H1) and contract requests from the ground
@@ -137,14 +152,17 @@ export class ADSC extends DecoderPlugin {
     const tail = env.tail.replace(/\./g, '');
 
     const disconnect = env.imi === 'DIS';
-    // A6 is ground to air and B6 air to ground. H1 carries both: the groups
-    // tell them apart, except for a disconnect (the same reason byte both
-    // ways), whose direction stays unknown (null).
+    // A6 is ground to air and B6 air to ground. H1 carries both: its MFI
+    // (`#M1B/B6 `, `- #MD/A6 `) or else its sublabel form (`#M1B` downlink,
+    // `- #MD` uplink) gives the direction. Without either, the groups tell
+    // them apart, except for a disconnect (the same reason byte both ways),
+    // whose direction stays unknown (null).
+    const direction = adscDirection(message.label, env.mfi, env.prefix);
     let downlink: boolean | null;
     let adsc: AdscMessage;
     let consumed: number;
-    if (message.label === 'A6' || message.label === 'B6') {
-      downlink = message.label === 'B6';
+    if (direction !== null) {
+      downlink = direction;
       ({ message: adsc, consumed } = Adsc.parseCounted(
         env.bytes,
         downlink,

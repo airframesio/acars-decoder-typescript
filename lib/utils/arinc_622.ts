@@ -60,6 +60,12 @@ const IMI_NAMES: Record<Arinc622Imi, string> = {
 interface Arinc622Base {
   /** Text before the envelope, e.g. an H1 sublabel prefix `- #M1B`. Empty when none. */
   prefix: string;
+  /**
+   * The MFI after an H1 sublabel: the label the application would use on its
+   * own (`BA`/`AA` CPDLC, `B6`/`A6` ADS-C, `A0` AFN), e.g. `/BA ` in
+   * `#M1B/BA USADCXA.AT1...`. Absent when not sent.
+   */
+  mfi?: string;
   /** Ground station address, 7 characters (4 on some uplinks). */
   groundAddress: string;
   imi: Arinc622Imi;
@@ -112,9 +118,13 @@ function isBinaryImi(imi: string): imi is Arinc622BinaryImi {
 }
 
 // Sublabel: `#M1B` on downlinks (the B is required there, as in libacars, so
-// `#M1BPOS...` ARINC 702 reports never match), `- #M1` / `- #M1B` on uplinks.
+// `#M1BPOS...` ARINC 702 reports never match), `- #M1` / `- #M1B` / `- #MD`
+// on uplinks. A downlink sublabel may still carry the 10-character message
+// number and flight ID in front (`F44AUP0024#M1B`). After a sublabel, an MFI
+// (the application's own label, e.g. `/BA ` or `/A6 `) may follow.
 const ENVELOPE_REGEX = new RegExp(
-  '^((?:- ?#[A-Z0-9]{2}B?|#[A-Z0-9]{2}B)?)\\/?([A-Z0-9]{7}|[A-Z0-9]{4})\\.(' +
+  '^(?:((?:[A-Z0-9]{10})?#[A-Z0-9]{2}B|- ?#[A-Z0-9]{2}B?)(?:\\/([A-Z0-9]{2}) )?)?' +
+    '\\/?([A-Z0-9]{7}|[A-Z0-9]{4})\\.(' +
     ALL_IMIS.join('|') +
     ')',
 );
@@ -200,9 +210,10 @@ export function parseArinc622(text: string): Arinc622Message | undefined {
   if (!match) {
     return undefined;
   }
-  const prefix = match[1];
-  const groundAddress = match[2];
-  const imi = match[3] as Arinc622Imi;
+  const prefix = match[1] ?? '';
+  const mfi = match[2];
+  const groundAddress = match[3];
+  const imi = match[4] as Arinc622Imi;
   const signed = text.substring(match[0].length - 3);
 
   if (isBinaryImi(imi)) {
@@ -224,6 +235,7 @@ export function parseArinc622(text: string): Arinc622Message | undefined {
     return {
       kind: 'binary',
       prefix,
+      ...(mfi ? { mfi } : {}),
       groundAddress,
       imi,
       application: IMI_NAMES[imi],
@@ -245,6 +257,7 @@ export function parseArinc622(text: string): Arinc622Message | undefined {
   return {
     kind: 'text',
     prefix,
+    ...(mfi ? { mfi } : {}),
     groundAddress,
     imi: imi as Arinc622TextImi,
     application: IMI_NAMES[imi],
