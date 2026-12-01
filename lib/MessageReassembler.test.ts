@@ -147,7 +147,8 @@ describe('MessageReassembler', () => {
     r2.add(v[0]);
     const [out2] = r2.add({ ...v[2], text: PWI });
     expect(out2.text).toBe(PWI);
-    expect(out2.parts).toBe(2);
+    expect(out2.parts).toBe(1);
+    expect(out2.message_ids).toEqual([200, 202]);
     expect(r2.size).toBe(0);
   });
 
@@ -307,6 +308,191 @@ describe('MessageReassembler', () => {
   });
 });
 
+describe('MessageReassembler review cases', () => {
+  const base = { label: 'H1', tail: 'N1', block_end: false };
+
+  test('blocks delivered A, C, B join in letter order', () => {
+    const decoder = new MessageDecoder();
+    const [a, b, c] = acarsdecBlocks(PWI);
+    const r = new MessageReassembler();
+    expect(r.add(a)).toEqual([]);
+    expect(r.add(c)).toEqual([]); // last, but B is missing
+    const [whole] = r.add(b);
+    expect(whole.text).toBe(PWI);
+    expect(whole.complete).toBe(true);
+    expect(whole.message_ids).toEqual([100, 101, 102]);
+    expect(decoder.decode(whole).formatted.items.length).toBe(25);
+  });
+
+  test('a late copy of a held letter is a duplicate, never a new message', () => {
+    const [a, b, c] = acarsdecBlocks(PWI);
+    const r = new MessageReassembler();
+    r.add(a);
+    r.add(c);
+    expect(r.add({ ...c, id: 9 })).toEqual([]);
+    expect(r.add(b)[0].text).toBe(PWI);
+  });
+
+  test('continuation headers #M2B and -#DFB are removed', () => {
+    const r = new MessageReassembler();
+    r.add(
+      { ...base, text: '#M1BPOS1,', message_number: 'M01A', block_id: '2' },
+      T0,
+    );
+    const [m] = r.add(
+      {
+        ...base,
+        text: '#M2BPOS2',
+        message_number: 'M01B',
+        block_id: '3',
+        block_end: true,
+      },
+      T0 + 1000,
+    );
+    expect(m.text).toBe('#M1BPOS1,POS2');
+
+    const r2 = new MessageReassembler();
+    r2.add(
+      { ...base, text: '- #DFB20590,', message_number: 'M02A', block_id: '4' },
+      T0,
+    );
+    const [m2] = r2.add(
+      {
+        ...base,
+        text: '-#DFB18.5',
+        message_number: 'M02B',
+        block_id: '5',
+        block_end: true,
+      },
+      T0 + 1000,
+    );
+    expect(m2.text).toBe('- #DFB20590,18.5');
+  });
+
+  test('a block that repeats the start but not the middle is not taken as whole', () => {
+    const first = 'X'.repeat(200);
+    const r = new MessageReassembler();
+    r.add({ ...base, text: first, message_number: 'M03A', block_id: '1' }, T0);
+    r.add(
+      { ...base, text: 'MIDDLE', message_number: 'M03B', block_id: '2' },
+      T0 + 1,
+    );
+    const [m] = r.add(
+      {
+        ...base,
+        text: first + 'OTHER'.repeat(10),
+        message_number: 'M03C',
+        block_id: '3',
+        block_end: true,
+      },
+      T0 + 2,
+    );
+    // Over 220 characters but without the middle: appended, not a replacement.
+    expect(m.text.startsWith(first + 'MIDDLE')).toBe(true);
+    expect(m.parts).toBe(3);
+  });
+
+  test('a short held prefix never makes the next block a replacement', () => {
+    const r = new MessageReassembler();
+    r.add({ ...base, text: 'N', message_number: 'M04A', block_id: '1' }, T0);
+    const [m] = r.add(
+      {
+        ...base,
+        text: 'N42.1W071',
+        message_number: 'M04B',
+        block_id: '2',
+        block_end: true,
+      },
+      T0 + 1,
+    );
+    expect(m.text).toBe('NN42.1W071');
+  });
+
+  test('numeric and padded block ids, tail and airframe id copies', () => {
+    const r = new MessageReassembler();
+    r.add(
+      {
+        label: 'H1',
+        text: 'AAA',
+        tail: 'N1',
+        airframe_id: 7,
+        message_number: 'M05',
+        block_id: 2 as unknown as string,
+      },
+      T0,
+    );
+    // A copy from a station that only sends the tail.
+    expect(
+      r.add(
+        {
+          label: 'H1',
+          text: 'AAA',
+          tail: 'N1',
+          message_number: 'M05',
+          block_id: '2 ',
+        },
+        T0 + 1,
+      ),
+    ).toEqual([]);
+    r.add(
+      {
+        label: 'H1',
+        text: 'BBB',
+        tail: 'n1',
+        message_number: 'M05',
+        block_id: '3',
+      },
+      T0 + 2,
+    );
+    const [m] = r.drain();
+    expect(m.text).toBe('AAABBB');
+    expect(m.block_ids).toEqual(['2', '3']);
+  });
+
+  test('at maxOpen the oldest message is handed on unfinished', () => {
+    const r = new MessageReassembler({ maxOpen: 1 });
+    r.add({ ...base, text: 'OLD', message_number: 'M06A', block_id: '1' }, T0);
+    const out = r.add(
+      {
+        ...base,
+        tail: 'N2',
+        text: 'NEW',
+        message_number: 'M07A',
+        block_id: '1',
+      },
+      T0 + 1,
+    );
+    expect(out.map((m) => [m.text, m.complete])).toEqual([['OLD', false]]);
+    const [m] = r.add(
+      {
+        ...base,
+        tail: 'N2',
+        text: '+MORE',
+        message_number: 'M07B',
+        block_id: '2',
+        block_end: true,
+      },
+      T0 + 2,
+    );
+    expect(m.text).toBe('NEW+MORE');
+    expect(m.complete).toBe(true);
+  });
+
+  test('a continuation right at the quiet limit still joins', () => {
+    const v = vdl2Blocks(PWI);
+    const r = new MessageReassembler();
+    r.add(v[0], T0);
+    expect(r.add(v[1], T0 + 20_000)).toEqual([]);
+    r.add(v[2], T0 + 21_000);
+    expect(r.drain()[0].text).toBe(PWI);
+  });
+
+  test('options must be positive', () => {
+    expect(() => new MessageReassembler({ quietMs: 0 })).toThrow(RangeError);
+    expect(() => new MessageReassembler({ maxOpen: -1 })).toThrow(RangeError);
+  });
+});
+
 describe('reassembleMessages', () => {
   test('joins a stored list in time order, out-of-order input included', () => {
     const v = vdl2Blocks(PWI);
@@ -321,5 +507,15 @@ describe('reassembleMessages', () => {
     expect(messages.map((m) => m.parts)).toEqual([3, 1]);
     expect(messages[0].text).toBe(PWI);
     expect(messages[1].text).toBe('OS KJFK');
+  });
+
+  test('a block without a timestamp takes the time of the block before it', () => {
+    const v = vdl2Blocks(PWI);
+    const messages = reassembleMessages([
+      v[0],
+      { ...v[1], timestamp: undefined },
+      v[2],
+    ]);
+    expect(messages.map((m) => m.text)).toEqual([PWI]);
   });
 });

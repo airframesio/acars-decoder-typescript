@@ -57,20 +57,27 @@ export interface MessageBlock extends Message {
 export interface ReassembledMessage extends Message {
   /** The first block, as received. */
   head: MessageBlock;
-  /** Number of blocks joined (1 when the message was one block). */
+  /** Number of blocks whose text was joined (1 for one block, or a block that held the whole text). */
   parts: number;
-  /** Ids of the joined blocks, in order (blocks without an id are left out). */
+  /**
+   * Ids of every block of the message, in order, including blocks a
+   * whole-text block replaced (blocks without an id are left out).
+   */
   message_ids: (string | number)[];
-  /** Block ids of the joined blocks, in order. */
+  /** Block ids of every block of the message, in the same order. */
   block_ids: string[];
   /**
-   * True when the last block said it was the last. False when the message
-   * was handed on because it went quiet, got too old or too long, or the
+   * True when every block up to the one that said it was the last arrived,
+   * a block carried the whole text, or the block was handed on alone (no
+   * message number, tail or block id; longer than one block; or said it was
+   * the only block). False when the message was handed on because it went
+   * quiet, got too old or too long, made room for another, or the
    * reassembler was drained.
    */
   complete: boolean;
 }
 
+/** Options. An option left out takes its default; zero or a negative value throws. */
 export interface ReassemblerOptions {
   /** Hand a message on once no block arrived for this long. Default 20 s. */
   quietMs?: number;
@@ -78,7 +85,7 @@ export interface ReassemblerOptions {
   maxAgeMs?: number;
   /** Hand a message on once it has this many blocks. Default 32. */
   maxParts?: number;
-  /** Messages held at once; beyond that a new message is passed on alone. Default 50,000. */
+  /** Messages held at once; beyond that the oldest is handed on unfinished. Default 50,000. */
   maxOpen?: number;
   /** Only hold these labels (others pass through). Default: every label. */
   labels?: string[];
@@ -96,18 +103,24 @@ const DEFAULTS = {
 
 interface Part {
   block: string;
+  /** Part letter ('' when the feed sends none). */
+  letter: string;
   text: string;
   id?: string | number;
 }
 
 interface Held {
   head: MessageBlock;
+  /** Parts in message order (by letter when the feed sends letters). */
   parts: Part[];
-  /** Part letter of the last block, '' when the feed sends none. */
-  letter: string;
+  /** Ids and block ids of blocks a whole-text block replaced. */
+  replaced: Part[];
+  /** Letter of the block that said it was the last, '' until one did. */
+  endLetter: string;
+  /** True once a block ended the message (or carried its whole text). */
+  done: boolean;
   started: number;
   last: number;
-  done: boolean;
 }
 
 /**
@@ -119,8 +132,8 @@ interface Held {
  * for (const block of feed) {
  *   for (const message of reassembler.add(block)) decoder.decode(message);
  * }
- * // Every few seconds, and at the end:
- * for (const message of reassembler.flush()) decoder.decode(message);
+ * // Every few seconds, on the same clock as the blocks, and at the end:
+ * for (const message of reassembler.flush(feedClock)) decoder.decode(message);
  * for (const message of reassembler.drain()) decoder.decode(message);
  * ```
  *
@@ -135,10 +148,10 @@ export class MessageReassembler {
 
   constructor(options: ReassemblerOptions = {}) {
     this.opts = {
-      quietMs: positive(options.quietMs, DEFAULTS.quietMs),
-      maxAgeMs: positive(options.maxAgeMs, DEFAULTS.maxAgeMs),
-      maxParts: positive(options.maxParts, DEFAULTS.maxParts),
-      maxOpen: positive(options.maxOpen, DEFAULTS.maxOpen),
+      quietMs: positive('quietMs', options.quietMs, DEFAULTS.quietMs),
+      maxAgeMs: positive('maxAgeMs', options.maxAgeMs, DEFAULTS.maxAgeMs),
+      maxParts: positive('maxParts', options.maxParts, DEFAULTS.maxParts),
+      maxOpen: positive('maxOpen', options.maxOpen, DEFAULTS.maxOpen),
       labels: options.labels ? new Set(options.labels) : undefined,
     };
   }
@@ -154,32 +167,38 @@ export class MessageReassembler {
    */
   add(block: MessageBlock, now?: number): ReassembledMessage[] {
     const at = now ?? toMillis(block.timestamp) ?? Date.now();
-    const out = this.flush(at);
     if (this.opts.labels && !this.opts.labels.has(block.label)) {
-      out.push(single(block));
-      return out;
+      return [...this.flush(at), single(block)];
     }
     const k = blockKey(block);
-    if (!k) {
-      out.push(single(block));
-      return out;
-    }
-    const last = isLastBlock(block, k.letter);
+    if (!k) return [...this.flush(at), single(block)];
 
-    const held = this.open.get(k.key);
+    // Other messages first; this block's own message is judged below, so a
+    // continuation that arrives right at the quiet limit still joins it.
+    const out = this.flushExcept(at, k.key);
+    const text = String(block.text ?? '');
+    const last = isLastBlock(block, k.letter);
+    const part: Part = {
+      block: k.blockId,
+      letter: k.letter,
+      text,
+      id: block.id,
+    };
+
+    let held = this.open.get(k.key);
+    if (held && at - held.started >= this.opts.maxAgeMs) {
+      this.open.delete(k.key);
+      out.push(build(held));
+      held = undefined;
+    }
     if (held) {
-      if (isWholeOf(held, block)) {
+      if (isWholeOf(held, text)) {
         // The decoder already joined the message (libacars-based decoders
         // and xng send each block as it comes, then the last block with the
         // whole text): it replaces the blocks held so far.
-        for (const p of held.parts) p.text = '';
-        held.parts.push({
-          block: block.block_id as string,
-          text: block.text,
-          id: block.id,
-        });
+        held.replaced.push(...held.parts);
+        held.parts = [part];
         held.last = at;
-        if (k.letter) held.letter = k.letter;
         if (last !== false) {
           held.done = true;
           this.open.delete(k.key);
@@ -187,16 +206,21 @@ export class MessageReassembler {
         }
         return out;
       }
-      const verdict = this.continues(held, block, k.letter);
+      const verdict = continues(held, part);
       if (verdict === 'duplicate') {
         held.last = at;
         return out;
       }
-      if (verdict === 'next') {
-        held.parts.push(continuation(held, block));
+      if (verdict !== 'other') {
+        part.text = stripMarker(held, text);
+        if (verdict === 'next') held.parts.push(part);
+        else insertByLetter(held.parts, part);
         held.last = at;
-        if (k.letter) held.letter = k.letter;
-        if (last === true) held.done = true;
+        if (last === true) {
+          if (part.letter) held.endLetter = part.letter;
+          else held.done = true;
+        }
+        if (held.endLetter && lettersComplete(held)) held.done = true;
         if (held.done || held.parts.length >= this.opts.maxParts) {
           this.open.delete(k.key);
           out.push(build(held));
@@ -211,43 +235,46 @@ export class MessageReassembler {
     // A first block. When it says it's the only one, or is longer than one
     // block can be (already joined by the decoder), there is nothing to hold.
     if (
-      last === true ||
-      (block.text ?? '').length > MAX_BLOCK_TEXT ||
-      this.open.size >= this.opts.maxOpen
+      (last === true && (!k.letter || k.letter === 'A')) ||
+      text.length > MAX_BLOCK_TEXT
     ) {
       out.push(single(block));
       return out;
     }
-    this.open.set(k.key, {
+    if (this.open.size >= this.opts.maxOpen) {
+      // Give up on the oldest message rather than on this one.
+      let oldestKey = '';
+      let oldest: Held | undefined;
+      for (const [key, h] of this.open) {
+        if (!oldest || h.started < oldest.started) {
+          oldest = h;
+          oldestKey = key;
+        }
+      }
+      if (oldest) {
+        this.open.delete(oldestKey);
+        out.push(build(oldest));
+      }
+    }
+    const fresh: Held = {
       head: block,
-      parts: [
-        {
-          block: block.block_id as string,
-          text: block.text ?? '',
-          id: block.id,
-        },
-      ],
-      letter: k.letter,
+      parts: [part],
+      replaced: [],
+      endLetter: last === true && k.letter ? k.letter : '',
+      done: false,
       started: at,
       last: at,
-      done: false,
-    });
+    };
+    this.open.set(k.key, fresh);
     return out;
   }
 
-  /** Returns the held messages that are due at `now` (epoch ms, default the clock). */
+  /**
+   * Returns the held messages that are due at `now`: pass the same clock as
+   * the blocks' timestamps (epoch ms; default the machine clock).
+   */
   flush(now: number = Date.now()): ReassembledMessage[] {
-    const out: ReassembledMessage[] = [];
-    for (const [key, held] of this.open) {
-      if (
-        now - held.last >= this.opts.quietMs ||
-        now - held.started >= this.opts.maxAgeMs
-      ) {
-        this.open.delete(key);
-        out.push(build(held));
-      }
-    }
-    return out;
+    return this.flushExcept(now, undefined);
   }
 
   /** Returns every held message, oldest first, and empties the reassembler. */
@@ -259,66 +286,111 @@ export class MessageReassembler {
     return out;
   }
 
-  private continues(
-    held: Held,
-    block: MessageBlock,
-    letter: string,
-  ): 'next' | 'duplicate' | 'other' {
-    const blockId = block.block_id as string;
-    const lastBlock = held.parts[held.parts.length - 1].block;
-    // The next block first: ids wrap after 9, so a message longer than ten
-    // blocks reuses the first block's id.
-    let next = nextBlockId(lastBlock) === blockId;
-    if (held.letter && letter) {
-      // With part letters the letter decides: the next letter continues,
-      // an earlier one is a copy, 'A' starts a new message.
-      if (letter === nextLetter(held.letter)) return 'next';
-      if (letter <= held.letter && letter !== 'A') return 'duplicate';
-      if (letter === 'A' && held.parts[0].block === blockId) return 'duplicate';
-      if (letter === 'A') return 'other';
-      next = false;
+  private flushExcept(
+    now: number,
+    except: string | undefined,
+  ): ReassembledMessage[] {
+    const out: ReassembledMessage[] = [];
+    for (const [key, held] of this.open) {
+      if (key === except) continue;
+      if (
+        now - held.last >= this.opts.quietMs ||
+        now - held.started >= this.opts.maxAgeMs
+      ) {
+        this.open.delete(key);
+        out.push(build(held));
+      }
     }
-    if (next) return 'next';
-    if (held.parts.some((p) => p.block === blockId)) return 'duplicate';
-    return 'other';
+    return out;
   }
 }
 
 /**
+ * How a block relates to a held message: the next block, a block that fills
+ * a gap ('insert', part letters only), a copy of a block already held, or
+ * none of these (a new message under the same number).
+ */
+function continues(
+  held: Held,
+  part: Part,
+): 'next' | 'insert' | 'duplicate' | 'other' {
+  const lettered = part.letter !== '' && held.parts.every((p) => p.letter);
+  if (lettered) {
+    const same = held.parts.find((p) => p.letter === part.letter);
+    // 'A' again on a block id the message doesn't have: a new message.
+    if (
+      same &&
+      part.letter === 'A' &&
+      !held.parts.some((p) => p.block === part.block)
+    ) {
+      return 'other';
+    }
+    if (same) {
+      keepLonger(held, same, part);
+      return 'duplicate';
+    }
+    const lastLetter = held.parts[held.parts.length - 1].letter;
+    return part.letter > lastLetter ? 'next' : 'insert';
+  }
+  // No part letters: the block id steps by one (0-9, then 0 again).
+  const lastBlock = held.parts[held.parts.length - 1].block;
+  if (nextBlockId(lastBlock) === part.block) return 'next';
+  const same = held.parts.find((p) => p.block === part.block);
+  if (same) {
+    keepLonger(held, same, part);
+    return 'duplicate';
+  }
+  return 'other';
+}
+
+/** Of two copies of a block, keeps the longer text (the one with its header). */
+function keepLonger(held: Held, kept: Part, copy: Part): void {
+  const text =
+    kept === held.parts[0] ? copy.text : stripMarker(held, copy.text);
+  if (text.length > kept.text.length) kept.text = text;
+}
+
+function insertByLetter(parts: Part[], part: Part): void {
+  const i = parts.findIndex((p) => p.letter > part.letter);
+  if (i < 0) parts.push(part);
+  else parts.splice(i, 0, part);
+}
+
+/** Every letter from A to the end letter is held. */
+function lettersComplete(held: Held): boolean {
+  const end = held.endLetter.charCodeAt(0);
+  const have = new Set(held.parts.map((p) => p.letter));
+  for (let c = 'A'.charCodeAt(0); c <= end; c++) {
+    if (!have.has(String.fromCharCode(c))) return false;
+  }
+  return true;
+}
+
+/**
  * Joins a list of blocks (for example a flight's stored messages) into whole
- * messages, ordered by their first block's time. Blocks are taken in time
- * order when they carry timestamps.
+ * messages, ordered by their first block's time. A block without a timestamp
+ * takes the time of the block before it in the list.
  */
 export function reassembleMessages(
   blocks: MessageBlock[],
   options: ReassemblerOptions = {},
 ): ReassembledMessage[] {
-  const timed = blocks.map((block, index) => ({
-    block,
-    index,
-    at: toMillis(block.timestamp),
-  }));
-  timed.sort((a, b) =>
-    a.at !== undefined && b.at !== undefined && a.at !== b.at
-      ? a.at - b.at
-      : a.index - b.index,
-  );
+  const known = blocks.map((b) => toMillis(b.timestamp));
+  let clock = known.find((t) => t !== undefined) ?? 0;
+  const timed = blocks.map((block, index) => {
+    clock = known[index] ?? clock;
+    return { block, index, at: clock };
+  });
+  timed.sort((a, b) => a.at - b.at || a.index - b.index);
   const reassembler = new MessageReassembler(options);
-  const out: { message: ReassembledMessage; order: number }[] = [];
-  let clock = 0;
-  for (const { block, at } of timed) {
-    clock = at ?? clock;
-    for (const message of reassembler.add(block, clock)) {
-      out.push({ message, order: out.length });
-    }
-  }
-  for (const message of reassembler.drain()) {
-    out.push({ message, order: out.length });
-  }
-  // Order by the first block's time; messages handed on later (a held head
-  // returned after singles that came after it) go back to their place.
+  const out: ReassembledMessage[] = [];
+  for (const { block, at } of timed) out.push(...reassembler.add(block, at));
+  out.push(...reassembler.drain());
+  // Order by the first block's place; a held message comes back after
+  // blocks that arrived later.
   const pos = new Map(timed.map((t, i) => [t.block, i]));
   return out
+    .map((message, order) => ({ message, order }))
     .sort(
       (a, b) =>
         (pos.get(a.message.head) ?? 0) - (pos.get(b.message.head) ?? 0) ||
@@ -338,37 +410,46 @@ export function nextBlockId(b: string): string {
   return '';
 }
 
-function nextLetter(l: string): string {
-  return l >= 'A' && l < 'Z' ? String.fromCharCode(l.charCodeAt(0) + 1) : '';
+function positive(name: string, v: number | undefined, d: number): number {
+  if (v === undefined) return d;
+  if (!Number.isFinite(v) || v <= 0) {
+    throw new RangeError(`${name} must be a positive number`);
+  }
+  return v;
 }
 
-function positive(v: number | undefined, d: number): number {
-  return v !== undefined && Number.isFinite(v) && v > 0 ? v : d;
-}
-
-/** Key (label, airframe, 3-character message number) and the part letter. */
+/**
+ * Key (label, aircraft, 3-character message number), the block id and the
+ * part letter. The aircraft is the registration when the block has one (so a
+ * copy from a station that only sends the tail still matches), else the
+ * Airframes airframe id.
+ */
 function blockKey(
   block: MessageBlock,
-): { key: string; letter: string } | undefined {
-  let mn = (block.message_number ?? '').trim().toUpperCase();
-  const blockId = (block.block_id ?? '').trim();
+): { key: string; blockId: string; letter: string } | undefined {
+  let mn = String(block.message_number ?? '')
+    .trim()
+    .toUpperCase();
+  const blockId = String(block.block_id ?? '').trim();
   if (!mn || !blockId) return undefined;
-  const airframe =
-    block.airframe_id !== undefined &&
-    block.airframe_id !== null &&
-    block.airframe_id !== ''
-      ? `#${block.airframe_id}`
-      : (block.tail ?? '').trim().replace(/^\.+/, '').toUpperCase();
-  if (!airframe) return undefined;
+  const tail = String(block.tail ?? '')
+    .trim()
+    .replace(/^\.+/, '')
+    .toUpperCase();
+  const airframeId = String(block.airframe_id ?? '').trim();
+  const aircraft = tail || (airframeId ? `#${airframeId}` : '');
+  if (!aircraft) return undefined;
   let letter = '';
   if (mn.length === 4 && /[A-Z]$/.test(mn)) {
     letter = mn[3];
     mn = mn.slice(0, 3);
   } else {
-    const seq = (block.message_number_seq ?? '').trim().toUpperCase();
+    const seq = String(block.message_number_seq ?? '')
+      .trim()
+      .toUpperCase();
     if (/^[A-Z]$/.test(seq)) letter = seq;
   }
-  return { key: `${block.label}|${airframe}|${mn}`, letter };
+  return { key: `${block.label}|${aircraft}|${mn}`, blockId, letter };
 }
 
 /**
@@ -383,33 +464,37 @@ function isLastBlock(block: MessageBlock, letter: string): boolean | undefined {
 }
 
 /**
- * Whether the block is the whole message: it starts with the held text and is
- * longer. A block alone can't be: every block after the first carries new text.
+ * Whether the text is the whole message, joined by the decoder: longer than
+ * one block can be, and holding every held block's text in order.
  */
-function isWholeOf(held: Held, block: MessageBlock): boolean {
-  const text = block.text ?? '';
-  const sofar = held.parts.map((p) => p.text).join('');
-  if (!sofar || text.length <= sofar.length) return false;
-  if (text.startsWith(sofar)) return true;
-  // Some blocks may have been missed: the first block's text is enough.
-  const first = held.parts[0].text;
-  return first.length >= 20 && text.startsWith(first);
-}
-
-// `- #M1B`, `#DFB`, `- #MD`: the sublabel header some blocks repeat.
-const SUBLABEL_PREFIX = /^(?:- )?#[A-Z0-9]{2}B?/;
-
-/** A continuation block's part, without a repeated `- #M1` style prefix. */
-function continuation(held: Held, block: MessageBlock): Part {
-  let text = block.text ?? '';
-  const headPrefix = SUBLABEL_PREFIX.exec(held.head.text ?? '')?.[0];
-  if (headPrefix && text.startsWith(headPrefix)) {
-    text = text.slice(headPrefix.length);
+function isWholeOf(held: Held, text: string): boolean {
+  if (text.length <= MAX_BLOCK_TEXT) return false;
+  let from = 0;
+  for (const p of held.parts) {
+    if (!p.text) continue;
+    const i = text.indexOf(p.text, from);
+    if (i < 0 || (from === 0 && p === held.parts[0] && i !== 0)) return false;
+    from = i + p.text.length;
   }
-  return { block: block.block_id as string, text, id: block.id };
+  return from > 0;
 }
 
+// The sublabel header a later block may start with: `- #M2B`, `#M2B`,
+// `-#DFB`, `#DFB`.
+const CONTINUATION_MARKER = /^(?:- ?)?#[A-Z0-9]{2}B/;
+const HEAD_MARKER = /^(?:- ?)?#[A-Z0-9]{2}B?/;
+
+/** A later block's text without its sublabel header. */
+function stripMarker(held: Held, text: string): string {
+  const own = CONTINUATION_MARKER.exec(text)?.[0];
+  if (own) return text.slice(own.length);
+  const head = HEAD_MARKER.exec(held.head.text ?? '')?.[0];
+  return head && text.startsWith(head) ? text.slice(head.length) : text;
+}
+
+/** A block handed on alone: as far as can be told, the whole message. */
 function single(block: MessageBlock): ReassembledMessage {
+  const blockId = String(block.block_id ?? '').trim();
   return {
     label: block.label,
     sublabel: block.sublabel,
@@ -417,21 +502,22 @@ function single(block: MessageBlock): ReassembledMessage {
     head: block,
     parts: 1,
     message_ids: block.id !== undefined ? [block.id] : [],
-    block_ids: block.block_id ? [block.block_id] : [],
+    block_ids: blockId ? [blockId] : [],
     complete: true,
   };
 }
 
 function build(held: Held): ReassembledMessage {
-  const { head, parts } = held;
+  const { head, parts, replaced } = held;
+  const all = [...replaced, ...parts];
   return {
     label: head.label,
     sublabel: head.sublabel,
     text: parts.map((p) => p.text).join(''),
     head,
     parts: parts.length,
-    message_ids: parts.filter((p) => p.id !== undefined).map((p) => p.id!),
-    block_ids: parts.map((p) => p.block),
+    message_ids: all.filter((p) => p.id !== undefined).map((p) => p.id!),
+    block_ids: all.map((p) => p.block),
     complete: held.done,
   };
 }

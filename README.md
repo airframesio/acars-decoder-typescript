@@ -57,23 +57,40 @@ const decoder = new MessageDecoder();
 const reassembler = new MessageReassembler();
 
 function onBlock(block) {
-  // block: { label, text, tail or airframe_id, message_number, block_id,
-  //          block_end or more, timestamp, id }
+  // block: { label, text, tail and/or airframe_id, message_number,
+  //          message_number_seq, block_id, block_end or more, timestamp, id }
   for (const message of reassembler.add(block)) decoder.decode(message);
 }
-// Every few seconds (messages that went quiet), and at shutdown:
-setInterval(() => reassembler.flush().forEach((m) => decoder.decode(m)), 5000);
+// Every few seconds, on the same clock as the blocks' timestamps:
+const tick = setInterval(() => {
+  reassembler.flush(Date.now()).forEach((m) => decoder.decode(m));
+}, 5000);
+// At shutdown, hand on what is still held:
+function stop() {
+  clearInterval(tick);
+  reassembler.drain().forEach((m) => decoder.decode(m));
+}
 ```
 
-`add` returns what is ready: blocks that can't be matched (no message number,
-tail or block id) straight away, and a joined message when its last block
-arrives. Blocks from feeds that can't say which block is last (dumpvdl2 without
-`msg_num_seq`) are held until no block has arrived for 20 s. The same block
-heard by a second station is dropped. libacars-based decoders and xng send the
-last block again with the whole text; it replaces the blocks held so far, and a
-message longer than one block (220 characters) is passed straight through. For a stored list (a flight's messages),
-`reassembleMessages(blocks)` returns the joined messages in time order. Each
-result has `parts`, `message_ids` and `block_ids`.
+- `add` returns what is ready: a block that can't be matched (no message
+  number, tail or block id) at once, and a joined message when every block up
+  to the last has arrived (in any order when the feed sends part letters).
+- When replaying a log, pass the log's time to `flush` (and to `add` if the
+  blocks have no `timestamp`), not the machine clock.
+- A feed that can't say which block is last (no part letter and no `more`,
+  like dumpvdl2 stored before aggregation-server 0.44.2) has every block held
+  until no block has arrived for `quietMs` (20 s), including single-block
+  messages. Feeds with part letters or `more` hand single blocks on at once.
+- The same block heard by a second station is dropped (the longer copy is
+  kept). The aircraft is the registration (case and leading dots ignored),
+  else `airframe_id`.
+- libacars-based decoders and xng send the last block again with the whole
+  text; it replaces the blocks held so far. A message longer than one block
+  (220 characters) is passed straight through.
+- For a stored list (a flight's messages), `reassembleMessages(blocks)` returns
+  the joined messages in time order.
+
+Each result has `parts`, `message_ids`, `block_ids` and `complete`.
 
 # Contributions
 
