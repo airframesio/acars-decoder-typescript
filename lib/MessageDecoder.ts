@@ -103,6 +103,7 @@ const pluginClasses = [
   Plugins.Label_1M_Slash,
   Plugins.Label_MA,
   Plugins.Label_SQ,
+  Plugins.Label_SA,
   Plugins.Label_QE_Report,
   Plugins.Label_QE_Station,
   Plugins.Label_QP,

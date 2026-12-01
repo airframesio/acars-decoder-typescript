@@ -91,6 +91,16 @@ export interface RawFields {
   ground_power?: string;
   planned_ground_time?: string;
 
+  // Datalink media advisory (label SA). Link codes: V VHF ACARS, 2 VDL2,
+  // S SATCOM, H HF, X Inmarsat, I Iridium, G Globalstar, C ICO.
+  link_state?: 'established' | 'lost';
+  /** Link that was established or lost. */
+  link_type?: string;
+  /** When it changed, seconds since midnight UTC. */
+  link_time?: number;
+  /** Links available after the change, in the order sent. */
+  available_links?: string[];
+
   // Times (seconds since midnight or epoch)
   message_timestamp?: number;
   eta_time?: number;
