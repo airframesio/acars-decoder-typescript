@@ -57,7 +57,8 @@ export type MaintenanceFamily =
   | 'ge_engine'
   | 'ual_hydraulic'
   | 'ual_pneumatic'
-  | 'delta_239';
+  | 'delta_239'
+  | 'swa_engine';
 
 export interface MaintenanceReport {
   family: MaintenanceFamily;
@@ -1229,4 +1230,120 @@ export function parseAirbusFault(record: string): {
     if (ids.length > 0) fault.reported_by = ids;
   }
   return { kind, date, clock, fault, unparsed: [rest] };
+}
+
+// ---------------------------------------------------------------------------
+// Southwest 737 engine snapshots (takeoff TO and cruise CR):
+//   8X201,0240,B737-700,261130,WN2443,KSAN,KLAS,2833,SW2501
+//   15.25.41,TO,1690,-0008,092.2,.150,025.0,026.3,N3243.8,W11710.8,120640
+//    N1L   N2L   EGT    FF   TLA    VSV    VBV    PS3    T25    T3
+//   086.6,095.9,...
+// Header: report id, ship number, type, YYMMDD, flight, route, an unread
+// number and the software id. Then the time, phase, an unread number,
+// altitude (feet), CAS (knots), mach, SAT and TAT (C), position (degrees
+// and minutes) and gross weight (pounds). Then column titles and one row
+// per engine; cruise rows start with ENG1, takeoff rows do not and are
+// numbered in order. Most reports are cut at the end of the first block,
+// so the last row is often short.
+// ---------------------------------------------------------------------------
+
+export interface SwaEngineSnapshot {
+  report: string;
+  ship: string;
+  aircraft_type: string;
+  flight: string;
+  departure: string;
+  arrival: string;
+  timestamp: number;
+  phase: string;
+  altitude: number;
+  calibrated_airspeed: number;
+  mach: number;
+  static_air_temperature: number;
+  total_air_temperature: number;
+  latitude: number;
+  longitude: number;
+  gross_weight: number;
+  engines: { engine: number; values: MaintenanceParameter[] }[];
+}
+
+const SWA_HEADER =
+  /^(\d[A-Z]\d{3}),(\d{4}),(B7\d7-\d00),(\d\d)(\d\d)(\d\d),([A-Z]{2,3}\d{1,4}[A-Z]?),([A-Z]{4}),([A-Z]{4}),(\d+),([A-Z0-9]+)\r?\n/;
+const SWA_DATA =
+  /^(\d\d)\.(\d\d)\.(\d\d),([A-Z]{2}),(\d+),(-?\d+),(\d+\.\d),(\.\d+),(-?\d+\.\d),(-?\d+\.\d),([NS])(\d\d)(\d\d\.\d),([EW])(\d{3})(\d\d\.\d),(\d+)[ \t]*(?:\r?\n|$)/;
+
+export function parseSwaEngineSnapshot(text: string): {
+  snapshot: SwaEngineSnapshot;
+  rest: string;
+} | null {
+  const h = SWA_HEADER.exec(text);
+  if (!h) return null;
+  const body = text.substring(h[0].length);
+  const d = SWA_DATA.exec(body);
+  if (!d) return null;
+  const timestamp = utcEpoch(
+    Number(h[4]),
+    Number(h[5]),
+    Number(h[6]),
+    Number(d[1]),
+    Number(d[2]),
+    Number(d[3]),
+  );
+  if (isNaN(timestamp)) return null;
+  const degrees = (sign: string, deg: string, min: string) =>
+    ((sign === 'S' || sign === 'W' ? -1 : 1) *
+      Math.round((Number(deg) + Number(min) / 60) * 1000)) /
+    1000;
+  const snapshot: SwaEngineSnapshot = {
+    report: h[1],
+    ship: h[2],
+    aircraft_type: h[3],
+    flight: h[7],
+    departure: h[8],
+    arrival: h[9],
+    timestamp,
+    phase: d[4],
+    altitude: Number(d[6]),
+    calibrated_airspeed: Number(d[7]),
+    mach: Number(d[8]),
+    static_air_temperature: Number(d[9]),
+    total_air_temperature: Number(d[10]),
+    latitude: degrees(d[11], d[12], d[13]),
+    longitude: degrees(d[14], d[15], d[16]),
+    gross_weight: Number(d[17]),
+    engines: [],
+  };
+  const unread = [h[10], h[11], d[5]];
+
+  const lines = body
+    .substring(d[0].length)
+    .split(/\r?\n/)
+    .filter((l) => l.trim() !== '');
+  const titles = lines[0]?.trim().split(/\s+/) ?? [];
+  if (titles.length > 0 && titles.every((t) => /^[A-Z][A-Z0-9]*$/.test(t))) {
+    lines.shift();
+    for (const line of lines) {
+      const row = /^(?:ENG(\d),)?((?:[ \d.-]*,)*[ \d.-]*)$/.exec(line);
+      if (!row) {
+        unread.push(line);
+        continue;
+      }
+      const cells = row[2].split(',');
+      // A row without a trailing comma that is shorter than the titles was
+      // cut: its last value may be cut too.
+      if (cells.length < titles.length && !row[2].endsWith(',')) cells.pop();
+      const values: MaintenanceParameter[] = [];
+      cells.forEach((c, i) => {
+        const v = c.trim();
+        if (i < titles.length && /^-?(\d+\.?\d*|\.\d+)$/.test(v)) {
+          values.push({ name: titles[i], value: Number(v) });
+        }
+      });
+      const engine = row[1] ? Number(row[1]) : snapshot.engines.length + 1;
+      if (values.length > 0) snapshot.engines.push({ engine, values });
+    }
+  } else {
+    unread.push(...lines);
+  }
+  return { snapshot, rest: unread.join(',') };
 }

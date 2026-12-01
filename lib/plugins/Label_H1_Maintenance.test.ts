@@ -540,4 +540,75 @@ describe('Label H1 maintenance reports', () => {
       expect(full.raw.maintenance).toBeUndefined();
     }
   });
+
+  describe('Southwest engine snapshots', () => {
+    test('decodes a takeoff report cut after the first row', () => {
+      const text =
+        '8X201,0240,B737-700,261130,WN2443,KSAN,KLAS,2833,SW2501\r\n' +
+        '15.25.41,TO,1690,-0008,092.2,.150,025.0,026.3,N3243.8,W11710.8,120640\r\n\r\n' +
+        ' N1L   N2L   EGT    FF   TLA    VSV    VBV    PS3    T25    T3\r\n086.6,095.9,';
+      const result = decoder.decode({ label: 'H1', text });
+
+      expect(result.decoder.name).toBe('label-h1-maintenance');
+      expect(result.decoder.decodeLevel).toBe('partial');
+      expect(result.formatted.description).toBe('Engine Report');
+      expect(result.raw.flight_number).toBe('WN2443');
+      expect(result.raw.departure_icao).toBe('KSAN');
+      expect(result.raw.arrival_icao).toBe('KLAS');
+      expect(result.raw.message_timestamp).toBe(1796052341);
+      expect(result.raw.position).toEqual({
+        latitude: 32.73,
+        longitude: -117.18,
+      });
+      expect(result.raw.altitude).toBe(-8);
+      expect(result.raw.mach).toBe(0.15);
+      expect(result.raw.outside_air_temperature).toBe(25);
+      expect(result.raw.total_air_temperature).toBe(26.3);
+      expect(result.raw.gross_weight).toBe(120640);
+      expect(result.raw.maintenance).toEqual({
+        family: 'swa_engine',
+        report: '8X201',
+        name: 'Engine Takeoff Report',
+        aircraft_type: 'B737-700',
+        phase: 'TO',
+        parameters: [
+          { name: 'CAS', value: 92.2, unit: 'KT' },
+          { name: 'ENG 1 N1L', value: 86.6 },
+          { name: 'ENG 1 N2L', value: 95.9 },
+        ],
+      });
+      expect(result.remaining.text).toBe('0240,2833,SW2501,1690');
+    });
+
+    test('decodes a cruise report and drops a cut last value', () => {
+      const text =
+        '7X773,8681,B737-800,261130,WN0845,KMDW,KTPA,2816,SW2501\r\n' +
+        '15.34.42,CR,0735,36986,254.7,.786,-53.3,-26.0,N3832.7,W08700.3,144280\r\n' +
+        '     N1  N1C  N1T  N1I N2  N2C  N2T  LPT\r\nENG1, 85,0.45,1.06,203, 91,0.12,0.07';
+      const result = plugin.decode({ label: 'H1', text });
+
+      expect(result.decoded).toBe(true);
+      expect(result.raw.altitude).toBe(36986);
+      expect(result.raw.maintenance.name).toBe('Engine Cruise Report');
+      expect(
+        result.raw.maintenance.parameters.map(
+          (p: { name: string; value: number }) => `${p.name}=${p.value}`,
+        ),
+      ).toEqual([
+        'CAS=254.7',
+        'ENG 1 N1=85',
+        'ENG 1 N1C=0.45',
+        'ENG 1 N1T=1.06',
+        'ENG 1 N1I=203',
+        'ENG 1 N2=91',
+        'ENG 1 N2C=0.12',
+      ]);
+    });
+
+    test('does not decode a header without the data line', () => {
+      const text =
+        '8X201,0240,B737-700,261130,WN2443,KSAN,KLAS,2833,SW2501\r\n';
+      expect(plugin.decode({ label: 'H1', text }).decoded).toBe(false);
+    });
+  });
 });

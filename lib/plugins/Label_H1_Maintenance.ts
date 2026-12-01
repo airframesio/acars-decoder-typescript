@@ -15,6 +15,7 @@ import {
   parseGeEngine,
   parseMdc,
   parsePlf,
+  parseSwaEngineSnapshot,
   parseUalHydraulic,
   parseUalPneumatic,
   utcEpoch,
@@ -48,6 +49,9 @@ export class Label_H1_Maintenance extends DecoderPlugin {
         'HYD',
         'PNM',
         '239',
+        // Southwest engine snapshots (8X201, 7X773).
+        '7X',
+        '8X',
       ],
     };
   }
@@ -65,7 +69,8 @@ export class Label_H1_Maintenance extends DecoderPlugin {
       this.geEngine(result, text) ||
       this.ualHydraulic(result, text) ||
       this.ualPneumatic(result, text) ||
-      this.delta239(result, text);
+      this.delta239(result, text) ||
+      this.swaEngine(result, text);
     if (!decoded) {
       return this.failUnknown(result, text, options);
     }
@@ -360,6 +365,45 @@ export class Label_H1_Maintenance extends DecoderPlugin {
     return true;
   }
 
+  private swaEngine(result: DecodeResult, text: string): boolean {
+    const swa = parseSwaEngineSnapshot(text);
+    if (!swa) return false;
+    const s = swa.snapshot;
+    const phase = SWA_PHASES[s.phase];
+    result.formatted.description = 'Engine Report';
+    ResultFormatter.flightNumber(result, s.flight);
+    ResultFormatter.departureAirport(result, s.departure);
+    ResultFormatter.arrivalAirport(result, s.arrival);
+    ResultFormatter.timestamp(result, s.timestamp);
+    ResultFormatter.position(result, {
+      latitude: s.latitude,
+      longitude: s.longitude,
+    });
+    ResultFormatter.altitude(result, s.altitude);
+    ResultFormatter.mach(result, s.mach);
+    ResultFormatter.temperature(result, String(s.static_air_temperature));
+    ResultFormatter.totalAirTemp(result, String(s.total_air_temperature));
+    ResultFormatter.grossWeight(result, s.gross_weight);
+    const report: MaintenanceReport = {
+      family: 'swa_engine',
+      report: s.report,
+      name: phase ? `Engine ${phase} Report` : `Engine Report ${s.phase}`,
+      aircraft_type: s.aircraft_type,
+      phase: s.phase,
+      parameters: [
+        { name: 'CAS', value: s.calibrated_airspeed, unit: 'KT' },
+        ...s.engines.flatMap((e) =>
+          e.values.map((v) => ({ ...v, name: `ENG ${e.engine} ${v.name}` })),
+        ),
+      ],
+    };
+    reportItems(result, report);
+    // The ship number is the airline's, not the registration; it stays
+    // unread with the other unnamed fields.
+    ResultFormatter.unknown(result, `${s.ship},${swa.rest}`, ',');
+    return true;
+  }
+
   private delta239(result: DecodeResult, text: string): boolean {
     if (!text.startsWith('239')) return false;
     const d = parseDelta239(text);
@@ -416,6 +460,11 @@ function titleCase(value: string): string {
 }
 
 /** Stores the report in raw.maintenance and lists its faults and parameters. */
+const SWA_PHASES: Record<string, string> = {
+  TO: 'Takeoff',
+  CR: 'Cruise',
+};
+
 export function reportItems(result: DecodeResult, report: MaintenanceReport) {
   ResultFormatter.raw(
     result,
