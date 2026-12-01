@@ -15,3 +15,10 @@ export type {
   MaintenanceParameter,
   MaintenanceReport,
 } from './lib/utils/maintenance';
+export type {
+  AdscMessage,
+  AdscTag,
+  AdscBasicReport,
+  AdscRequestGroup,
+  AdscNoncomplianceGroup,
+} from './lib/utils/adsc';

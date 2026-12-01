@@ -556,7 +556,7 @@ export function reportItems(result: DecodeResult, report: MaintenanceReport) {
     'maintenance',
     'MAINT',
     'Maintenance Report',
-    report.name ?? report.report,
+    report.name ?? report.report ?? '',
     report,
   );
   for (const fault of report.faults ?? []) {

@@ -62,6 +62,7 @@ export * from './Label_4T_ATD_ARV';
 export * from './Label_80';
 export * from './Label_83';
 export * from './Label_8E';
+export * from './ADSC';
 export * from './Label_B6';
 export * from './Label_ColonComma';
 export * from './Label_H1_76401';
