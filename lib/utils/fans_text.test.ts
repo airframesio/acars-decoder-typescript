@@ -1,6 +1,11 @@
 import { describe, expect, test } from '@jest/globals';
 import { parseArinc622 } from './arinc_622';
-import { parseAfn, parseAtis, parseClearance } from './fans_text';
+import {
+  fansTimestamp,
+  parseAfn,
+  parseAtis,
+  parseClearance,
+} from './fans_text';
 import fixtures from './testdata/fans-text-fixtures.json';
 
 // Shared with xng (crates/xng-acars/tests/fixtures) and
@@ -46,4 +51,25 @@ describe('FANS text shared fixtures', () => {
       }
     },
   );
+});
+
+describe('fansTimestamp', () => {
+  test('only real UTC times', () => {
+    expect(fansTimestamp('0810', '261201')).toBe('2026-12-01T08:10:00Z');
+    expect(fansTimestamp('0810', '240229')).toBe('2024-02-29T08:10:00Z');
+    expect(fansTimestamp('0810', '260229')).toBeUndefined();
+    expect(fansTimestamp('0810', '260231')).toBeUndefined();
+    expect(fansTimestamp('2460', '261201')).toBeUndefined();
+  });
+});
+
+describe('clearance field ranges', () => {
+  test('squawk is octal and slot times are clock times', () => {
+    const c = parseClearance(
+      'CLD 0810 261201 EHAM PDC 556 KLM1 CLRD TO LFMN OFF 18L SQUAWK 8888 CTOT 2560 TSAT 0845',
+    );
+    expect(c?.squawk).toBeUndefined();
+    expect(c?.ctot).toBeUndefined();
+    expect(c?.tsat).toBe('0845');
+  });
 });

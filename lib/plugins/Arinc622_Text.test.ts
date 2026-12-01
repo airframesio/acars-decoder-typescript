@@ -39,7 +39,8 @@ describe('ARINC 622 character applications', () => {
       label: 'A9',
       text: '/SPLATYA.TI2/EHAM DEP ATIS R\r\n1953Z EHAM DEPARTURE\r\nINFO R.\r\nMAIN DEPARTURE RWY 24.\r\n',
     });
-    expect(r.decoder.decodeLevel).toBe('full');
+    // Only the first blocks: the header fields are there, the text is not all.
+    expect(r.decoder.decodeLevel).toBe('partial');
     expect(r.raw.arinc622_crc_ok).toBe(false);
     expect(r.raw.atis_type).toBe('departure');
     expect(r.raw.atis_letter).toBe('R');
@@ -74,7 +75,7 @@ describe('ARINC 622 character applications', () => {
     expect(r.formatted.description).toBe('D-ATIS Request');
     expect(r.raw.atis_airport).toBe('SFO');
     expect(r.raw.atis_type).toBe('arrival');
-    expect(r.raw.atis_request_code).toBe('024');
+    expect(r.raw.atis_code).toBe('024');
     expect(r.raw.arinc622_crc_ok).toBe(true);
   });
 
@@ -83,13 +84,18 @@ describe('ARINC 622 character applications', () => {
       label: 'B0',
       text: '/ANCXFXA.AFN/FMHKAL091,.HL8208,71C208,062544/FPON56147W168119,0/FCOADS,01/FCOATC,01B20F',
     });
-    expect(r.decoder.decodeLevel).toBe('full');
+    // The value after the position (`,0`) is not documented yet.
+    expect(r.decoder.decodeLevel).toBe('partial');
+    expect(r.remaining.text).toBe('0');
     expect(r.formatted.description).toBe('AFN Logon');
     expect(r.raw.afn_message_type).toBe('contact');
     expect(r.raw.callsign).toBe('KAL091');
     expect(r.raw.tail).toBe('HL8208');
     expect(r.raw.icao_address).toBe('71C208');
-    expect(r.raw.position).toEqual({ latitude: 56.245, longitude: -168.1983 });
+    expect(r.raw.position).toEqual({
+      latitude: 56.245,
+      longitude: -168.19833333333332,
+    });
     expect(r.raw.afn_applications).toEqual([
       { name: 'ADS', value: '01' },
       { name: 'ATC', value: '01' },
@@ -266,5 +272,80 @@ describe('ARINC 622 character applications', () => {
       text: '/HDQDLUA.POSN33376W084260',
     });
     expect(r.decoder.name).not.toBe('arinc-622-text');
+  });
+  test('AFN position outside ARINC 623 ranges is not a position', () => {
+    const r = decoder.decode({
+      label: 'B0',
+      text: '/ANCXFXA.AFN/FMHKAL091,.HL8208,71C208,062544/FPON56600W168119,0/FCOADS,01',
+    });
+    expect(r.raw.position).toBeUndefined();
+    expect(r.decoder.decodeLevel).toBe('partial');
+  });
+
+  test('D-ATIS request with an unknown type letter is partial', () => {
+    const r = decoder.decode({ label: 'B9', text: '/DENATYA.TI2/024KDENX' });
+    expect(r.raw.atis_type).toBeUndefined();
+    expect(r.raw.atis_code).toBe('024');
+    expect(r.decoder.decodeLevel).toBe('partial');
+  });
+
+  test('D-ATIS header without a type or letter', () => {
+    const r = decoder.decode({
+      label: 'A9',
+      text: '/SYDATYA.TI2/YSSY ATIS\r\nCONTRACT TERMINATED',
+    });
+    expect(r.raw.atis_type).toBeUndefined();
+    expect(r.raw.atis_available).toBe(false);
+  });
+
+  test('a wrong CRC is reported as bad and makes the decode partial', () => {
+    const r = decoder.decode({
+      label: 'B0',
+      text: '/NANCDYA.AFN/FMHUAL60,.N36962,A43100,165328/FAK0,NFFF/FARADS,0/FARATC,1EA05',
+    });
+    expect(r.raw.arinc622_crc_ok).toBe(false);
+    expect(r.formatted.items.find((i) => i.code === 'CRC')?.value).toBe('Bad');
+    expect(r.decoder.decodeLevel).toBe('partial');
+  });
+
+  test('H1 downlink sublabel', () => {
+    const r = decoder.decode({
+      label: 'H1',
+      text: '#M1BNANCDYA.AFN/FMHUAL60,.N36962,A43100,165328/FAK0,NFFF/FARADS,0/FARATC,0EA05',
+    });
+    expect(r.decoder.name).toBe('arinc-622-text');
+    expect(r.raw.sublabel).toBe('M1');
+    expect(r.raw.ground_address).toBe('NANCDYA');
+  });
+
+  // ARINC 623 example (spelled-out NAT track, ATC/ instructions, reclearance).
+  test('oceanic clearance with a NAT track word and ATC instructions', () => {
+    const r = decoder.decode({
+      label: 'A1',
+      text: '/PIKCLYA.CLA 1254 930331 EGGX CLRNCE 103\r\nUAL915 CLRD TO KIAD VIA 53N015W\r\nNAT FOXTROT\r\n53/15 53/20 52/30 51/40 50/50 YQX\r\nFM 53N015W/1335 MNTN F370 M080\r\nATC/LEVEL CHANGE NOT BEFORE 1426 AT 53N015W\r\nRECLEARANCE 1\r\nEND OF MESSAGE',
+    });
+    expect(r.raw.nat_track).toBe('FOXTROT');
+    expect(r.raw.clearance_route).toBe('53/15 53/20 52/30 51/40 50/50 YQX');
+    expect(r.raw.remarks).toBe('LEVEL CHANGE NOT BEFORE 1426 AT 53N015W');
+    expect(r.raw.clearance_reclearance).toBe('1');
+    expect(r.raw.mach).toBe(0.8);
+    expect(r.decoder.decodeLevel).toBe('full');
+  });
+
+  test('oceanic Mach is in hundredths (M100 is 1.00)', () => {
+    const r = decoder.decode({
+      label: 'A1',
+      text: '/PIKCLYA.CLA 1254 261201 EGGX CLRNCE 103\r\nUAL915 CLRD TO KIAD VIA RESNO\r\nNAT C\r\nRESNO 56N020W LOMSI\r\nFM RESNO/1335 MNTN F370 M100\r\nEND OF MESSAGE',
+    });
+    expect(r.raw.mach).toBe(1);
+  });
+
+  test('oceanic clearance without END OF MESSAGE is partial', () => {
+    const r = decoder.decode({
+      label: 'A1',
+      text: '/PIKCLYA.CLA 1254 261201 EGGX CLRNCE 103\r\nUAL915 CLRD TO KIAD VIA RESNO\r\nNAT C\r\nRESNO 56N020W LOMSI',
+    });
+    expect(r.raw.clearance_end_of_message).toBe(false);
+    expect(r.decoder.decodeLevel).toBe('partial');
   });
 });
