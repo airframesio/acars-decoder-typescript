@@ -128,6 +128,36 @@ describe('MessageReassembler', () => {
     expect(r2.drain()[0].text).toBe(PWI);
   });
 
+  test('a last block that already holds the whole text replaces the blocks', () => {
+    // libacars-based decoders and xng send each block, then the last one
+    // with the whole message.
+    const blocks = acarsdecBlocks(PWI);
+    const whole: MessageBlock = { ...blocks[2], id: 300, text: PWI };
+    const r = new MessageReassembler();
+    r.add(blocks[0]);
+    r.add(blocks[1]);
+    const [out] = r.add(whole);
+    expect(out.text).toBe(PWI);
+    expect(out.message_ids).toEqual([100, 101, 300]);
+    expect(out.complete).toBe(true);
+
+    // Same when a block in the middle was missed, and on dumpvdl2 numbering.
+    const v = vdl2Blocks(PWI);
+    const r2 = new MessageReassembler();
+    r2.add(v[0]);
+    const [out2] = r2.add({ ...v[2], text: PWI });
+    expect(out2.text).toBe(PWI);
+    expect(out2.parts).toBe(2);
+    expect(r2.size).toBe(0);
+  });
+
+  test('a message longer than one block is not held', () => {
+    const r = new MessageReassembler();
+    const [out] = r.add({ ...vdl2Blocks(PWI)[2], text: PWI });
+    expect(out.text).toBe(PWI);
+    expect(r.size).toBe(0);
+  });
+
   test('a single-block acarsdec message passes straight through', () => {
     const r = new MessageReassembler();
     const block: MessageBlock = {

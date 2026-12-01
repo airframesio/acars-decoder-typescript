@@ -69,7 +69,9 @@ setInterval(() => reassembler.flush().forEach((m) => decoder.decode(m)), 5000);
 tail or block id) straight away, and a joined message when its last block
 arrives. Blocks from feeds that can't say which block is last (dumpvdl2 without
 `msg_num_seq`) are held until no block has arrived for 20 s. The same block
-heard by a second station is dropped. For a stored list (a flight's messages),
+heard by a second station is dropped. libacars-based decoders and xng send the
+last block again with the whole text; it replaces the blocks held so far, and a
+message longer than one block (220 characters) is passed straight through. For a stored list (a flight's messages),
 `reassembleMessages(blocks)` returns the joined messages in time order. Each
 result has `parts`, `message_ids` and `block_ids`.
 

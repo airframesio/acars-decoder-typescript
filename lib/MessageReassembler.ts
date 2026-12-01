@@ -19,6 +19,10 @@ import { Message } from './DecoderPluginInterface';
  *    separately (`msg_num_seq`). Feeds that drop the letter leave only the
  *    block id, which steps by one (downlinks 0-9, then 0 again). Their
  *    `block_end` has been unreliable, so it is only trusted with a part letter.
+ *  - libacars-based decoders (acarsdec, dumpvdl2, dumphfdl) and xng join the
+ *    blocks themselves when they hear them all: they send each block as it
+ *    comes, then the last block with the whole text. That last block replaces
+ *    the blocks held so far, so the text isn't doubled.
  *  - Blocks join end to end, with no overlap. About one in ten "fragments" is
  *    the same block heard by a second station; it has a block id the message
  *    already has and is dropped.
@@ -79,6 +83,9 @@ export interface ReassemblerOptions {
   /** Only hold these labels (others pass through). Default: every label. */
   labels?: string[];
 }
+
+/** The most text one ACARS block carries. */
+const MAX_BLOCK_TEXT = 220;
 
 const DEFAULTS = {
   quietMs: 20_000,
@@ -161,6 +168,25 @@ export class MessageReassembler {
 
     const held = this.open.get(k.key);
     if (held) {
+      if (isWholeOf(held, block)) {
+        // The decoder already joined the message (libacars-based decoders
+        // and xng send each block as it comes, then the last block with the
+        // whole text): it replaces the blocks held so far.
+        for (const p of held.parts) p.text = '';
+        held.parts.push({
+          block: block.block_id as string,
+          text: block.text,
+          id: block.id,
+        });
+        held.last = at;
+        if (k.letter) held.letter = k.letter;
+        if (last !== false) {
+          held.done = true;
+          this.open.delete(k.key);
+          out.push(build(held));
+        }
+        return out;
+      }
       const verdict = this.continues(held, block, k.letter);
       if (verdict === 'duplicate') {
         held.last = at;
@@ -182,8 +208,13 @@ export class MessageReassembler {
       out.push(build(held));
     }
 
-    // A first block. When it says it's the only one, there is nothing to hold.
-    if (last === true || this.open.size >= this.opts.maxOpen) {
+    // A first block. When it says it's the only one, or is longer than one
+    // block can be (already joined by the decoder), there is nothing to hold.
+    if (
+      last === true ||
+      (block.text ?? '').length > MAX_BLOCK_TEXT ||
+      this.open.size >= this.opts.maxOpen
+    ) {
       out.push(single(block));
       return out;
     }
@@ -349,6 +380,20 @@ function isLastBlock(block: MessageBlock, letter: string): boolean | undefined {
   if (typeof block.more === 'boolean') return !block.more;
   if (letter && typeof block.block_end === 'boolean') return block.block_end;
   return undefined;
+}
+
+/**
+ * Whether the block is the whole message: it starts with the held text and is
+ * longer. A block alone can't be: every block after the first carries new text.
+ */
+function isWholeOf(held: Held, block: MessageBlock): boolean {
+  const text = block.text ?? '';
+  const sofar = held.parts.map((p) => p.text).join('');
+  if (!sofar || text.length <= sofar.length) return false;
+  if (text.startsWith(sofar)) return true;
+  // Some blocks may have been missed: the first block's text is enough.
+  const first = held.parts[0].text;
+  return first.length >= 20 && text.startsWith(first);
 }
 
 // `- #M1B`, `#DFB`, `- #MD`: the sublabel header some blocks repeat.
