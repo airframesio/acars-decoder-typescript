@@ -6,6 +6,8 @@
  *
  *   [/]<ground address>.<IMI><rest>
  *
+ * - On H1 a sublabel comes first: `#M1B` on downlinks (`#M2B` for the next
+ *   block), `- #M1` or `- #M1B` on uplinks.
  * - The ground address is 7 characters (4 on some uplinks).
  * - The IMI (imbedded message identifier) is three characters.
  * - Binary applications (CPDLC `AT1`/`CR1`/`CC1`/`DR1`, ADS-C `ADS`/`DIS`)
@@ -15,12 +17,13 @@
  * - Character applications (`TI2`, `AFN`, `DC1`, `OC1`, `FS1`) follow the IMI
  *   with `/` and plain text ending in the CRC as four hex digits.
  *
- * The CRC is CRC-16/IBM-3740 (poly 0x1021, init 0xFFFF, not reflected) over
- * the IMI and everything after it, then inverted for the text applications
- * (CRC-16/GENIBUS). For binary applications the CRC bytes are appended to the
- * payload and the whole leaves the residue 0x1D0F, as libacars checks it.
- *
- * H1 messages may carry a sublabel prefix (`- #M1B`) and drop the leading `/`.
+ * The CRC on the wire is CRC-16/GENIBUS over the IMI and everything after it,
+ * for both kinds: CRC-16/IBM-3740 (poly 0x1021, init 0xFFFF, not reflected,
+ * no final xor; `arinc622Crc`, check value 0x29B1 for "123456789") xored with
+ * 0xFFFF. Text applications send it as four hex digits. Binary applications
+ * append its two bytes to the payload; running `arinc622Crc` over IMI,
+ * registration, payload and those two bytes then ends at the GENIBUS residue
+ * 0x1D0F (libacars `LA_CRC_ARINC_GOOD`, also what xng checks).
  */
 
 /** Binary (bit-oriented) applications: payload is hex. */
@@ -62,13 +65,7 @@ interface Arinc622Base {
   imi: Arinc622Imi;
   /** Plain name of the application, e.g. `D-ATIS`. */
   application: string;
-  /**
-   * CRC as sent. Undefined for a character application whose last four
-   * characters are not a matching CRC (a multi-block message cut short, or
-   * damaged): they are left in the text.
-   */
-  crc?: number;
-  /** True when the CRC matches. A binary payload is returned either way. */
+  /** True when the CRC matches. The message is returned either way. */
   crcOk: boolean;
 }
 
@@ -81,19 +78,46 @@ export interface Arinc622Binary extends Arinc622Base {
   payloadHex: string;
   /** Payload without the CRC. */
   bytes: Uint8Array;
+  /** The last two payload bytes as sent (the CRC; see crcOk). */
+  crc: number;
 }
 
 export interface Arinc622Text extends Arinc622Base {
   kind: 'text';
   imi: Arinc622TextImi;
-  /** Application text after `<IMI>/`, without the CRC. Line breaks as sent. */
+  /**
+   * Application text after `<IMI>/`, without the CRC when it matched. Line
+   * breaks are as sent, except that JAERO's `\n\t` is given back as the `\r\n`
+   * the CRC was computed over when that is what made it match.
+   */
   text: string;
+  /**
+   * The last four hex digits as a number, when the text ends in four hex
+   * digits. When they are not a matching CRC (crcOk false: damaged, or a
+   * multi-block message cut short whose text happens to end in hex, like
+   * `QNH 1017`) they are left in the text.
+   */
+  crc?: number;
 }
 
 export type Arinc622Message = Arinc622Binary | Arinc622Text;
 
-const ENVELOPE_REGEX =
-  /^((?:- ?#[A-Z0-9]{2}B?)?)\/?([A-Z0-9]{7}|[A-Z0-9]{4})\.(AT1|CR1|CC1|DR1|ADS|DIS|AFN|TI2|DC1|OC1|FS1)/;
+const ALL_IMIS: readonly string[] = [
+  ...ARINC_622_BINARY_IMIS,
+  ...ARINC_622_TEXT_IMIS,
+];
+
+function isBinaryImi(imi: string): imi is Arinc622BinaryImi {
+  return (ARINC_622_BINARY_IMIS as readonly string[]).includes(imi);
+}
+
+// Sublabel: `#M1B` on downlinks (the B is required there, as in libacars, so
+// `#M1BPOS...` ARINC 702 reports never match), `- #M1` / `- #M1B` on uplinks.
+const ENVELOPE_REGEX = new RegExp(
+  '^((?:- ?#[A-Z0-9]{2}B?|#[A-Z0-9]{2}B)?)\\/?([A-Z0-9]{7}|[A-Z0-9]{4})\\.(' +
+    ALL_IMIS.join('|') +
+    ')',
+);
 
 const CRC_TABLE: Uint16Array = (() => {
   const table = new Uint16Array(256);
@@ -132,7 +156,7 @@ function hexToBytes(hex: string): Uint8Array {
   return out;
 }
 
-const TEXT_CRC_REGEX = /([0-9A-F]{4})\s*$/;
+const TEXT_CRC_REGEX = /([0-9A-Fa-f]{4})\s*$/;
 
 /**
  * Checks the CRC of a character application. `signed` is the IMI and
@@ -155,15 +179,16 @@ function textCrc(signed: string): {
     return { body, crc, crcOk: true };
   }
   if (body.includes('\n\t')) {
+    // Return the bytes the CRC covered, so text and crcOk agree.
     const normalized = body.replace(/\r?\n\t/g, '\r\n');
     if ((arinc622Crc(normalized) ^ 0xffff) === crc) {
-      return { body, crc, crcOk: true };
+      return { body: normalized, crc, crcOk: true };
     }
   }
   // A message cut short (only the first blocks of a multi-block message) has
   // no CRC, and its last four characters may still look like hex (`1017`).
-  // Without a match they are kept as text.
-  return { body: signed.replace(/\s+$/, ''), crcOk: false };
+  // Without a match they are kept as text, and reported as the candidate.
+  return { body: signed.replace(/\s+$/, ''), crc, crcOk: false };
 }
 
 /**
@@ -180,14 +205,17 @@ export function parseArinc622(text: string): Arinc622Message | undefined {
   const imi = match[3] as Arinc622Imi;
   const signed = text.substring(match[0].length - 3);
 
-  if ((ARINC_622_BINARY_IMIS as readonly string[]).includes(imi)) {
+  if (isBinaryImi(imi)) {
     // IMI(3) + registration(7) + payload hex including the 2 CRC bytes.
     const tail = signed.substring(3, 10);
-    const hexMatch = signed.substring(10).match(/^[0-9A-Fa-f]*/);
-    const hex = hexMatch ? hexMatch[0] : '';
-    if (tail.length !== 7 || hex.length < 4) {
+    const hexMatch = signed.substring(10).match(/^([0-9A-Fa-f]*)(\s*)$/);
+    // Anything but trailing whitespace after the hex (a wrapped line, junk)
+    // would make the last two bytes read before it look like the CRC.
+    if (!hexMatch || tail.length !== 7 || hexMatch[1].length < 4) {
       return undefined;
     }
+    // An odd trailing nibble is dropped, as libacars and xng do.
+    const hex = hexMatch[1];
     const all = hexToBytes(hex.length % 2 ? hex.slice(0, -1) : hex);
     const crcOk =
       arinc622Crc(all, arinc622Crc(signed.substring(0, 10))) ===
@@ -197,7 +225,7 @@ export function parseArinc622(text: string): Arinc622Message | undefined {
       kind: 'binary',
       prefix,
       groundAddress,
-      imi: imi as Arinc622BinaryImi,
+      imi,
       application: IMI_NAMES[imi],
       tail,
       payloadHex: Array.from(bytes, (b) => b.toString(16).padStart(2, '0'))
