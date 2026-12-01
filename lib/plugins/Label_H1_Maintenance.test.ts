@@ -52,7 +52,8 @@ describe('Label H1 maintenance reports', () => {
     // Header lines without a named field are kept, as is the cut line.
     expect(result.remaining.text).toBe(
       'WRITE OPTION: ACARS AUTO\nMDC APPLICATION PN: 832-6207-426\n' +
-        'MDC TABLES PN: 810-0042-115\nL FUEL FLOW               1',
+        'MDC TABLES PN: 810-0042-115\nDATE:30NOV26 TIME:21:22\n' +
+        'L FUEL FLOW               1',
     );
   });
 
@@ -200,7 +201,8 @@ describe('Label H1 maintenance reports', () => {
       { kind: 'fde', code: '07308', time: '172039' },
       { kind: 'fde', code: '07310', time: '172045' },
     ]);
-    expect(result.remaining.text).toBe('ABZ');
+    // The suffix and the two counts after each code are kept.
+    expect(result.remaining.text).toBe('ABZ\n0 0\n0 0\n0 0');
   });
 
   test('decodes a 737 APM snapshot', () => {
@@ -350,6 +352,10 @@ describe('Label H1 maintenance reports', () => {
       name: 'GE Engine Takeoff',
       engine: 1,
     });
+    // Format version and airline code are kept, then the engine data.
+    expect(result.remaining.text).toBe(
+      '005,UA,-122050495880976000013000022447M85P04',
+    );
   });
 
   test('decodes GE engine reports with the tail first (version 1xx)', () => {
@@ -441,6 +447,8 @@ describe('Label H1 maintenance reports', () => {
     });
     expect(wind.decoded).toBe(true);
     expect(wind.raw.wind_direction).toBeUndefined();
+    expect(wind.raw.wind_speed).toBeUndefined();
+    expect(wind.remaining.text).toBe('12 126,999,88,777,');
     expect(
       plugin.decode({ label: 'H1', text: 'FDE1722401330ABZ\n' }).decoded,
     ).toBe(false);

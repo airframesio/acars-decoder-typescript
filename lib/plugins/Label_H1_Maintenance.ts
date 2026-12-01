@@ -313,7 +313,9 @@ export class Label_H1_Maintenance extends DecoderPlugin {
       String(h.engine),
       h.engine,
     );
-    ResultFormatter.unknown(result, ge.rest, ',');
+    // The format version and the IATA airline code are kept unread.
+    ResultFormatter.unknown(result, `${h.version},${h.airline}`, ',');
+    if (ge.rest) ResultFormatter.unknown(result, ge.rest, ',');
     return true;
   }
 
@@ -379,12 +381,16 @@ export class Label_H1_Maintenance extends DecoderPlugin {
     if (!isNaN(r.static_air_temperature)) {
       ResultFormatter.temperature(result, String(r.static_air_temperature));
     }
+    // A direction outside 000-360 is not published; it and the speed are
+    // kept unread.
+    let wind = `${isNaN(r.wind_direction) ? '' : r.wind_direction},${isNaN(r.wind_speed) ? '' : r.wind_speed}`;
     if (
       /^([0-2]\d\d|3[0-5]\d|360)$/.test(
         String(r.wind_direction).padStart(3, '0'),
       )
     ) {
       ResultFormatter.wind(result, r.wind_direction, r.wind_speed);
+      wind = '';
     }
     if (r.departure) ResultFormatter.departureAirport(result, r.departure);
     if (r.arrival) ResultFormatter.arrivalAirport(result, r.arrival);
@@ -395,6 +401,7 @@ export class Label_H1_Maintenance extends DecoderPlugin {
     });
     // The date's day/month order differs by fleet, so it is kept unread.
     ResultFormatter.unknown(result, r.date.trim(), ',');
+    if (wind) ResultFormatter.unknown(result, wind, ',');
     ResultFormatter.unknown(result, d.rest.trim(), ',');
     return true;
   }

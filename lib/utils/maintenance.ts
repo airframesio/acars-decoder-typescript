@@ -285,7 +285,6 @@ export function parseMdc(text: string): {
   // 1`); the rest is in the next message, so the last line is not read.
   const cut = !/[\r\n]\s*$/.test(text) && lines.length - 1 > i;
   const end = cut ? lines.length - 1 : lines.length;
-  if (cut && lines[end].trim().length > 0) unparsed.push(lines[end].trim());
 
   for (; i < end; i++) {
     const line = lines[i];
@@ -303,9 +302,11 @@ export function parseMdc(text: string): {
       inDiagnostics = false;
       continue;
     }
-    const legLine = /^LEG:\s*(\d+)/.exec(line);
+    const legLine = /^LEG:\s*(\d+)\s*(.*)$/.exec(line);
     if (legLine) {
       leg = legLine[1];
+      // The leg's own date and time are not named fields yet.
+      if (legLine[2].trim()) unparsed.push(legLine[2].trim());
       continue;
     }
     if (fault) {
@@ -368,6 +369,8 @@ export function parseMdc(text: string): {
     unparsed.push(line.trim());
   }
 
+  // The cut line comes last, as in the message.
+  if (cut && lines[end].trim().length > 0) unparsed.push(lines[end].trim());
   if (faults.length > 0) report.faults = faults;
   if (parameters.length > 0) report.parameters = parameters;
   return { header, report, leg, unparsed };
@@ -504,6 +507,8 @@ export function parseFdeList(text: string): {
     const e = /^(\d{6})(\d{4,5})\s+(\d+)\s+(\d+)\s*$/.exec(line);
     if (e) {
       faults.push({ kind: 'fde', code: e[2], time: e[1] });
+      // The two counts after the code are not named fields yet.
+      unparsed.push(`${e[3]} ${e[4]}`);
     } else {
       unparsed.push(line.trim());
     }

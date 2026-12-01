@@ -96,11 +96,9 @@ export class Label_H1_Airbus_ACMS extends DecoderPlugin {
       if (inner.remaining.text) {
         ResultFormatter.unknown(result, inner.remaining.text, '/');
       }
-      this.setDecodeLevel(
-        result,
-        true,
-        inner.decoder.decodeLevel === 'full' ? 'full' : 'partial',
-      );
+      // The TB field and the counters stay in remaining, so this is never
+      // more than partial.
+      this.setDecodeLevel(result, true, 'partial');
       return result;
     }
 
