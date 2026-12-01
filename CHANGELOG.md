@@ -2,6 +2,31 @@
 
 All notable changes to this project will be documented in this file.
 
+## 1.13.0
+
+### Added
+
+- `parseArinc622` (`lib/utils/arinc_622.ts`): the ARINC 622 envelope shared by
+  the FANS-1/A applications: ground address, IMI, registration as sent, hex
+  payload or text, and the CRC check (CRC-16/GENIBUS). H1 sublabels (`#M1B`,
+  `#M2B`, `- #M1`) are accepted (#601).
+- `ADSC` plugin (labels A6, B6 and H1): FANS-1/A ADS-C reports, contract
+  requests, acks, nacks, noncompliance, cancels and disconnects (`.ADS`,
+  `.DIS`), ported from xng (libacars). Reports set the position, altitude,
+  report time, callsign, ICAO address, track, ground speed, vertical speed,
+  heading, Mach, wind, temperature and the predicted route; the full decode is
+  in `raw.adsc`. On H1 the direction is read from the groups (a disconnect's
+  stays unknown, `downlink: null`). A failed CRC still decodes, as `partial`.
+  On 1,500 production ADS-C messages: 1,497 full and 3 partial (CRC failed),
+  from 0 full before. Tested against fixtures shared with xng and
+  microservice-event-digger (#604).
+
+### Fixed
+
+- `Label_2P_FM4`: trim the departure ICAO in the header split (by @jay23606, #592).
+- `Label_20` CFB.01: only `full` when the body matches (by @jay23606, #594).
+- C-Band wrapped flight numbers keep their leading zeros (by @jay23606, #595).
+
 ## 1.12.0
 
 ### Added
