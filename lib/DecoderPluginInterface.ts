@@ -5,6 +5,7 @@ import { Wind } from './types/wind';
 import type { WeatherReport } from './types/weather_report';
 import type { MissionNumber } from './utils/mission_number';
 import type { Loadsheet } from './utils/loadsheet';
+import type { AdscMessage } from './utils/adsc';
 
 /**
  * Representation of a Message
@@ -187,6 +188,16 @@ export interface RawFields {
   // has `kind`); Label_H1_EZF stores its older map of the sent tokens
   // (ZFW, PAX, FLT STATUS, ...), which has no `kind`.
   loadsheet?: Loadsheet | Record<string, string>;
+
+  // ADS-C
+  /** The decoded ADS-C message: groups as decoded, the direction (null when an H1 disconnect leaves it unknown) and the CRC result. */
+  adsc?: AdscMessage & { downlink: boolean | null; crc_ok: boolean };
+  /** ADS-C report time, seconds past the hour (0.125 s steps), not seconds since midnight. */
+  adsc_report_time?: number;
+  /** Vertical rate, feet per minute (ADS-C earth reference, else air reference). */
+  vertical_speed?: number;
+  /** 24-bit ICAO aircraft address, six upper case hex digits. */
+  icao_hex?: string;
 
   // Allow plugin-specific fields
   [key: string]: unknown;
