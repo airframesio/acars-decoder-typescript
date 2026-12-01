@@ -2,7 +2,9 @@ import { DateTimeUtils } from '../DateTimeUtils';
 import { DecoderPlugin } from '../DecoderPlugin';
 import { DecodeResult, Message, Options } from '../DecoderPluginInterface';
 import { formatAcarsFreeText } from '../utils/acars_free_text';
+import { MaintenanceApu } from '../utils/maintenance';
 import { ResultFormatter } from '../utils/result_formatter';
+import { reportItems } from './Label_H1_Maintenance';
 
 export class Label_5Z_Slash extends DecoderPlugin {
   name = 'label-5z-slash';
@@ -56,6 +58,10 @@ export class Label_5Z_Slash extends DecoderPlugin {
       );
       decodeResult.decoded = true;
       decodeResult.decoder.decodeLevel = 'full';
+      return decodeResult;
+    }
+
+    if (lines[0].trim() === '/APU' && this.apuReport(decodeResult, lines)) {
       return decodeResult;
     }
 
@@ -167,5 +173,68 @@ export class Label_5Z_Slash extends DecoderPlugin {
     }
 
     return decodeResult;
+  }
+
+  /**
+   * APU start and stop reports (Republic, PSA):
+   *   /APU
+   *   /DA KDCA/DS KBOS/OO OFF  /EV STOP /TM 1559/DU 0056
+   * Route, flight phase (OUT, OFF...), event, time (HHMM) and how long the
+   * APU ran (HHMM; every report seen so far is under an hour).
+   */
+  private apuReport(decodeResult: DecodeResult, lines: string[]): boolean {
+    const fields = new Map<string, string>();
+    for (const part of lines.slice(1).join('').split('/')) {
+      const kv = /^([A-Z]{2}) (.*)$/.exec(part);
+      if (kv) fields.set(kv[1], kv[2].trim());
+    }
+    const event = fields.get('EV');
+    const time = fields.get('TM');
+    if ((event !== 'START' && event !== 'STOP') || !/^\d{4}$/.test(time ?? ''))
+      return false;
+    const type = (v: string) => (v.length === 3 ? 'IATA' : 'ICAO');
+    const from = fields.get('DA') ?? '';
+    const to = fields.get('DS') ?? '';
+    if (/^[A-Z]{3,4}$/.test(from)) {
+      ResultFormatter.departureAirport(decodeResult, from, type(from));
+    }
+    if (/^[A-Z]{3,4}$/.test(to)) {
+      ResultFormatter.arrivalAirport(decodeResult, to, type(to));
+    }
+    ResultFormatter.timestamp(
+      decodeResult,
+      DateTimeUtils.convertHHMMSSToTod(`${time}00`),
+    );
+    const apu: MaintenanceApu = {};
+    if (event === 'START') apu.start = `${time}00`;
+    else apu.stop = `${time}00`;
+    const phase = fields.get('OO');
+    if (phase) apu.phase = phase;
+    const duration = /^(\d\d)(\d\d)$/.exec(fields.get('DU') ?? '');
+    if (duration) {
+      apu.run_minutes = Number(duration[1]) * 60 + Number(duration[2]);
+    }
+    decodeResult.formatted.description = 'APU Report';
+    reportItems(decodeResult, {
+      family: 'apu_event',
+      report: 'APU',
+      name: event === 'START' ? 'APU Start' : 'APU Stop',
+      apu,
+    });
+    const read = new Set(['DA', 'DS', 'EV', 'TM', 'OO', 'DU']);
+    const unread = [...fields].filter(([k]) => !read.has(k));
+    if (fields.has('DU') && !duration) unread.push(['DU', fields.get('DU')!]);
+    if (unread.length > 0) {
+      ResultFormatter.unknownArr(
+        decodeResult,
+        unread.map(([k, v]) => `${k} ${v}`),
+        '/',
+      );
+    }
+    decodeResult.decoded = true;
+    decodeResult.decoder.decodeLevel = decodeResult.remaining.text
+      ? 'partial'
+      : 'full';
+    return true;
   }
 }

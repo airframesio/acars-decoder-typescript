@@ -204,4 +204,32 @@ describe('Label 5Z', () => {
     expect(decodeResult.decoder.decodeLevel).toBe('none');
     expect(decodeResult.remaining.text).toBe(message.text);
   });
+
+  test('decodes an APU stop report', () => {
+    message.text = '/APU\r\n/DA KDCA/DS KBOS/OO OFF  /EV STOP /TM 1559/DU 0056';
+    const decodeResult = plugin.decode(message);
+
+    expect(decodeResult.decoded).toBe(true);
+    expect(decodeResult.decoder.decodeLevel).toBe('full');
+    expect(decodeResult.formatted.description).toBe('APU Report');
+    expect(decodeResult.raw.departure_icao).toBe('KDCA');
+    expect(decodeResult.raw.arrival_icao).toBe('KBOS');
+    expect(decodeResult.raw.message_timestamp).toBe(15 * 3600 + 59 * 60);
+    expect(decodeResult.raw.maintenance).toEqual({
+      family: 'apu_event',
+      report: 'APU',
+      name: 'APU Stop',
+      apu: { stop: '155900', phase: 'OFF', run_minutes: 56 },
+    });
+  });
+
+  test('decodes an APU report with IATA airports', () => {
+    message.text = '/APU\r\n/DA DFW/DS BTR/OO OUT  /EV STOP /TM 1543/DU 0045';
+    const decodeResult = plugin.decode(message);
+
+    expect(decodeResult.decoded).toBe(true);
+    expect(decodeResult.raw.departure_iata).toBe('DFW');
+    expect(decodeResult.raw.arrival_iata).toBe('BTR');
+    expect(decodeResult.raw.maintenance.apu.run_minutes).toBe(45);
+  });
 });

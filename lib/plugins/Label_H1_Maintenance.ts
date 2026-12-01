@@ -14,6 +14,8 @@ import {
   parseFdeList,
   parseGeEngine,
   parseMdc,
+  parseApuStartReport,
+  parseLruConfig,
   parsePlf,
   parseSwaEngineSnapshot,
   parseUalHydraulic,
@@ -48,10 +50,11 @@ export class Label_H1_Maintenance extends DecoderPlugin {
         '/ILNGE7X.',
         'HYD',
         'PNM',
-        '239',
-        // Southwest engine snapshots (8X201, 7X773).
-        '7X',
-        '8X',
+        'CFG',
+        'APU START REPORT',
+        // Delta 239 reports, Southwest engine snapshots (8X201, 7X773) and
+        // CRJ MDC pages numbered `2-115`.
+        ...'123456789'.split(''),
       ],
     };
   }
@@ -70,7 +73,9 @@ export class Label_H1_Maintenance extends DecoderPlugin {
       this.ualHydraulic(result, text) ||
       this.ualPneumatic(result, text) ||
       this.delta239(result, text) ||
-      this.swaEngine(result, text);
+      this.swaEngine(result, text) ||
+      this.lruConfig(result, text) ||
+      this.apuStart(result, text);
     if (!decoded) {
       return this.failUnknown(result, text, options);
     }
@@ -79,7 +84,11 @@ export class Label_H1_Maintenance extends DecoderPlugin {
   }
 
   private mdc(result: DecodeResult, text: string): boolean {
-    if (!text.startsWith('PAGE ') && !text.startsWith('MDC REPORT:'))
+    if (
+      !text.startsWith('PAGE ') &&
+      !text.startsWith('MDC REPORT:') &&
+      !/^\d/.test(text)
+    )
       return false;
     const mdc = parseMdc(text);
     if (!mdc) return false;
@@ -404,6 +413,50 @@ export class Label_H1_Maintenance extends DecoderPlugin {
     return true;
   }
 
+  private lruConfig(result: DecodeResult, text: string): boolean {
+    if (!text.startsWith('CFG')) return false;
+    const cfg = parseLruConfig(text);
+    if (!cfg) return false;
+    const h = cfg.header;
+    result.formatted.description = 'LRU Configuration Report';
+    ResultFormatter.tail(result, h.tail);
+    ResultFormatter.flightNumber(result, h.flight);
+    ResultFormatter.departureAirport(result, h.departure);
+    ResultFormatter.arrivalAirport(result, h.arrival);
+    if (!isNaN(cfg.timestamp)) ResultFormatter.timestamp(result, cfg.timestamp);
+    reportItems(result, cfg.report);
+    if (cfg.unparsed.length > 0) {
+      ResultFormatter.unknown(result, cfg.unparsed.join(','), ',');
+    }
+    return true;
+  }
+
+  private apuStart(result: DecodeResult, text: string): boolean {
+    if (!text.startsWith('APU START REPORT')) return false;
+    const apu = parseApuStartReport(text);
+    if (!apu) return false;
+    result.formatted.description = 'APU Start Report';
+    const s = apu.start;
+    if (s.departure) ResultFormatter.departureAirport(result, s.departure);
+    if (s.arrival) ResultFormatter.arrivalAirport(result, s.arrival);
+    if (s.flight) ResultFormatter.flightNumber(result, s.flight);
+    if (s.day !== undefined) ResultFormatter.day(result, s.day);
+    if (s.month !== undefined) ResultFormatter.month(result, s.month);
+    if (s.time) {
+      ResultFormatter.timestamp(
+        result,
+        DateTimeUtils.convertHHMMSSToTod(s.time),
+      );
+    }
+    if (s.altitude !== undefined) ResultFormatter.altitude(result, s.altitude);
+    if (s.mach !== undefined) ResultFormatter.mach(result, s.mach);
+    reportItems(result, apu.report);
+    if (apu.unparsed.length > 0) {
+      ResultFormatter.unknown(result, apu.unparsed.join(','), ',');
+    }
+    return true;
+  }
+
   private delta239(result: DecodeResult, text: string): boolean {
     if (!text.startsWith('239')) return false;
     const d = parseDelta239(text);
@@ -510,6 +563,7 @@ export function reportItems(result: DecodeResult, report: MaintenanceReport) {
       ['APU Cycles', apu.cycles?.toString()],
       ['APU Start', apu.start && clock(apu.start)],
       ['APU Stop', apu.stop && clock(apu.stop)],
+      ['APU Phase', apu.phase],
       [
         'APU Run Time',
         apu.run_minutes !== undefined ? `${apu.run_minutes} min` : undefined,
@@ -523,6 +577,30 @@ export function reportItems(result: DecodeResult, report: MaintenanceReport) {
       if (value === undefined) continue;
       result.formatted.items.push({ type: 'apu', code: 'APU', label, value });
     }
+  }
+  const lru = report.lru;
+  if (lru) {
+    const items: [string, string | undefined][] = [
+      ['LRU', lru.ata ? `${lru.name} (${lru.ata})` : lru.name],
+      ['Hardware Part Number', lru.hardware_part_number],
+      ['Hardware Mod Level', lru.hardware_mod_level],
+      ['Hardware Serial Number', lru.hardware_serial_number],
+    ];
+    for (const [label, value] of items) {
+      if (value === undefined) continue;
+      result.formatted.items.push({ type: 'lru', code: 'LRU', label, value });
+    }
+  }
+  for (const run of report.engine_runs ?? []) {
+    const start = run.start
+      ? `${run.start.substring(0, 2)}:${run.start.substring(2, 4)}:${run.start.substring(4, 6)}`
+      : 'Not run';
+    result.formatted.items.push({
+      type: 'engine_run',
+      code: 'ENGRUN',
+      label: `Engine ${run.engine} Start`,
+      value: start,
+    });
   }
 }
 

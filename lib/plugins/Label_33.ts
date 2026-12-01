@@ -1,7 +1,9 @@
 import { DateTimeUtils } from '../DateTimeUtils';
 import { DecoderPlugin } from '../DecoderPlugin';
 import { DecodeResult, Message, Options } from '../DecoderPluginInterface';
+import { MaintenanceLru, MaintenanceReport } from '../utils/maintenance';
 import { ResultFormatter } from '../utils/result_formatter';
+import { reportItems } from './Label_H1_Maintenance';
 
 export class Label_33 extends DecoderPlugin {
   name = 'label-33';
@@ -18,6 +20,10 @@ export class Label_33 extends DecoderPlugin {
     decodeResult.decoder.name = this.name;
     decodeResult.formatted.description = 'Airline Defined Report';
     decodeResult.message = message;
+
+    if (message.text.startsWith('/33 SYS CONF RPT')) {
+      return this.systemConfig(decodeResult, message.text, options);
+    }
 
     const parts = message.text.split(',');
     const type = parts[0];
@@ -102,6 +108,67 @@ export class Label_33 extends DecoderPlugin {
     decodeResult.decoded = true;
     decodeResult.decoder.decodeLevel = 'partial';
 
+    return decodeResult;
+  }
+
+  /**
+   * United management unit configuration reports:
+   *   /33 SYS CONF RPT   / KIAD EHAM 30 000221
+   *   AC TYPE B767 / ACARS 2.5 / MU HW CPN 822-1239-151 / MU SER NO 4K2C3C
+   *   CORE CPCI ... / AOC CPCI ... / VM CPCI ... / /TRIGGER STATUS ...
+   * Route, day of month and time; then the unit's part and serial numbers.
+   * The software part numbers and the trigger status are not read yet.
+   */
+  private systemConfig(
+    decodeResult: DecodeResult,
+    text: string,
+    options: Options,
+  ): DecodeResult {
+    const lines = text.split(/\r?\n/);
+    const head =
+      /^\/33 SYS CONF RPT\s*\/ ([A-Z]{4}) ([A-Z]{4}) (\d\d) (\d{6})\s*$/.exec(
+        lines[0],
+      );
+    if (!head) {
+      ResultFormatter.unknown(decodeResult, text);
+      decodeResult.decoded = false;
+      decodeResult.decoder.decodeLevel = 'none';
+      if (options.debug) console.log(`Decoder: Unknown 33 message: ${text}`);
+      return decodeResult;
+    }
+    decodeResult.formatted.description = 'System Configuration Report';
+    ResultFormatter.departureAirport(decodeResult, head[1]);
+    ResultFormatter.arrivalAirport(decodeResult, head[2]);
+    ResultFormatter.day(decodeResult, Number(head[3]));
+    ResultFormatter.timestamp(
+      decodeResult,
+      DateTimeUtils.convertHHMMSSToTod(head[4]),
+    );
+    const lru: MaintenanceLru = { name: 'Management Unit' };
+    let aircraftType: string | undefined;
+    const unread: string[] = [];
+    for (const line of lines.slice(1)) {
+      const l = line.trim();
+      if (!l) continue;
+      let m: RegExpExecArray | null;
+      if ((m = /^AC TYPE (\S+)$/.exec(l))) aircraftType = m[1];
+      else if ((m = /^MU HW CPN (\S+)$/.exec(l)))
+        lru.hardware_part_number = m[1];
+      else if ((m = /^MU SER NO (\S+)$/.exec(l)))
+        lru.hardware_serial_number = m[1];
+      else unread.push(l);
+    }
+    const report: MaintenanceReport = {
+      family: 'lru_config',
+      report: 'SYS CONF',
+      name: 'System Configuration Report',
+      lru,
+    };
+    if (aircraftType) report.aircraft_type = aircraftType;
+    reportItems(decodeResult, report);
+    ResultFormatter.unknownArr(decodeResult, unread, '/');
+    decodeResult.decoded = true;
+    decodeResult.decoder.decodeLevel = 'partial';
     return decodeResult;
   }
 }

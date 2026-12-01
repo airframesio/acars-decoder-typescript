@@ -611,4 +611,115 @@ describe('Label H1 maintenance reports', () => {
       expect(plugin.decode({ label: 'H1', text }).decoded).toBe(false);
     });
   });
+
+  describe('more report types', () => {
+    test('decodes a CRJ MDC page numbered 2-115', () => {
+      const text =
+        '2-115 \r\n\nATA/LRU/STATUS/      COMP-ID  DATE/\r\nFAULT MESSAGE/STORAGE  LEG    TIME\r\n' +
+        '---------------------  ----- -----\r\nATA21-31 CABIN PRESSURE CONTROL    \r\n' +
+        ' SAFETY VLV1       V07     30Nov2026  \r\n  FAILED/WI';
+      const result = decoder.decode({ label: 'H1', text });
+
+      expect(result.decoder.name).toBe('label-h1-maintenance');
+      expect(result.raw.maintenance.part).toBe(2);
+      expect(result.raw.maintenance.faults).toEqual([
+        {
+          kind: 'fault',
+          ata_chapter: '21',
+          ata: '21-31',
+          system: 'CABIN PRESSURE CONTROL',
+          lru: 'SAFETY VLV1',
+          date: '30Nov2026',
+        },
+      ]);
+      expect(result.remaining.text).toBe('115\nV07\nFAILED/WI');
+    });
+
+    test('does not read a dashed page number without the fault table', () => {
+      const text = '2-115 \r\nSOMETHING ELSE\r\n';
+      expect(plugin.decode({ label: 'H1', text }).decoded).toBe(false);
+    });
+
+    test('decodes a 787 LRU configuration report', () => {
+      const text =
+        'CFG422002 1 30NOV26 1535 CZ B-1167 CSN320 YPPH/ZGGG BCG4F-45LD-0077 C L\r\n' +
+        'LRU Left 5 General Processor Module\r\nHW\r\nHWPN 182513-001 \r\n' +
+        'HWML 14                            \r\nHWSN 150903903\r\nSW\r\nLOC LS1876125 CCR';
+      const result = decoder.decode({ label: 'H1', text });
+
+      expect(result.decoder.name).toBe('label-h1-maintenance');
+      expect(result.formatted.description).toBe('LRU Configuration Report');
+      expect(result.raw.tail).toBe('B-1167');
+      expect(result.raw.flight_number).toBe('CSN320');
+      expect(result.raw.departure_icao).toBe('YPPH');
+      expect(result.raw.arrival_icao).toBe('ZGGG');
+      expect(result.raw.message_timestamp).toBe(
+        Date.UTC(2026, 10, 30, 15, 35) / 1000,
+      );
+      expect(result.raw.maintenance).toEqual({
+        family: 'lru_config',
+        report: 'CFG',
+        name: 'LRU Configuration Report',
+        part: 1,
+        lru: {
+          name: 'Left 5 General Processor Module',
+          ata: '42-20-02',
+          hardware_part_number: '182513-001',
+          hardware_mod_level: '14',
+          hardware_serial_number: '150903903',
+        },
+      });
+      expect(result.remaining.text).toBe(
+        'BCG4F-45LD-0077 C L,LOC LS1876125 CCR',
+      );
+    });
+
+    test('decodes the TXT form of an LRU configuration report', () => {
+      const text =
+        'CFG231500 1 01DEC26 0015 JQ VH-VKB JST48 RKSI/YSSY BCG4F-45LD-0077 C L\r\n' +
+        'LRU Left Satellite Receiver Transmitter\r\nTXT Hardware Part Number:\r\n' +
+        'TXT 822-2023-101\r\nTXT Serial Number:\r\nTXT 203108\r\nTXT Software Loc';
+      const result = plugin.decode({ label: 'H1', text });
+
+      expect(result.raw.maintenance.lru).toEqual({
+        name: 'Left Satellite Receiver Transmitter',
+        ata: '23-15-00',
+        hardware_part_number: '822-2023-101',
+        hardware_serial_number: '203108',
+      });
+      expect(result.remaining.text).toBe(
+        'BCG4F-45LD-0077 C L,TXT Software Loc',
+      );
+    });
+
+    test('decodes an in-flight APU start report', () => {
+      const text =
+        'APU START REPORT\r\n472#APU#30-1123:59:52#-031.5#035799#0.782#\r\n' +
+        '-----#-----.-#-----#-99#\r\n13.8#1302#\r\n15.0#\r\n';
+      const result = decoder.decode({ label: 'H1', text });
+
+      expect(result.decoder.name).toBe('label-h1-maintenance');
+      expect(result.formatted.description).toBe('APU Start Report');
+      expect(result.raw.day).toBe(30);
+      expect(result.raw.month).toBe(11);
+      expect(result.raw.altitude).toBe(35799);
+      expect(result.raw.mach).toBe(0.782);
+      expect(result.raw.maintenance.apu).toEqual({ start: '235952' });
+      expect(result.remaining.text).toBe(
+        '472,-031.5,-----#-----.-#-----#-99#,13.8#1302#,15.0#',
+      );
+    });
+
+    test('decodes the Qantas APU start page', () => {
+      const text =
+        'APU START REPORT                                               F\r\n' +
+        'DEPT:YBBN DEST:YSSY  SID:W0713 FNO: 701 A/C:N37                   A\r\n';
+      const result = plugin.decode({ label: 'H1', text });
+
+      expect(result.decoded).toBe(true);
+      expect(result.raw.departure_icao).toBe('YBBN');
+      expect(result.raw.arrival_icao).toBe('YSSY');
+      expect(result.raw.flight_number).toBe('701');
+    });
+  });
 });

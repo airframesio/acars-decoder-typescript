@@ -58,7 +58,11 @@ export type MaintenanceFamily =
   | 'ual_hydraulic'
   | 'ual_pneumatic'
   | 'delta_239'
-  | 'swa_engine';
+  | 'swa_engine'
+  | 'lru_config'
+  | 'apu_start'
+  | 'apu_event'
+  | 'engine_run';
 
 export interface MaintenanceReport {
   family: MaintenanceFamily;
@@ -84,6 +88,21 @@ export interface MaintenanceReport {
   parameters?: MaintenanceParameter[];
   /** APU run data (Airbus APU usage and start reports). */
   apu?: MaintenanceApu;
+  /** The unit an LRU configuration report (CFG) is about. */
+  lru?: MaintenanceLru;
+  /** Engine start times (label 4L engine run reports). */
+  engine_runs?: { engine: number; start?: string }[];
+}
+
+/** One unit and its part numbers, from a Boeing 787 CFG report. */
+export interface MaintenanceLru {
+  name: string;
+  /** ATA reference of the unit as sent (`42-20-02`). */
+  ata?: string;
+  hardware_part_number?: string;
+  hardware_serial_number?: string;
+  /** Hardware modification level (HWML). */
+  hardware_mod_level?: string;
 }
 
 /** One APU run, from an Airbus APU usage (REP230) or start (REP229) report. */
@@ -100,6 +119,8 @@ export interface MaintenanceApu {
   fuel_burn_kg?: number;
   /** Minutes the APU ran (APU USAGE). */
   run_minutes?: number;
+  /** Flight phase when the APU started or stopped (label 5Z `/OO`). */
+  phase?: string;
 }
 
 /** ATA iSpec 2200 chapter names. */
@@ -265,7 +286,13 @@ export function parseMdc(text: string): {
 } | null {
   const lines = reportLines(text);
   let i = 0;
-  const page = /^PAGE (\d+)\s*$/.exec(lines[0]);
+  // Later pages are numbered `PAGE 00002`, or `2-115` on some CRJ
+  // operators' reports (the second number is not read yet), which are only
+  // taken with the fault table's column titles.
+  const paged = /^PAGE (\d+)\s*$/.exec(lines[0]);
+  const dashed = paged ? null : /^(\d{1,3})-(\d{1,4})\s*$/.exec(lines[0] ?? '');
+  if (dashed && !/^\s*ATA\/LRU\/STATUS/m.test(text)) return null;
+  const page = paged ?? dashed;
   if (page) i++;
   const title = /^MDC REPORT:\s*(.*?)\s*$/.exec(lines[i] ?? '');
   // Pages after the first carry no title: the rest of the report's faults
@@ -298,6 +325,7 @@ export function parseMdc(text: string): {
   const faults: MaintenanceFault[] = [];
   const parameters: MaintenanceParameter[] = [];
   const unparsed: string[] = [...headerLines];
+  if (dashed) unparsed.unshift(dashed[2]);
   let leg: string | undefined;
   let fault: MaintenanceFault | undefined;
   // Lines of the current fault entry after its ATA line: LRU, status,
@@ -1346,4 +1374,168 @@ export function parseSwaEngineSnapshot(text: string): {
     unread.push(...lines);
   }
   return { snapshot, rest: unread.join(',') };
+}
+
+// ---------------------------------------------------------------------------
+// Boeing 787 LRU configuration reports (one unit's part numbers):
+//   CFG422002 1 30NOV26 1535 CZ B-1167 CSN320 YPPH/ZGGG BCG4F-45LD-0077 C L
+//   LRU Left 5 General Processor Module
+//   HW / HWPN 182513-001 / HWML 14 / HWSN 150903903 / SW / LOC ...
+// Some units print the numbers as text lines instead:
+//   TXT Hardware Part Number: / TXT 822-2023-101 / TXT Serial Number: / ...
+// The header has the unit's ATA reference, a page number, the date and time,
+// the airline (IATA), tail, flight and route; the airplane configuration id
+// and the letters after it are not read yet.
+// ---------------------------------------------------------------------------
+
+const CFG_HEADER =
+  /^CFG(\d\d)(\d\d)(\d\d) (\d+) (\d\d)([A-Z]{3})(\d\d) (\d{4}) ([A-Z0-9]{2}) (\S+) (\S+) ([A-Z]{4})\/([A-Z]{4})(.*)$/;
+
+export function parseLruConfig(text: string): {
+  header: {
+    tail: string;
+    flight: string;
+    departure: string;
+    arrival: string;
+    airline: string;
+  };
+  timestamp: number;
+  report: MaintenanceReport;
+  unparsed: string[];
+} | null {
+  const lines = reportLines(text);
+  const h = CFG_HEADER.exec(lines[0]);
+  if (!h) return null;
+  const lruLine = /^LRU (.+?)\s*$/.exec(lines[1] ?? '');
+  if (!lruLine) return null;
+  const lru: MaintenanceLru = {
+    name: lruLine[1],
+    ata: `${h[1]}-${h[2]}-${h[3]}`,
+  };
+  const unparsed: string[] = [];
+  if (h[14].trim()) unparsed.push(h[14].trim());
+  const rest = lines.slice(2).map((l) => l.trim());
+  // A report cut at the end of a block ends mid-line; the last line is kept
+  // unread then.
+  const cut = !/[\r\n]\s*$/.test(text);
+  const end = cut ? rest.length - 1 : rest.length;
+  for (let i = 0; i < end; i++) {
+    const line = rest[i];
+    if (line === '' || line === 'HW' || line === 'SW') continue;
+    const kv = /^(HWPN|HWML|HWSN)\s+(\S+)$/.exec(line);
+    if (kv) {
+      if (kv[1] === 'HWPN') lru.hardware_part_number = kv[2];
+      else if (kv[1] === 'HWML') lru.hardware_mod_level = kv[2];
+      else lru.hardware_serial_number = kv[2];
+      continue;
+    }
+    const title = /^TXT (Hardware Part Number|Serial Number):\s*$/.exec(line);
+    const next = /^TXT (\S+)$/.exec(rest[i + 1] ?? '');
+    if (title && next && i + 1 < end) {
+      if (title[1] === 'Serial Number') lru.hardware_serial_number = next[1];
+      else lru.hardware_part_number = next[1];
+      i++;
+      continue;
+    }
+    unparsed.push(line);
+  }
+  if (cut && rest[end]) unparsed.push(rest[end]);
+  const timestamp = utcEpoch(
+    Number(h[7]),
+    monthNumber(h[6]),
+    Number(h[5]),
+    Number(h[8].substring(0, 2)),
+    Number(h[8].substring(2, 4)),
+  );
+  return {
+    header: {
+      airline: h[9],
+      tail: h[10],
+      flight: h[11],
+      departure: h[12],
+      arrival: h[13],
+    },
+    timestamp,
+    report: {
+      family: 'lru_config',
+      report: 'CFG',
+      name: 'LRU Configuration Report',
+      part: Number(h[4]),
+      lru,
+    },
+    unparsed,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// APU start reports. Alaska (737) sends a #-separated table:
+//   APU START REPORT
+//   472#APU#30-1123:59:52#-031.5#035799#0.782#
+//   -----#-----.-#-----#-99#
+// The first row is the ship number, DD-MM and the time, a temperature,
+// altitude and mach at the start (in-flight starts are tested at cruise); the other rows
+// are not read yet. Qantas sends a page with the route and flight:
+//   DEPT:YBBN DEST:YSSY  SID:W0713 FNO: 701 A/C:N37
+// ---------------------------------------------------------------------------
+
+export interface ApuStart {
+  day?: number;
+  month?: number;
+  time?: string;
+  altitude?: number;
+  mach?: number;
+  departure?: string;
+  arrival?: string;
+  flight?: string;
+}
+
+export function parseApuStartReport(text: string): {
+  start: ApuStart;
+  report: MaintenanceReport;
+  unparsed: string[];
+} | null {
+  const lines = reportLines(text);
+  if (!/^APU START REPORT\b/.test(lines[0])) return null;
+  const report: MaintenanceReport = {
+    family: 'apu_start',
+    report: 'APU START',
+    name: 'APU Start Report',
+  };
+  const unparsed: string[] = [];
+  const start: ApuStart = {};
+  const row =
+    /^([A-Z0-9]+)#APU#(\d\d)-(\d\d)(\d\d):(\d\d):(\d\d)#\s*(-?\d+\.\d)#(\d+)#(\d?\.\d+)#\s*$/.exec(
+      lines[1] ?? '',
+    );
+  const page =
+    /^DEPT:([A-Z]{4}) DEST:([A-Z]{4})\s+SID:(\S+) FNO:\s*(\S+) A\/C:(\S+)/.exec(
+      lines[1] ?? '',
+    );
+  if (row) {
+    start.day = Number(row[2]);
+    start.month = Number(row[3]);
+    const time = `${row[4]}${row[5]}${row[6]}`;
+    if (isHhmmss(time)) start.time = time;
+    start.altitude = Number(row[8]);
+    start.mach = Number(row[9]);
+    // The temperature reads too warm for the static air temperature at
+    // these altitudes; it is kept unread until its meaning is known.
+    unparsed.push(row[1], row[7]);
+    if (start.time) report.apu = { start: start.time };
+  } else if (page) {
+    start.departure = page[1];
+    start.arrival = page[2];
+    start.flight = page[4];
+    unparsed.push(page[3], page[5]);
+  } else {
+    return null;
+  }
+  // The trailing letters of the Qantas title line and the other rows are
+  // not read yet.
+  const title = lines[0].substring('APU START REPORT'.length).trim();
+  if (title) unparsed.unshift(title);
+  for (const line of lines.slice(2)) {
+    if (line.trim()) unparsed.push(line.trim());
+  }
+  return { start, report, unparsed };
 }
