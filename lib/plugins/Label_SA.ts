@@ -1,5 +1,10 @@
 import { DecoderPlugin } from '../DecoderPlugin';
-import { DecodeResult, Message, Options } from '../DecoderPluginInterface';
+import {
+  DecodeResult,
+  MediaAdvisoryLink,
+  Message,
+  Options,
+} from '../DecoderPluginInterface';
 import { ResultFormatter } from '../utils/result_formatter';
 
 /**
@@ -8,7 +13,7 @@ import { ResultFormatter } from '../utils/result_formatter';
  * S does (libacars: "Global Star Satcom", "ICO Satcom", "Iridium Satcom").
  * xng media_adv.rs uses the same names.
  */
-export const MEDIA_ADVISORY_LINKS: Record<string, string> = {
+export const MEDIA_ADVISORY_LINKS: Record<MediaAdvisoryLink, string> = {
   V: 'VHF ACARS',
   S: 'Default SATCOM',
   H: 'HF',
@@ -26,7 +31,7 @@ const MEDIA_ADVISORY =
   /^0([EL])([VSHGC2XI])(\d{2})(\d{2})(\d{2})([VSHGC2XI]*)(?:\/(.*))?$/s;
 
 function linkName(code: string): string {
-  return MEDIA_ADVISORY_LINKS[code] ?? code;
+  return MEDIA_ADVISORY_LINKS[code as MediaAdvisoryLink] ?? code;
 }
 
 /**
@@ -87,7 +92,7 @@ export class Label_SA extends DecoderPlugin {
       `${hh}:${mm}:${ss} UTC`,
       Number(hh) * 3600 + Number(mm) * 60 + Number(ss),
     );
-    const links = available.split('');
+    const links = available.split('') as MediaAdvisoryLink[];
     ResultFormatter.raw(
       decodeResult,
       'available_links',
