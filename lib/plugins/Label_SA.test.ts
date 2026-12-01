@@ -32,7 +32,7 @@ describe('Label_SA', () => {
     expect(decodeResult.raw.text).toBeUndefined();
     expect(decodeResult.formatted.items.map((i) => [i.label, i.value])).toEqual(
       [
-        ['Message Version', 'v0.0'],
+        ['Message Version', '0'],
         ['Link State', 'Established'],
         ['Link', 'VHF ACARS'],
         ['Link Change Time', '22:25:18 UTC'],
@@ -79,6 +79,20 @@ describe('Label_SA', () => {
     expect(decodeResult.raw.available_links).toEqual(['2']);
   });
 
+  test('names the rarer links', () => {
+    for (const [text, name] of [
+      ['0EG120000G', 'Globalstar SATCOM'],
+      ['0EC120000C', 'ICO SATCOM'],
+      ['0EI120000I', 'Iridium SATCOM'],
+      ['0EX120000X', 'Inmarsat Aero H/H+/I/L'],
+    ]) {
+      message.text = text;
+      const decodeResult = plugin.decode(message);
+      expect(decodeResult.decoded).toBe(true);
+      expect(decodeResult.formatted.items[2].value).toBe(name);
+    }
+  });
+
   test('decodes a lost link with no links left', () => {
     message.text = '0LV120000';
     const decodeResult = plugin.decode(message);
@@ -104,6 +118,8 @@ describe('Label_SA', () => {
       '1EV121314V', // version
       '0EQ121314V', // link type
       '0EV256060V', // time
+      '0EV126000V', // minute 60
+      '0EV120060V', // second 60
       '0EV1213V',
       '0EV121314VQ',
       'SOME FREE TEXT',

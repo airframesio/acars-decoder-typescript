@@ -3,8 +3,10 @@ import { DecodeResult, Message, Options } from '../DecoderPluginInterface';
 import { ResultFormatter } from '../utils/result_formatter';
 
 /**
- * Datalink media types used in media advisories (ARINC 620), as named by
- * libacars.
+ * Datalink media types used in media advisories (ARINC 620). Names follow
+ * libacars, except G, C and I, which use the brand spelling and SATCOM like
+ * S does (libacars: "Global Star Satcom", "ICO Satcom", "Iridium Satcom").
+ * xng media_adv.rs uses the same names.
  */
 export const MEDIA_ADVISORY_LINKS: Record<string, string> = {
   V: 'VHF ACARS',
@@ -52,7 +54,15 @@ export class Label_SA extends DecoderPlugin {
     }
 
     const [, state, link, hh, mm, ss, available, text] = m;
-    ResultFormatter.version(decodeResult, 0);
+    // A single digit on the wire, not the tenths ResultFormatter.version expects.
+    ResultFormatter.raw(
+      decodeResult,
+      'version',
+      'VERSION',
+      'Message Version',
+      '0',
+      0,
+    );
     ResultFormatter.raw(
       decodeResult,
       'link_state',
