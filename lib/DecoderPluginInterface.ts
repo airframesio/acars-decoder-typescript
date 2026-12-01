@@ -5,6 +5,7 @@ import { Wind } from './types/wind';
 import type { WeatherReport } from './types/weather_report';
 import type { MissionNumber } from './utils/mission_number';
 import type { Loadsheet } from './utils/loadsheet';
+import type { MaintenanceReport } from './utils/maintenance';
 import type { AdscMessage } from './utils/adsc';
 
 /**
@@ -189,6 +190,16 @@ export interface RawFields {
   // (ZFW, PAX, FLT STATUS, ...), which has no `kind`.
   loadsheet?: Loadsheet | Record<string, string>;
 
+  /** Maintenance or engine monitoring report (Label_H1_Maintenance, Label_H1_Airbus_ACMS). */
+  maintenance?: MaintenanceReport;
+  /** File name of a maintenance report (MDC `.ETD`, ACMF `.CSV`). */
+  report_file?: string;
+  /** MDC leg counter. */
+  leg?: string;
+  /** ACMF application, version and software version. */
+  software_version?: string;
+  /** Engine position a GE engine report is for. */
+  engine_position?: number;
   // ADS-C
   /** The decoded ADS-C message: groups as decoded, the direction (null when an H1 disconnect leaves it unknown) and the CRC result. */
   adsc?: AdscMessage & { downlink: boolean | null; crc_ok: boolean };
