@@ -210,6 +210,62 @@ describe('ARINC 622 FANS-1/A CPDLC', () => {
     });
   });
 
+  test('route clearances use the route-plans shape', () => {
+    // Encoded from the schema; xng and event-digger decode the same vectors.
+    const um80 = decoder.decode({
+      label: 'AA',
+      text: '/NYCODYA.AT1.N123AB263822543EA972A34B8B1E64C78DE5C59D3A2C4B2D6428B52A45691214E9CC6085090A2D4A91639CC593336400250965A4D8B4A4D416403C22830A1C585122C64AEB3A0D48206CC0047800DA0008A001FA7E',
+    });
+    expect(um80.decoder.decodeLevel).toBe('full');
+    const rc = um80.raw.cpdlc!.elements[0].values.route_clearance as Record<
+      string,
+      unknown
+    >;
+    expect(rc).toMatchObject({
+      departure_airport: 'KJFK',
+      destination_airport: 'EGLL',
+      departure_runway: '31L',
+      departure_procedure: { name: 'KENNEDY5', transition: 'BETTE' },
+      arrival_runway: '27R',
+      arrival_procedure: { name: 'BNN1A' },
+    });
+    expect(rc.route).toEqual([
+      { fix: 'BETTE' },
+      { airway: 'N123' },
+      { lat: 50, lon: -40.5 },
+      { fix: 'MERIT', deg: 90, nm: 12 },
+      {
+        place_bearings: [
+          { fix: 'ABC', deg: 45, true: true },
+          { fix: 'DEF', deg: 300 },
+        ],
+      },
+      {
+        track: 'NATA',
+        points: [
+          { lat: 51, lon: -30 },
+          { lat: 52, lon: -20 },
+        ],
+      },
+    ]);
+
+    const um79 = decoder.decode({
+      label: 'AA',
+      text: '/NYCODYA.AT1.N123AB06A789327CDA72406545CB9023294FA732CD48F6A300D8A53772326C',
+    });
+    expect(um79.raw.cpdlc!.text).toBe(
+      "CLEARED TO LOMSI VIA Airway intercept Q99, Route ROSLY 41°12.3'N 70°0.6'W J79",
+    );
+    expect(um79.raw.cpdlc!.elements[0].values).toEqual({
+      position: { fix: 'LOMSI' },
+      route_clearance: {
+        airway_intercept: 'Q99',
+        route: [{ fix: 'ROSLY', lat: 41.205, lon: -70.01 }, { airway: 'J79' }],
+        text: "Airway intercept Q99, Route ROSLY 41°12.3'N 70°0.6'W J79",
+      },
+    });
+  });
+
   test('bad CRC decodes but is partial', () => {
     const result = decoder.decode({
       label: 'AA',
