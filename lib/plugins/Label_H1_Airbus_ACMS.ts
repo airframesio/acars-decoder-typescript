@@ -182,13 +182,29 @@ export class Label_H1_Airbus_ACMS extends DecoderPlugin {
     const candidates = new Set<string>([body]);
     candidates.add(body.replace(/^\/+/, ''));
     candidates.add(body.replace(/^[\r\n]+/, ''));
+    // Only the allowlisted plugins are asked, so a wildcard plugin that
+    // accepts the body cannot take it from them.
+    const plugins = this.decoder.plugins.filter((p) =>
+      INNER_PLUGINS.has(p.name),
+    );
     for (const text of candidates) {
       if (text.length === 0 || /^A3[0-9A-Z]{2},/.test(text)) continue;
-      const inner = this.decoder.decode(
-        { label: message.label, text },
-        options,
-      );
-      if (inner.decoded && INNER_PLUGINS.has(inner.decoder.name)) return inner;
+      for (const plugin of plugins) {
+        const preambles = plugin.qualifiers().preambles ?? [];
+        if (
+          preambles.length > 0 &&
+          !preambles.some((p) => text.startsWith(p))
+        ) {
+          continue;
+        }
+        let inner: DecodeResult;
+        try {
+          inner = plugin.decode({ label: message.label, text }, options);
+        } catch {
+          continue;
+        }
+        if (inner.decoded) return inner;
+      }
     }
     return undefined;
   }
@@ -233,7 +249,7 @@ export class Label_H1_Airbus_ACMS extends DecoderPlugin {
     // Airports and flight are dashes or blank when the report was taken at
     // the gate before they were entered.
     const table =
-      /^C1 (\S+) ([A-Z]{3})(\d\d) (\d\d)\.(\d\d)\.(\d\d)(?: +([A-Z]{4}|-{4}) +([A-Z]{4}|-{4}))? +(\d{1,4}|-{1,4})[ \t]*$/m.exec(
+      /^C1 (\S+) ([A-Z]{3})(\d\d) (\d\d)\.(\d\d)\.(\d\d)(?: +([A-Z]{4}|-{4}) +([A-Z]{4}|-{4}))?(?: +(\d{1,4}|-{1,4}))?[ \t]*$/m.exec(
         body,
       );
     if (table) {
@@ -249,7 +265,9 @@ export class Label_H1_Airbus_ACMS extends DecoderPlugin {
       if (table[8] && !table[8].startsWith('-')) {
         ResultFormatter.arrivalAirport(result, table[8]);
       }
-      if (!table[9].startsWith('-')) this.flight(result, table[9]);
+      if (table[9] && !table[9].startsWith('-')) {
+        this.flight(result, table[9]);
+      }
       return table[0];
     }
 
@@ -283,15 +301,13 @@ export class Label_H1_Airbus_ACMS extends DecoderPlugin {
       i++;
     }
     const rest = f.slice(i).map((v) => v.trim());
-    const airports = rest.filter((v) => /^[A-Z]{4}$/.test(v));
-    if (
-      airports.length === 2 &&
-      rest.length >= 2 &&
-      rest[0] === airports[0] &&
-      rest[1] === airports[1]
-    ) {
-      ResultFormatter.departureAirport(result, airports[0]);
-      ResultFormatter.arrivalAirport(result, airports[1]);
+    // Departure and arrival are the first two fields; either may be blank.
+    // Both must be an airport or blank (other blocks start with C1 too).
+    const slot = (v: string | undefined) =>
+      v !== undefined && (v === '' || /^[A-Z]{4}$/.test(v));
+    if (slot(rest[0]) && slot(rest[1]) && (rest[0] || rest[1])) {
+      if (rest[0]) ResultFormatter.departureAirport(result, rest[0]);
+      if (rest[1]) ResultFormatter.arrivalAirport(result, rest[1]);
     }
     const last = rest[rest.length - 1];
     if (

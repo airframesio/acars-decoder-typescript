@@ -79,6 +79,28 @@ describe('Label H1 Airbus ACMS reports', () => {
     expect(result.raw.loadsheet).toBeUndefined();
   });
 
+  test('reads each CC airport from its own field', () => {
+    const text =
+      'A320,016940,1,1,TB000000/REP019,00,00,1/CCG-EUYN,NOV30,204904,    ,EHAM,0048/';
+    const result = plugin.decode({ label: 'H1', text });
+
+    expect(result.raw.departure_icao).toBeUndefined();
+    expect(result.raw.arrival_icao).toBe('EHAM');
+    expect(result.raw.flight_number).toBe('0048');
+  });
+
+  test('reads a C1 table line with a blank flight', () => {
+    const text =
+      'A320,010688,1,1,TB000000/REP229,00,00,1/\r\n          APU START REPORT <229>\r\n\r\n' +
+      '   ACID   DATE  UTC      FROM TO   FLT\r\nC1 VH-UVQ DEC01 04.36.23\r\n\r\n' +
+      'C2 ASN   AHRS  ACYC  APU START\r\n    2899 41137 41127 023829\r\n\r\n';
+    const result = plugin.decode({ label: 'H1', text });
+
+    expect(result.raw.tail).toBe('VH-UVQ');
+    expect(result.raw.flight_number).toBeUndefined();
+    expect(result.raw.maintenance?.apu?.hours).toBe(41137);
+  });
+
   test('reads a CC block without time or airports', () => {
     const text =
       'A320,015096,1,1,TB000000/REP021,00,00,4/CCN368FR,DEC01,    ,    ,0000/C1XXXX,X,01,01';

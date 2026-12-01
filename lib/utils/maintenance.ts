@@ -301,7 +301,7 @@ export function parseMdc(text: string): {
 
   // A message cut at the end of an ACARS block ends mid-line (`L FUEL FLOW
   // 1`); the rest is in the next message, so the last line is not read.
-  const cut = !/[\r\n]\s*$/.test(text) && lines.length - 1 > i;
+  const cut = !/[\r\n]\s*$/.test(text) && lines.length - 1 >= i;
   const end = cut ? lines.length - 1 : lines.length;
 
   for (; i < end; i++) {
@@ -479,8 +479,8 @@ export function parsePlf(text: string): {
       continue;
     }
     const db = /^DB (.*)$/.exec(trimmed);
-    if (db) {
-      if (last && db[1].trim().length > 0) last.lru = db[1].trim();
+    if (db && last && db[1].trim().length > 0) {
+      last.lru = db[1].trim();
       continue;
     }
     // The NCMM "not correlated" divider and the end marker carry nothing.
@@ -640,8 +640,12 @@ export function parseApm(text: string): {
   };
   // Columns 19 and 20 sit between fuel flow and N1 and are not read: no
   // four-engine sample has shown whether they are engines 3 and 4.
-  set('fuel_flow', 17, perEngine([17, 18]));
-  set('n1', 21, perEngine([21, 22]));
+  // perEngine marks the columns it reads, so an unread engine column
+  // (N/A) stays in the rest.
+  const fuelFlow = perEngine([17, 18]);
+  if (fuelFlow) snapshot.fuel_flow = fuelFlow;
+  const n1 = perEngine([21, 22]);
+  if (n1) snapshot.n1 = n1;
   // Position, in degrees, further on (not in every report: long ones are cut
   // at the block boundary).
   const lat = num(43);
@@ -718,16 +722,21 @@ export function parseAcmfSnapshot(text: string): {
   // The report line repeats the file time to the second; kept unread.
   const unparsed: string[] = [lines[1].trim()];
   for (const line of lines.slice(2)) {
-    const tail = /^A\/C\s+(\S+)/.exec(line);
+    // Text after the values read is kept unread.
+    const tail = /^A\/C\s+(\S+)(.*)$/.exec(line);
     if (tail) {
       snapshot.tail = tail[1];
+      if (tail[2].trim()) unparsed.push(tail[2].trim());
       continue;
     }
-    const sw = /^SWVER\s+(\S+)\s+APPVER\s+(\S+)\s+APPNAME\s+(\S+)/.exec(line);
+    const sw = /^SWVER\s+(\S+)\s+APPVER\s+(\S+)\s+APPNAME\s+(\S+)(.*)$/.exec(
+      line,
+    );
     if (sw) {
       snapshot.software_version = sw[1];
       snapshot.application_version = sw[2];
       snapshot.application = sw[3];
+      if (sw[4].trim()) unparsed.push(sw[4].trim());
       continue;
     }
     if (line.trim().length > 0) unparsed.push(line.trim());
@@ -945,38 +954,61 @@ export interface Delta239 {
   arrival?: string;
 }
 
-const DELTA_239 =
-  /^239([A-Z0-9 ]{5,6}?)(\d{4})([\d ]{6})([\d ]{6})([\d ]{3})([- \d]{5})([- \d]{6})([\d ]{3})([- \d]{3})([- \d]{3})([\d ]{3})([\d ]{3})/;
+// The tail is five or six characters; both widths are tried (see
+// parseDelta239).
+const DELTA_239_FIELDS =
+  /^(\d{4})([\d ]{6})([\d ]{6})([\d ]{3})([- \d]{5})([- \d]{6})([\d ]{3})([- \d]{3})([- \d]{3})([\d ]{3})([\d ]{3})/;
+
+function delta239Layout(
+  text: string,
+  width: number,
+): { report: Delta239; length: number; extra: string } | null {
+  if (!/^[A-Z0-9 ]+$/.test(text.substring(3, 3 + width))) return null;
+  const m = DELTA_239_FIELDS.exec(text.substring(3 + width));
+  if (!m) return null;
+  const n = (s: string) =>
+    /\d/.test(s) && /^\s*-?\d+$/.test(s) ? Number(s.trim()) : NaN;
+  const time = m[3].replace(/ /g, '0');
+  const lat = n(m[5]) / 100;
+  const lon = n(m[6]) / 100;
+  if (isNaN(lat) || isNaN(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180)
+    return null;
+  if (!isHhmmss(time)) return null;
+  return {
+    report: {
+      tail: text.substring(3, 3 + width).trim(),
+      flight: m[1],
+      date: m[2],
+      time,
+      latitude: lat,
+      longitude: lon,
+      flight_level: n(m[7]),
+      total_air_temperature: n(m[8]),
+      static_air_temperature: n(m[9]),
+      wind_direction: n(m[10]),
+      wind_speed: n(m[11]),
+    },
+    length: 3 + width + m[0].length,
+    extra: m[4],
+  };
+}
 
 export function parseDelta239(text: string): {
   report: Delta239;
   rest: string;
 } | null {
-  const m = DELTA_239.exec(text);
-  if (!m) return null;
-  const n = (s: string) =>
-    /\d/.test(s) && /^\s*-?\d+$/.test(s) ? Number(s.trim()) : NaN;
-  const time = m[4].replace(/ /g, '0');
-  const lat = n(m[6]) / 100;
-  const lon = n(m[7]) / 100;
-  if (isNaN(lat) || isNaN(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180)
-    return null;
-  if (!isHhmmss(time)) return null;
-  const report: Delta239 = {
-    tail: m[1].trim(),
-    flight: m[2],
-    date: m[3],
-    time,
-    latitude: lat,
-    longitude: lon,
-    flight_level: n(m[8]),
-    total_air_temperature: n(m[9]),
-    static_air_temperature: n(m[10]),
-    wind_direction: n(m[11]),
-    wind_speed: n(m[12]),
-  };
+  if (!text.startsWith('239')) return null;
+  // A six-character tail ending in a digit (N12345) also reads as a
+  // five-character tail with a shifted flight number. Take the width whose
+  // fields are valid; when both are, the report is ambiguous and not read.
+  const five = delta239Layout(text, 5);
+  const six = delta239Layout(text, 6);
+  if (five && six) return null;
+  const layout = five ?? six;
+  if (!layout) return null;
+  const report = layout.report;
   // The three characters after the time are not read yet.
-  let rest = `${m[5]},${text.substring(m[0].length)}`;
+  let rest = `${layout.extra},${text.substring(layout.length)}`;
   const route = /([A-Z]{4})([A-Z]{4})\s*$/.exec(rest);
   if (route) {
     report.departure = route[1];

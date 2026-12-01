@@ -457,6 +457,58 @@ describe('Label H1 maintenance reports', () => {
     ).toBe(false);
   });
 
+  test('keeps unread values that were next to read ones', () => {
+    // A cut line that is the only body line is still not read.
+    const mdc = plugin.decode({
+      label: 'H1',
+      text: 'PAGE 00001\nMDC REPORT: ENGINE TREND\r\nTIME: 21:23\r\nDATE: 30Nov2026\r\nL FUEL FLOW               1',
+    });
+    expect(mdc.raw.maintenance?.parameters).toBeUndefined();
+    expect(mdc.remaining.text).toBe('L FUEL FLOW               1');
+
+    // A DB line before any fault has nothing to attach to.
+    const plf = plugin.decode({
+      label: 'H1',
+      text: 'PLF 1 01DEC26 1151 QR A7-BIA QTR51F OTHH/EGPH\r\nDB LEFT AHRU SENSOR\r\nEOR',
+    });
+    expect(plf.remaining.text).toBe('QR\nDB LEFT AHRU SENSOR');
+
+    // An engine column that is not a number stays in the rest.
+    const apm = plugin.decode({
+      label: 'H1',
+      text: 'APM     N47569          UAL1385 KIADKLAX011226070620,737789,,.776,,,,,,,,,,,,,,,N/A,2598,,,,84.77\r\n',
+    });
+    expect(apm.raw.maintenance?.parameters).toContainEqual({
+      name: 'ENG 2 FUEL FLOW',
+      value: 2598,
+      unit: 'LB/HR',
+    });
+    expect(apm.remaining.text).toContain('N/A');
+
+    // Text after the ACMF tail and software fields.
+    const acmf = plugin.decode({
+      label: 'H1',
+      text:
+        'ACMF230_CRUISE_20261201102500S.CSV\nACMF SNAPSHOT REPORT 2026DEC01 10:25:01\nA/C N307LH  X1\n' +
+        'SWVER 23.2 APPVER S.4.1    APPNAME OEM.ACM EXTRA\n',
+    });
+    expect(acmf.raw.tail).toBe('N307LH');
+    expect(acmf.remaining.text).toContain('X1');
+    expect(acmf.remaining.text).toContain('EXTRA');
+  });
+
+  test('reads a Delta 239 report with a six-character tail ending in a digit', () => {
+    const result = plugin.decode({
+      label: 'H1',
+      text: '239N12345108012 126 33350777 3371-11163329-16-44278 88KLAXKMEM',
+    });
+
+    expect(result.decoded).toBe(true);
+    expect(result.raw.tail).toBe('N12345');
+    expect(result.raw.flight_number).toBe('1080');
+    expect(result.raw.message_timestamp).toBe(3 * 3600 + 33 * 60 + 50);
+  });
+
   test('is reached through the message decoder', () => {
     const result = decoder.decode({
       label: 'H1',
