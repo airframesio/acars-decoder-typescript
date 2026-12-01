@@ -1371,23 +1371,28 @@ export function parseSwaEngineSnapshot(text: string): {
   };
   const unread = [h[10], h[11], d[5]];
 
-  const lines = body
-    .substring(d[0].length)
-    .split(/\r?\n/)
-    .filter((l) => l.trim() !== '');
+  const tail = body.substring(d[0].length);
+  // A block that ends without a line break was cut inside its last row.
+  const cut = !/[\r\n]\s*$/.test(tail);
+  const lines = tail.split(/\r?\n/).filter((l) => l.trim() !== '');
   const titles = lines[0]?.trim().split(/\s+/) ?? [];
   if (titles.length > 0 && titles.every((t) => /^[A-Z][A-Z0-9]*$/.test(t))) {
     lines.shift();
-    for (const line of lines) {
+    let rowNumber = 0;
+    lines.forEach((line, li) => {
       const row = /^(?:ENG(\d),)?((?:[ \d.-]*,)*[ \d.-]*)$/.exec(line);
       if (!row) {
         unread.push(line);
-        continue;
+        return;
       }
+      rowNumber++;
       const cells = row[2].split(',');
-      // A row without a trailing comma that is shorter than the titles was
-      // cut: its last value may be cut too.
-      if (cells.length < titles.length && !row[2].endsWith(',')) cells.pop();
+      // The last row of a cut block: its last value may be cut too, unless
+      // a comma closes it.
+      if (cut && li === lines.length - 1 && !row[2].endsWith(',')) {
+        const fragment = cells.pop()?.trim();
+        if (fragment) unread.push(fragment);
+      }
       const values: MaintenanceParameter[] = [];
       cells.forEach((c, i) => {
         const v = c.trim();
@@ -1395,9 +1400,10 @@ export function parseSwaEngineSnapshot(text: string): {
           values.push({ name: titles[i], value: Number(v) });
         }
       });
-      const engine = row[1] ? Number(row[1]) : snapshot.engines.length + 1;
+      // Engines are numbered by row, also when a row has no values.
+      const engine = row[1] ? Number(row[1]) : rowNumber;
       if (values.length > 0) snapshot.engines.push({ engine, values });
-    }
+    });
   } else {
     unread.push(...lines);
   }
@@ -1436,6 +1442,11 @@ export function parseLruConfig(text: string): {
   if (!h) return null;
   const lruLine = /^LRU (.+?)\s*$/.exec(lines[1] ?? '');
   if (!lruLine) return null;
+  // A report cut at the end of a block ends mid-line; the last line is kept
+  // unread then (also when it is the unit name).
+  const cut = !/[\r\n]\s*$/.test(text);
+  const nameCut = cut && lines.slice(2).every((l) => l.trim() === '');
+  if (nameCut) return null;
   const lru: MaintenanceLru = {
     name: lruLine[1],
     ata: `${h[1]}-${h[2]}-${h[3]}`,
@@ -1443,9 +1454,6 @@ export function parseLruConfig(text: string): {
   const unparsed: string[] = [];
   if (h[14].trim()) unparsed.push(h[14].trim());
   const rest = lines.slice(2).map((l) => l.trim());
-  // A report cut at the end of a block ends mid-line; the last line is kept
-  // unread then.
-  const cut = !/[\r\n]\s*$/.test(text);
   const end = cut ? rest.length - 1 : rest.length;
   for (let i = 0; i < end; i++) {
     const line = rest[i];
@@ -1475,6 +1483,7 @@ export function parseLruConfig(text: string): {
     Number(h[8].substring(0, 2)),
     Number(h[8].substring(2, 4)),
   );
+  if (isNaN(timestamp)) unparsed.push(`${h[5]}${h[6]}${h[7]}`, h[8]);
   return {
     header: {
       airline: h[9],
@@ -1540,10 +1549,19 @@ export function parseApuStartReport(text: string): {
       lines[1] ?? '',
     );
   if (row) {
-    start.day = Number(row[2]);
-    start.month = Number(row[3]);
+    // DD-MM without a year: February 29 is allowed.
+    const day = Number(row[2]);
+    const month = Number(row[3]);
+    const monthDays = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+    if (month >= 1 && month <= 12 && day >= 1 && day <= monthDays[month - 1]) {
+      start.day = day;
+      start.month = month;
+    } else {
+      unparsed.push(`${row[2]}-${row[3]}`);
+    }
     const time = `${row[4]}${row[5]}${row[6]}`;
     if (isHhmmss(time)) start.time = time;
+    else unparsed.push(`${row[4]}:${row[5]}:${row[6]}`);
     start.altitude = Number(row[8]);
     start.mach = Number(row[9]);
     // The temperature reads too warm for the static air temperature at
@@ -1556,6 +1574,8 @@ export function parseApuStartReport(text: string): {
     // FNO is not the flight number (FNO 701 and 929 were sent on QF519
     // and QF654); its meaning is not known yet.
     unparsed.push(page[3], page[4], page[5]);
+    const after = (lines[1] ?? '').substring(page[0].length).trim();
+    if (after) unparsed.push(after);
   } else {
     return null;
   }
@@ -1584,15 +1604,16 @@ export function parseMdcContinuation(text: string): {
   const lines = reportLines(text);
   // The first line is usually the end of a line cut at the block boundary
   // (` C  `), and the last one is cut unless the text ends with a newline.
+  // Lines laid out as `NAME   value`, numeric or not (`NEAR`, `-------`).
+  const column = /^\s*[A-Z][A-Z0-9 /().+,=-]*?[A-Z0-9)]\s{2,}\S/;
+  // A complete first row counts like the others.
   let start = 0;
-  if (!MDC_PARAMETER.test(lines[0])) start = 1;
+  if (!MDC_PARAMETER.test(lines[0]) && !column.test(lines[0])) start = 1;
   const cut = !/[\r\n]\s*$/.test(text);
   const end = cut ? lines.length - 1 : lines.length;
   const parameters: MaintenanceParameter[] = [];
   const unparsed: string[] = [];
   if (start === 1 && lines[0].trim()) unparsed.push(lines[0].trim());
-  // Lines laid out as `NAME   value`, numeric or not (`NEAR`, `-------`).
-  const column = /^\s*[A-Z][A-Z0-9 /().+,=-]*?[A-Z0-9)]\s{2,}\S/;
   let count = 0;
   let columns = 0;
   for (let i = start; i < end; i++) {
@@ -1699,7 +1720,9 @@ export function parseEngineReport701(text: string): {
   const tat = field(12, 16);
   const lat = field(16, 23) / 10000;
   const lon = field(23, 31) / 10000;
+  // A row cut before the end of the longitude field is left unread.
   if (
+    data.length >= 31 &&
     [altitude, mach, tat, lat, lon].every((v) => !isNaN(v)) &&
     Math.abs(lat) <= 90 &&
     Math.abs(lon) <= 180
@@ -1780,6 +1803,8 @@ export function parseMaintenanceRequest(text: string): {
     .join('')
     .replace(/[\r\n\t]+/g, '')
     .trim();
+  // A request cut right after its header carries no command.
+  if (!command) return null;
   const request: MaintenanceRequest = {
     ground_address: h[1],
     day,
@@ -1921,16 +1946,26 @@ export function parseMaintenanceDownlink(text: string): {
   downlink.month = monthNumber(sent[3]);
   if (isHhmmss(`${sent[4]}${sent[5]}00`))
     downlink.time = `${sent[4]}${sent[5]}`;
+  else unparsed.push(`${sent[4]}${sent[5]}`);
   unparsed.push(sent[6]);
   const faults: MaintenanceFault[] = [];
   let entry: { system: string; date: string; time: string } | undefined;
+  let ended = false;
   for (const line of lines.slice(first + 2)) {
     const l = line.trim();
     if (l.length === 0) {
       entry = undefined;
       continue;
     }
-    if (l === 'END OF RPT') continue;
+    // Nothing after the end marker is a fault.
+    if (l === 'END OF RPT') {
+      ended = true;
+      continue;
+    }
+    if (ended) {
+      unparsed.push(l);
+      continue;
+    }
     let texts: string[];
     const e =
       /^([A-Z0-9-]+)\/\/(\d\d[A-Z]{3})\/\/(\d{4})\/\/(\d+)\/\/(\d+)\/\/(.*)$/.exec(

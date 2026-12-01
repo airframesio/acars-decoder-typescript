@@ -56,7 +56,7 @@ export class Label_H1_Maintenance extends DecoderPlugin {
         '<701>',
         // Delta 239 reports, Southwest engine snapshots (8X201, 7X773) and
         // CRJ MDC pages numbered `2-115`.
-        ...'123456789'.split(''),
+        ...'0123456789'.split(''),
       ],
     };
   }

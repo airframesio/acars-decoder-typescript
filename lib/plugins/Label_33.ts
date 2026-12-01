@@ -1,7 +1,11 @@
 import { DateTimeUtils } from '../DateTimeUtils';
 import { DecoderPlugin } from '../DecoderPlugin';
 import { DecodeResult, Message, Options } from '../DecoderPluginInterface';
-import { MaintenanceLru, MaintenanceReport } from '../utils/maintenance';
+import {
+  isHhmmss,
+  MaintenanceLru,
+  MaintenanceReport,
+} from '../utils/maintenance';
 import { ResultFormatter } from '../utils/result_formatter';
 import { reportItems } from './Label_H1_Maintenance';
 
@@ -129,7 +133,8 @@ export class Label_33 extends DecoderPlugin {
       /^\/33 SYS CONF RPT\s*\/ ([A-Z]{4}) ([A-Z]{4}) (\d\d) (\d{6})\s*$/.exec(
         lines[0],
       );
-    if (!head) {
+    const day = head ? Number(head[3]) : NaN;
+    if (!head || !isHhmmss(head[4]) || day < 1 || day > 31) {
       ResultFormatter.unknown(decodeResult, text);
       decodeResult.decoded = false;
       decodeResult.decoder.decodeLevel = 'none';
@@ -139,7 +144,7 @@ export class Label_33 extends DecoderPlugin {
     decodeResult.formatted.description = 'System Configuration Report';
     ResultFormatter.departureAirport(decodeResult, head[1]);
     ResultFormatter.arrivalAirport(decodeResult, head[2]);
-    ResultFormatter.day(decodeResult, Number(head[3]));
+    ResultFormatter.day(decodeResult, day);
     ResultFormatter.timestamp(
       decodeResult,
       DateTimeUtils.convertHHMMSSToTod(head[4]),

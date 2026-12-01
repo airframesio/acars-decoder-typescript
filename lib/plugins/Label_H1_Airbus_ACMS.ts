@@ -114,7 +114,10 @@ export class Label_H1_Airbus_ACMS extends DecoderPlugin {
       s &&
       s[1] === s[3] &&
       /^\r?\n?C[C1][.A-Z0-9-]/.test(message.text.substring(s[0].length)) &&
-      !message.text.substring(s[0].length).startsWith('C1TRP')
+      !message.text
+        .substring(s[0].length)
+        .replace(/^\r?\n/, '')
+        .startsWith('C1TRP')
     ) {
       // Same groups as HEADER; no serial or TB field.
       h = [
@@ -163,8 +166,22 @@ export class Label_H1_Airbus_ACMS extends DecoderPlugin {
       .filter((v) => v !== undefined)
       .join(',');
     let body = message.text.substring(h[0]!.length);
-    // A few reports repeat the REP block at the start of the body.
-    body = body.replace(/^REP\d{3}\//, '');
+    // A wrapped report sent behind a sublabel (`#DFB`) repeats it where
+    // blocks were joined (`C1,F-#DFBUJCS ,...`): remove the copies.
+    const sublabel = /^#[A-Z]{3}/.exec(message.text);
+    if (sublabel) body = body.split(sublabel[0]).join('');
+    // Slashed headers may be followed by a line break before the block.
+    if (s && h[0] === s[0]) body = body.replace(/^\r?\n/, '');
+    // A few reports repeat the REP block at the start of the body; a bare
+    // one gives the report number when the header has none.
+    const bareRep = /^REP(\d{3})\//.exec(body);
+    if (bareRep) {
+      body = body.substring(bareRep[0].length);
+      if (!h[6]) {
+        h[6] = bareRep[1];
+        report.report = `REP${bareRep[1]}`;
+      }
+    }
 
     const inner = this.decodeBody(message, body, options, inner_plugins);
     if (inner) {

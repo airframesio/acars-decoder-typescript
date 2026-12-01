@@ -51,18 +51,24 @@ export class Label_4L_EngineRun extends DecoderPlugin {
       family: 'engine_run',
       report: 'ENG RUN',
       name: 'Engine Run Report',
-      engine_runs: runs.map((r) =>
-        isHhmmss(r[2])
-          ? { engine: Number(r[1]), start: r[2] }
-          : { engine: Number(r[1]) },
-      ),
+      // `------` is an engine that did not run; an invalid clock is kept
+      // unread.
+      engine_runs: runs
+        .filter((r) => r[2] === '------' || isHhmmss(r[2]))
+        .map((r) =>
+          isHhmmss(r[2])
+            ? { engine: Number(r[1]), start: r[2] }
+            : { engine: Number(r[1]) },
+        ),
     };
     reportItems(result, report);
 
     const unread = [head[1], head[4].trim()].filter((v) => v !== '');
     const rest = body
       .replace(/\/FN [^/\s]+/, '')
-      .replace(/\/ENG \d RUN (\d{6}|-{6})/g, '')
+      .replace(/\/ENG \d RUN (\d{6}|-{6})/g, (m, t: string) =>
+        t === '------' || isHhmmss(t) ? '' : m,
+      )
       .trim();
     if (rest) unread.push(rest);
     ResultFormatter.unknownArr(result, unread, ',');
