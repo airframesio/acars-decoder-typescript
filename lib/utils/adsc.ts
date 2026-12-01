@@ -553,21 +553,34 @@ export class Adsc {
     downlink: boolean,
     disconnect = false,
   ): AdscMessage {
+    return Adsc.parseCounted(payload, downlink, disconnect).message;
+  }
+
+  /**
+   * Like `parse`, plus `consumed`: how many payload bytes the groups that
+   * decoded used (the byte of a group that failed is not counted).
+   */
+  static parseCounted(
+    payload: Uint8Array,
+    downlink: boolean,
+    disconnect = false,
+  ): { message: AdscMessage; consumed: number } {
     const msg: AdscMessage = { tags: [], err: false };
     if (disconnect) {
       if (payload.length === 0) {
         msg.err = true;
-      } else {
-        const code = payload[0] >> 4;
-        msg.tags.push({
-          tag: 'disconnect_reason',
-          code,
-          text: DISCONNECT_REASONS[code] ?? 'unknown',
-        });
+        return { message: msg, consumed: 0 };
       }
-      return msg;
+      const code = payload[0] >> 4;
+      msg.tags.push({
+        tag: 'disconnect_reason',
+        code,
+        text: DISCONNECT_REASONS[code] ?? 'unknown',
+      });
+      return { message: msg, consumed: 1 };
     }
     const c = new Cursor(payload);
+    let consumed = 0;
     while (!c.done) {
       const tag = c.next();
       const t = downlink ? downlinkTag(tag, c) : uplinkTag(tag, c);
@@ -576,7 +589,36 @@ export class Adsc {
         break;
       }
       msg.tags.push(t);
+      consumed = c.pos;
     }
-    return msg;
+    return { message: msg, consumed };
+  }
+
+  /**
+   * Decode a payload whose direction is not known (label H1). Tags 6, 7 and
+   * 9 exist both ways, and any 11 bytes starting with 7 read as a downlink
+   * basic report, so the direction is the one whose groups account for more
+   * of the payload: a side that decodes it all wins; when both do, the
+   * uplink (every byte had to be a known group, while a basic report only
+   * needs the right length); when neither does, the one that used more
+   * bytes, the downlink on a tie.
+   */
+  static parseEitherDirection(payload: Uint8Array): {
+    message: AdscMessage;
+    downlink: boolean;
+    consumed: number;
+  } {
+    const down = Adsc.parseCounted(payload, true);
+    const up = Adsc.parseCounted(payload, false);
+    let downlink: boolean;
+    if (down.message.err !== up.message.err) {
+      downlink = !down.message.err;
+    } else if (!down.message.err) {
+      downlink = false;
+    } else {
+      downlink = down.consumed >= up.consumed;
+    }
+    const pick = downlink ? down : up;
+    return { message: pick.message, downlink, consumed: pick.consumed };
   }
 }

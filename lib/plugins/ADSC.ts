@@ -1,6 +1,12 @@
 import { DecoderPlugin } from '../DecoderPlugin';
 import { DecodeResult, Message, Options } from '../DecoderPluginInterface';
-import { Adsc, AdscMessage, AdscRequestGroup, AdscTag } from '../utils/adsc';
+import {
+  Adsc,
+  AdscMessage,
+  AdscNoncomplianceGroup,
+  AdscRequestGroup,
+  AdscTag,
+} from '../utils/adsc';
 import { parseArinc622 } from '../utils/arinc_622';
 import { CoordinateUtils } from '../utils/coordinate_utils';
 import { ResultFormatter } from '../utils/result_formatter';
@@ -23,19 +29,41 @@ const CONTRACT_NAMES: Record<string, string> = {
 };
 
 const GROUP_NAMES: Record<number, string> = {
+  7: 'basic report',
+  9: 'emergency report',
+  10: 'lateral deviation event',
   12: 'flight ID',
   13: 'predicted route',
   14: 'earth reference',
   15: 'air reference',
   16: 'meteo',
   17: 'airframe ID',
+  18: 'vertical rate event',
+  19: 'altitude range event',
+  20: 'waypoint change event',
+  21: 'aircraft intent',
+  22: 'intermediate projected intent',
+  23: 'fixed projected intent',
 };
 
-/** "mm:ss" past the hour. */
+/** "mm:ss" (or "mm:ss.sss") past the hour; ADS-C time has 0.125 s steps. */
 function pastHour(seconds: number): string {
   const m = Math.floor(seconds / 60);
   const s = seconds - m * 60;
-  return `${String(m).padStart(2, '0')}:${s.toFixed(s % 1 ? 3 : 0).padStart(2, '0')} past the hour`;
+  const whole = Math.floor(s);
+  const frac = s - whole;
+  const sec =
+    String(whole).padStart(2, '0') + (frac ? frac.toFixed(3).slice(1) : '');
+  return `${String(m).padStart(2, '0')}:${sec} past the hour`;
+}
+
+function noncomplianceText(g: AdscNoncomplianceGroup): string {
+  if (g.unrecognized) return 'not recognized';
+  if (g.group_unavailable) return 'unavailable';
+  const n = g.params.length;
+  return n === 0
+    ? 'partly unavailable'
+    : `parameter${n === 1 ? '' : 's'} ${g.params.join(', ')} unavailable`;
 }
 
 function minutes(seconds: number): string {
@@ -109,20 +137,28 @@ export class ADSC extends DecoderPlugin {
     const tail = env.tail.replace(/\./g, '');
 
     const disconnect = env.imi === 'DIS';
-    let downlink: boolean;
+    // A6 is ground to air and B6 air to ground. H1 carries both: the groups
+    // tell them apart, except for a disconnect (the same reason byte both
+    // ways), whose direction stays unknown (null).
+    let downlink: boolean | null;
     let adsc: AdscMessage;
+    let consumed: number;
     if (message.label === 'A6' || message.label === 'B6') {
       downlink = message.label === 'B6';
-      adsc = Adsc.parse(env.bytes, downlink, disconnect);
+      ({ message: adsc, consumed } = Adsc.parseCounted(
+        env.bytes,
+        downlink,
+        disconnect,
+      ));
+    } else if (disconnect) {
+      downlink = null;
+      ({ message: adsc, consumed } = Adsc.parseCounted(env.bytes, true, true));
     } else {
-      // H1 carries both directions; tag numbers tell them apart.
-      const down = Adsc.parse(env.bytes, true, disconnect);
-      const up = Adsc.parse(env.bytes, false, disconnect);
-      downlink =
-        disconnect ||
-        !down.err ||
-        (up.err && down.tags.length >= up.tags.length);
-      adsc = downlink ? down : up;
+      ({
+        message: adsc,
+        downlink,
+        consumed,
+      } = Adsc.parseEitherDirection(env.bytes));
     }
     if (adsc.tags.length === 0) {
       return this.failUnknown(decodeResult, text, options);
@@ -142,7 +178,7 @@ export class ADSC extends DecoderPlugin {
       'adsc',
       'ADSC',
       'ADS-C',
-      `${downlink ? 'downlink' : 'uplink'}, ${adsc.tags.length} group${adsc.tags.length === 1 ? '' : 's'}${env.crcOk ? '' : ', CRC failed'}`,
+      `${downlink === null ? 'direction unknown' : downlink ? 'downlink' : 'uplink'}, ${adsc.tags.length} group${adsc.tags.length === 1 ? '' : 's'}${env.crcOk ? '' : ', CRC failed'}`,
       { downlink, crc_ok: env.crcOk, ...adsc },
     );
 
@@ -153,13 +189,16 @@ export class ADSC extends DecoderPlugin {
     }
 
     if (adsc.err) {
-      ResultFormatter.unknown(decodeResult, 'undecoded ADS-C groups');
+      // The payload bytes no group could read, as hex.
+      ResultFormatter.unknown(
+        decodeResult,
+        env.payloadHex.substring(consumed * 2),
+      );
     }
-    this.setDecodeLevel(
-      decodeResult,
-      true,
-      env.crcOk && !adsc.err ? 'full' : 'partial',
-    );
+    if (!env.crcOk) {
+      ResultFormatter.unknown(decodeResult, 'CRC failed');
+    }
+    this.setDecodeLevel(decodeResult, true);
     this.debug(options, 'ADS-C', adsc);
     return decodeResult;
   }
@@ -221,7 +260,8 @@ export class ADSC extends DecoderPlugin {
         if (t.true_heading_valid) {
           ResultFormatter.heading(result, round(t.true_heading_deg, 1));
         }
-        ResultFormatter.mach(result, round(t.mach, 3));
+        // One step is 0.0005 Mach.
+        ResultFormatter.mach(result, round(t.mach, 4));
         if (result.raw.vertical_speed === undefined) {
           ResultFormatter.raw(
             result,
@@ -308,7 +348,7 @@ export class ADSC extends DecoderPlugin {
             t.groups
               .map(
                 (g) =>
-                  `${GROUP_NAMES[g.tag] ?? `group ${g.tag}`} ${g.unrecognized ? 'not recognized' : g.group_unavailable ? 'unavailable' : 'not supported'}`,
+                  `${GROUP_NAMES[g.tag] ?? `group ${g.tag}`} ${noncomplianceText(g)}`,
               )
               .join(', '),
         );

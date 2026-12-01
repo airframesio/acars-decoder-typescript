@@ -75,7 +75,7 @@ describe('ADS-C', () => {
         text: fixture.text,
       });
       expect(result.decoder.name).toBe('adsc');
-      const adsc = result.raw.adsc as Record<string, unknown>;
+      const adsc = result.raw.adsc!;
       const got = {
         downlink: adsc.downlink,
         crc_ok: adsc.crc_ok,
@@ -110,7 +110,7 @@ describe('ADS-C', () => {
     expect(result.raw.groundspeed).toBe(432.5);
     expect(result.raw.vertical_speed).toBe(0);
     expect(result.raw.heading).toBe(297);
-    expect(result.raw.mach).toBe(0.847);
+    expect(result.raw.mach).toBe(0.8465);
     expect(result.raw.wind_direction).toBe(295.3);
     expect(result.raw.wind_speed).toBe(55.5);
     expect(result.raw.outside_air_temperature).toBe(-53.25);
@@ -199,7 +199,8 @@ describe('ADS-C', () => {
     });
     expect(result.decoded).toBe(true);
     expect(result.decoder.decodeLevel).toBe('partial');
-    expect((result.raw.adsc as { crc_ok: boolean }).crc_ok).toBe(false);
+    expect(result.raw.adsc?.crc_ok).toBe(false);
+    expect(result.remaining.text).toBe('CRC failed');
   });
 
   test('does not decode other ARINC 622 applications or plain text', () => {
@@ -209,5 +210,76 @@ describe('ADS-C', () => {
     expect(plugin.decode({ label: 'B6', text: '/SOMECPDLCBODY' }).decoded).toBe(
       false,
     );
+  });
+  test('reads an 11-byte H1 periodic contract as an uplink', () => {
+    // Report every 2 s, altitude range 35,600-36,000 ft, predicted route
+    // every report. As a downlink the same bytes are a (nonsense) basic
+    // report; the CRC is not valid, the groups still decode.
+    const result = plugin.decode({
+      label: 'H1',
+      text: 'MELCAYA.ADS.VH-ABC07010B4113232822C40D010000',
+    });
+    expect(result.formatted.description).toBe('ADS-C Contract Request');
+    expect(result.raw.position).toBeUndefined();
+    expect(result.raw.adsc?.downlink).toBe(false);
+  });
+
+  test('reads an H1 06 06 as a cancel emergency contract', () => {
+    const result = plugin.decode({
+      label: 'H1',
+      text: 'MELCAYA.ADS.VH-ABC06060000',
+    });
+    expect(result.formatted.items.at(-1)?.label).toBe(
+      'Cancel Emergency Contract',
+    );
+  });
+
+  test('leaves the direction of an H1 disconnect unknown', () => {
+    const result = plugin.decode({
+      label: 'H1',
+      text: 'YULE2YA.DIS.N858NW80E659',
+    });
+    expect(result.formatted.description).toBe('ADS-C Disconnect');
+    expect(result.raw.adsc?.downlink).toBeNull();
+  });
+
+  test('keeps the undecoded bytes as remaining text', () => {
+    // An ack, then an unknown tag 0xEE.
+    const result = plugin.decode({
+      label: 'B6',
+      text: '/BNECAYA.ADS.VH-QPK036CEE01020000',
+    });
+    expect(result.decoder.decodeLevel).toBe('partial');
+    expect(result.remaining.text).toBe('EE0102,CRC failed');
+  });
+
+  test('names noncompliant groups and parameters', () => {
+    // Contract 4: earth reference parameter 3 unavailable; meteo not
+    // recognized; air reference unavailable.
+    const result = plugin.decode({
+      label: 'B6',
+      text: '/BNECAYA.ADS.VH-QPK0504030E013010800F400000',
+    });
+    expect(result.formatted.items.at(-1)).toEqual({
+      type: 'adsc_noncomp',
+      code: 'ADSC_NONCOMP',
+      label: 'Contract Noncompliance',
+      value:
+        'contract 4: earth reference parameter 3 unavailable, meteo not recognized, air reference unavailable',
+    });
+  });
+
+  test('pads report times with fractional seconds', () => {
+    const result = plugin.decode({
+      label: 'B6',
+      text: fixtures.find((f) =>
+        f.expected.tags.some(
+          (t) => (t as { timestamp_s?: number }).timestamp_s === 1506.875,
+        ),
+      )!.text,
+    });
+    expect(
+      result.formatted.items.find((i) => i.code === 'ADSC_TIME')?.value,
+    ).toBe('25:06.875 past the hour');
   });
 });
