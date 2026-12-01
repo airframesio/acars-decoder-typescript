@@ -44,6 +44,35 @@ npm install @airframes/acars-decoder
 
 Documentation coming soon.
 
+## Multi-block messages
+
+Long downlinks (maintenance pages, weather reports, flight plans) are sent in
+several blocks, and only the first block carries the report's header. Join the
+blocks with `MessageReassembler` before decoding:
+
+```ts
+import { MessageDecoder, MessageReassembler } from '@airframes/acars-decoder';
+
+const decoder = new MessageDecoder();
+const reassembler = new MessageReassembler();
+
+function onBlock(block) {
+  // block: { label, text, tail or airframe_id, message_number, block_id,
+  //          block_end or more, timestamp, id }
+  for (const message of reassembler.add(block)) decoder.decode(message);
+}
+// Every few seconds (messages that went quiet), and at shutdown:
+setInterval(() => reassembler.flush().forEach((m) => decoder.decode(m)), 5000);
+```
+
+`add` returns what is ready: blocks that can't be matched (no message number,
+tail or block id) straight away, and a joined message when its last block
+arrives. Blocks from feeds that can't say which block is last (dumpvdl2 without
+`msg_num_seq`) are held until no block has arrived for 20 s. The same block
+heard by a second station is dropped. For a stored list (a flight's messages),
+`reassembleMessages(blocks)` returns the joined messages in time order. Each
+result has `parts`, `message_ids` and `block_ids`.
+
 # Contributions
 
 Contributions are welcome! Please follow the [ACARS Message Documentation](https://github.com/airframesio/acars-message-documentation) when implementing. Most find that this makes things a lot easier. Submit a Pull Request and we will gratefully review and merge.

@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this file.
 
+## Unreleased
+
+### Added
+
+- `MessageReassembler` and `reassembleMessages`: join the blocks of multi-block
+  messages (acarsdec part letters, dumpvdl2/dumphfdl `msg_num_seq`, or the block
+  id stepping 0-9 when the letter is missing) so long H1 reports decode whole.
+  The same block from another station is dropped. Same rules as
+  microservice-event-digger `pkg/reassembly`.
+
 ## 1.12.0
 
 ### Added
