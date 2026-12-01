@@ -39,18 +39,18 @@ All notable changes to this project will be documented in this file.
     `label-h1-dfb-label-h1-airbus-acms`.
   - `Label_H1_MDC_Continuation` (`label-h1-mdc-continuation`), also last on
     H1: a headerless MDC parameter page.
-  Existing plugins also read label 33 `SYS CONF RPT` and label 5Z `/APU`
-  start/stop reports. The reports are stored in `raw.maintenance`
-  (`MaintenanceReport`; exported types `MaintenanceReport`,
-  `MaintenanceFault`, `MaintenanceParameter`, `MaintenanceApu`,
-  `MaintenanceFamily`). New declared raw fields: `report_file`, `leg`,
-  `software_version`, `engine_position`. Also written but not declared on
-  `RawFields` (typed `unknown`): `ata`, `ata_chapter`, `reported_by`,
-  `maintenance_request`, `msn`, `acknowledged_command`. Values a parser
-  does not name yet stay in `remaining`, so a report is `partial` when unread
-  text remains and `full` when none does. On 1,500 production maintenance
-  messages: 0% full, 77.7% partial, 22.3% none (100% none before); most of
-  the rest are later blocks that arrived without their header.
+    Existing plugins also read label 33 `SYS CONF RPT` and label 5Z `/APU`
+    start/stop reports. The reports are stored in `raw.maintenance`
+    (`MaintenanceReport`; exported types `MaintenanceReport`,
+    `MaintenanceFault`, `MaintenanceParameter`, `MaintenanceApu`,
+    `MaintenanceFamily`). New declared raw fields: `report_file`, `leg`,
+    `software_version`, `engine_position`. Also written but not declared on
+    `RawFields` (typed `unknown`): `ata`, `ata_chapter`, `reported_by`,
+    `maintenance_request`, `msn`, `acknowledged_command`. Values a parser
+    does not name yet stay in `remaining`, so a report is `partial` when unread
+    text remains and `full` when none does. On 1,500 production maintenance
+    messages: 0% full, 77.7% partial, 22.3% none (100% none before); most of
+    the rest are later blocks that arrived without their header.
 - New raw fields: `raw.adsc` (the groups, plus `downlink` true/false/null and
   `crc_ok`), `raw.adsc_report_time` (seconds past the hour in 0.125 s steps,
   not seconds since midnight like `out_time` and the other times),
