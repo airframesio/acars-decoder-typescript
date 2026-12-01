@@ -115,6 +115,50 @@ describe('Label 5Z', () => {
     expect(decodeResult.raw.landing_icao).toBe('KIAD');
   });
 
+  test('/B6 short landing data request', () => {
+    message.text = '/B6 ORDIAD IAD R01R F3';
+    const decodeResult = plugin.decode(message);
+    expect(decodeResult.decoded).toBe(true);
+    expect(decodeResult.decoder.decodeLevel).toBe('partial');
+    expect(decodeResult.raw.departure_iata).toBe('ORD');
+    expect(decodeResult.raw.arrival_iata).toBe('IAD');
+    expect(decodeResult.raw.arrival_runway).toBe('01R');
+    expect(decodeResult.remaining.text).toBe('F3');
+
+    message.text = '/B6 MEXSFO SFO R28L';
+    const full = plugin.decode(message);
+    expect(full.decoder.decodeLevel).toBe('full');
+    expect(full.raw.arrival_runway).toBe('28L');
+  });
+
+  test('/B6 other than a landing data request is not decoded', () => {
+    message.text = '/B6 OTHER / KEWR';
+    const decodeResult = plugin.decode(message);
+    expect(decodeResult.decoded).toBe(false);
+    expect(decodeResult.decoder.decodeLevel).toBe('none');
+  });
+
+  test('/B6 landing data request without its fields is not decoded', () => {
+    message.text = '/B6 LDG DATA REQ';
+    const decodeResult = plugin.decode(message);
+    expect(decodeResult.decoded).toBe(false);
+  });
+
+  test('/B6 landing data request with an invalid day keeps the fields', () => {
+    message.text =
+      '/B6 LDG DATA REQ   / KEWR KORD 45 223441 KORD R27C/---- F30 G1481';
+    const decodeResult = plugin.decode(message);
+    expect(decodeResult.decoder.decodeLevel).toBe('partial');
+    expect(decodeResult.raw.day).toBeUndefined();
+    expect(decodeResult.raw.departure_icao).toBeUndefined();
+  });
+
+  test('/B3 request without its fields is not decoded', () => {
+    message.text = '/B3 TO DATA REQ    ';
+    const decodeResult = plugin.decode(message);
+    expect(decodeResult.decoded).toBe(false);
+  });
+
   test('/B3 request', () => {
     message.text =
       '/B3 TO DATA REQ    / KIAH KBOS 14 152532 R4R /---- BOPT/OFF C0.000/1 LNO  G1600';

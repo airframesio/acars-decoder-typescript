@@ -74,9 +74,9 @@ export class Label_5Z_OS extends DecoderPlugin {
         command = known;
       }
     }
-    if (command === 'FTM' && data.startsWith('LDR\r\n')) {
+    if (command === 'FTM' && /^LDR(?:\r\n|\n|\r)/.test(data)) {
       command = 'LDR';
-      data = data.slice(3);
+      data = data.replace(/^LDR/, '');
     }
 
     ResultFormatter.raw(decodeResult, 'ops_station', 'STN', 'Station', station);
@@ -97,9 +97,12 @@ export class Label_5Z_OS extends DecoderPlugin {
         this.position(decodeResult, data);
         break;
       case 'FTM': {
-        const text = data.replace(/^\r?\n/, '');
+        const text = data.replace(/^(?:\r\n|\n|\r)/, '');
         if (text.trim()) {
           ResultFormatter.text(decodeResult, formatAcarsFreeText(text));
+        } else {
+          // A free text message with no text is not complete.
+          ResultFormatter.unknown(decodeResult, '/FTM' + data);
         }
         break;
       }
@@ -230,7 +233,7 @@ export class Label_5Z_OS extends DecoderPlugin {
   /** `\r\n42700\r\nPHL\r\nAVL\r\nR35\r\nR17`: weight, from, to, runways. */
   private landingDataRequest(decodeResult: DecodeResult, data: string) {
     const lines = data
-      .split(/\r?\n/)
+      .split(/\r\n|\n|\r/)
       .map((s) => s.trim())
       .filter((s) => s !== '');
     if (
@@ -249,7 +252,7 @@ export class Label_5Z_OS extends DecoderPlugin {
     const runways: string[] = [];
     const unknown: string[] = [];
     for (const line of lines.slice(3)) {
-      const m = line.match(/^R(\d{2}[LRC]?)$/);
+      const m = line.match(/^R(\d{1,2}[LRC]?)$/);
       if (m) runways.push(m[1]);
       else unknown.push(line);
     }

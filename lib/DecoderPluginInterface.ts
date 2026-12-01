@@ -36,6 +36,10 @@ export interface RawFields {
   airspeed?: number;
   indicated_airspeed?: number;
   mach?: number;
+  /** Calibrated airspeed, knots. */
+  calibrated_airspeed?: number;
+  /** Flight phase code as sent (`CR`, `TO`, ...). */
+  flight_phase?: string;
   track?: number;
   /** Direction the wind comes from (meteorological convention), degrees. */
   wind_direction?: number;
@@ -61,6 +65,20 @@ export interface RawFields {
   weather_station?: string;
   callsign?: string;
   tail?: string;
+  /** Airline fleet (ship) number, as sent. */
+  ship_number?: string;
+  /** Aircraft type as sent (`B737-800`). */
+  aircraft_type?: string;
+  /** ACMS leg counter (one more each leg). */
+  leg_counter?: number;
+  /** ACMS software version as sent. */
+  software_version?: string;
+  /** Operations station a downlink is addressed to (label 5Z `OS <station>`). */
+  ops_station?: string;
+  /** Message number an acknowledgement refers to. */
+  acknowledged_message?: string;
+  /** Runways named in a landing data request (`35`, `1L`). */
+  requested_runways?: string[];
 
   // Airports
   departure_icao?: string;

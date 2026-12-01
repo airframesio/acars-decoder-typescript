@@ -21,7 +21,7 @@ import { ResultFormatter } from '../utils/result_formatter';
 // follows; those keep the rest as unknown.
 const FST_REGEX =
   /^FST01([A-Z]{4})([A-Z]{4})([NS])(\d{5,6})([EW])(\d{7})(.*)$/s;
-const TEMPERATURE_REGEX = /([MP])( {0,2}\d{1,2})C/;
+const TEMPERATURE_REGEX = /([MP])( {0,2}\d{1,2})C(?=\s|$)/;
 const CLOCK_REGEX = /^(?:[01]\d|2[0-3])[0-5]\d$/;
 
 export class Label_15_FST extends DecoderPlugin {
