@@ -1,0 +1,114 @@
+import { beforeEach, describe, expect, test } from '@jest/globals';
+import { MessageDecoder } from '../MessageDecoder';
+import { Label_H1_A3M_D3M } from './Label_H1_A3M_D3M';
+
+describe('Label H1 A3M/D3M climb and descent weather', () => {
+  let decoder: MessageDecoder;
+  let plugin: Label_H1_A3M_D3M;
+
+  beforeEach(() => {
+    decoder = new MessageDecoder();
+    plugin = new Label_H1_A3M_D3M(decoder);
+  });
+
+  test('matches qualifiers', () => {
+    expect(plugin.name).toBe('label-h1-a3m-d3m');
+    expect(plugin.qualifiers()).toEqual({
+      labels: ['H1'],
+      preambles: ['A3M', 'D3M'],
+    });
+  });
+
+  test('decodes a climb report with IATA airports and wrapped lines', () => {
+    const text =
+      'A3M3302219DFW BOS N32465W0964900859P092242027B0009N32474W096471094\r\n' +
+      '2P085241030G0009A2011';
+    const result = decoder.decode({ label: 'H1', text });
+    expect(result.decoded).toBe(true);
+    expect(result.decoder.name).toBe('label-h1-a3m-d3m');
+    expect(result.decoder.decodeLevel).toBe('partial');
+    expect(result.formatted.description).toBe('Climb Weather Report');
+    expect(result.raw.departure_iata).toBe('DFW');
+    expect(result.raw.arrival_iata).toBe('BOS');
+    expect(result.raw.message_timestamp).toBe(80340); // 22:19
+    expect(result.raw.weather_observations).toEqual([
+      {
+        latitude: 32.775, // 32 degrees 46.5 minutes
+        longitude: -96.81667,
+        altitude: 8590,
+        temperature: 9.2, // tenths with IATA airports
+        windDirection: 242,
+        windSpeed: 27,
+      },
+      {
+        latitude: 32.79,
+        longitude: -96.785,
+        altitude: 9420,
+        temperature: 8.5,
+        windDirection: 241,
+        windSpeed: 30,
+      },
+    ]);
+    expect(result.remaining.text).toBe('330,B0009,G0009,A2011');
+  });
+
+  test('decodes a descent report with a time on each observation', () => {
+    const text =
+      'D3M330DFW AUS N30444W09724317501058P060259014G0009N30421W097256175\r\n' +
+      '00989P077273018B0009A2011';
+    const result = decoder.decode({ label: 'H1', text });
+    expect(result.decoded).toBe(true);
+    expect(result.formatted.description).toBe('Descent Weather Report');
+    const obs = result.raw.weather_observations!;
+    expect(obs.length).toBe(2);
+    expect(obs[0]).toMatchObject({
+      time: 64200,
+      altitude: 10580,
+      temperature: 6,
+    });
+    expect(obs[1]).toMatchObject({
+      time: 64200,
+      altitude: 9890,
+      temperature: 7.7,
+    });
+  });
+
+  test('reads whole degrees when the airports are ICAO codes', () => {
+    const text =
+      'D3M701KLAXKPAEN39459W11951700483400M054237080G0009\r\n' +
+      'N39497W1195263400M055237081G0009\r\n-0004';
+    const result = decoder.decode({ label: 'H1', text });
+    expect(result.decoded).toBe(true);
+    expect(result.raw.departure_icao).toBe('KLAX');
+    expect(result.raw.arrival_icao).toBe('KPAE');
+    const obs = result.raw.weather_observations!;
+    expect(obs[0]).toEqual({
+      latitude: 39.765,
+      longitude: -119.86167,
+      time: 2880, // 00:48, only on the first observation
+      altitude: 34000,
+      temperature: -54,
+      windDirection: 237,
+      windSpeed: 80,
+    });
+    expect(obs[1].time).toBeUndefined();
+    expect(obs[1].temperature).toBe(-55);
+  });
+
+  test('decodes observations sent without a position', () => {
+    const text =
+      'A3M1301853DCA DFW 0232P077312024B00090260P070309023B0009/A2011';
+    const result = decoder.decode({ label: 'H1', text });
+    expect(result.decoded).toBe(true);
+    expect(result.raw.weather_observations).toEqual([
+      { altitude: 2320, temperature: 7.7, windDirection: 312, windSpeed: 24 },
+      { altitude: 2600, temperature: 7, windDirection: 309, windSpeed: 23 },
+    ]);
+    expect(result.raw.position).toBeUndefined();
+  });
+
+  test('does not decode other text', () => {
+    const result = plugin.decode({ label: 'H1', text: 'A3MXYZ' });
+    expect(result.decoded).toBe(false);
+  });
+});

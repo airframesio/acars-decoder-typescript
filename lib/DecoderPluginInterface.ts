@@ -5,6 +5,7 @@ import { Wind } from './types/wind';
 import type { WeatherReport } from './types/weather_report';
 import type { MissionNumber } from './utils/mission_number';
 import type { Loadsheet } from './utils/loadsheet';
+import { WeatherObservation } from './types/weather_observation';
 
 /**
  * Representation of a Message
@@ -160,6 +161,8 @@ export interface RawFields {
 
   // Route & flight plan
   route?: Route;
+  /** Weather observations (temperature, wind) the aircraft measured along its track */
+  weather_observations?: WeatherObservation[];
   wind_data?: Wind[];
   requested_alts?: number[];
   desired_alt?: number;
