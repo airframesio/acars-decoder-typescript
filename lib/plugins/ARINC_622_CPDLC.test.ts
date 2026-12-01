@@ -24,7 +24,7 @@ describe('ARINC 622 FANS-1/A CPDLC', () => {
     expect(result.decoded).toBe(true);
     expect(result.decoder.name).toBe('arinc622-cpdlc');
     expect(result.decoder.decodeLevel).toBe('full');
-    expect(result.formatted.description).toBe('CPDLC');
+    expect(result.formatted.description).toBe('FANS-1/A CPDLC');
     expect(result.raw.ground_address).toBe('AKLCDYA');
     expect(result.raw.tail).toBe('9V-SVG');
     const cpdlc = result.raw.cpdlc!;
@@ -112,7 +112,7 @@ describe('ARINC 622 FANS-1/A CPDLC', () => {
       text: '/ABJCAYA.CR1.N199512023A268E2499326F934',
     });
     expect(result.decoder.decodeLevel).toBe('full');
-    expect(result.formatted.description).toBe('CPDLC Connect Request');
+    expect(result.formatted.description).toBe('FANS-1/A CPDLC Connect Request');
     const cpdlc = result.raw.cpdlc!;
     expect(cpdlc.kind).toBe('connect_request');
     expect(cpdlc.direction).toBe('uplink');
@@ -160,7 +160,9 @@ describe('ARINC 622 FANS-1/A CPDLC', () => {
       text: '/USADCXA.DR1.N588AT7270',
     });
     expect(result.decoder.decodeLevel).toBe('full');
-    expect(result.formatted.description).toBe('CPDLC Disconnect Request');
+    expect(result.formatted.description).toBe(
+      'FANS-1/A CPDLC Disconnect Request',
+    );
     expect(result.raw.cpdlc).toMatchObject({
       kind: 'disconnect',
       direction: 'downlink',
@@ -182,17 +184,52 @@ describe('ARINC 622 FANS-1/A CPDLC', () => {
     });
   });
 
-  test('H1 downlink WILCO', () => {
+  test('BA downlink WILCO', () => {
     const result = decoder.decode({
-      label: 'H1',
-      text: 'USADCXA.AT1.N872CB6A96B8E600EE01',
+      label: 'BA',
+      text: '/USADCXA.AT1.N872CB6A96B8E600EE01',
     });
+    expect(result.decoder.decodeLevel).toBe('full');
     expect(result.raw.cpdlc).toMatchObject({
       direction: 'downlink',
       min: 21,
       mrn: 11,
       timestamp: '11:35:38',
       text: 'WILCO',
+    });
+    expect(result.raw.cpdlc!.ambiguous).toBeUndefined();
+  });
+
+  test('H1 payloads that read the same both ways are ambiguous', () => {
+    // DM0 WILCO and UM0 UNABLE are the same bits.
+    const wilco = decoder.decode({
+      label: 'H1',
+      text: 'USADCXA.AT1.N872CB6A96B8E600EE01',
+    });
+    expect(wilco.decoder.decodeLevel).toBe('partial');
+    expect(wilco.remaining.text).toBe('6A96B8E600');
+    expect(wilco.raw.cpdlc).toMatchObject({
+      direction: 'downlink',
+      text: 'WILCO',
+      ambiguous: true,
+      alternative: { direction: 'uplink', text: 'UNABLE', min: 21, mrn: 11 },
+    });
+    expect(wilco.formatted.items).toContainEqual({
+      type: 'cpdlc_alternative',
+      code: 'ALT',
+      label: 'Alternative reading',
+      value: 'uplink: UNABLE',
+    });
+    // DM37 LEVEL FL350 is also UM37 EXPEDITE DESCENT TO FL350.
+    const level = decoder.decode({
+      label: 'H1',
+      text: 'USADCXA.AT1.N872CB0192E500BC0F',
+    });
+    expect(level.decoder.decodeLevel).toBe('partial');
+    expect(level.raw.cpdlc).toMatchObject({
+      text: 'LEVEL FL350',
+      ambiguous: true,
+      alternative: { text: 'EXPEDITE DESCENT TO FL350' },
     });
   });
 
@@ -214,7 +251,7 @@ describe('ARINC 622 FANS-1/A CPDLC', () => {
     // Encoded from the schema; xng and event-digger decode the same vectors.
     const um80 = decoder.decode({
       label: 'AA',
-      text: '/NYCODYA.AT1.N123AB263822543EA972A34B8B1E64C78DE5C59D3A2C4B2D6428B52A45691214E9CC6085090A2D4A91639CC593336400250965A4D8B4A4D416403C22830A1C585122C64AEB3A0D48206CC0047800DA0008A001FA7E',
+      text: '/NYCODYA.AT1.N123AB263822543EA972A34B8B1E64C78D62458B6AD3590A2D4A915A44853A73182142428B52A458E73164CCD90009425969362D293505900F08A0C287161448B192BACE8352081B30011E003680022800407611',
     });
     expect(um80.decoder.decodeLevel).toBe('full');
     const rc = um80.raw.cpdlc!.elements[0].values.route_clearance as Record<
@@ -225,7 +262,7 @@ describe('ARINC 622 FANS-1/A CPDLC', () => {
       departure_airport: 'KJFK',
       destination_airport: 'EGLL',
       departure_runway: '31L',
-      departure_procedure: { name: 'KENNEDY5', transition: 'BETTE' },
+      departure_procedure: { name: 'DEEZZ5', transition: 'BETTE' },
       arrival_runway: '27R',
       arrival_procedure: { name: 'BNN1A' },
     });
@@ -273,6 +310,79 @@ describe('ARINC 622 FANS-1/A CPDLC', () => {
     });
     expect(result.decoder.decodeLevel).toBe('partial');
     expect(result.raw.cpdlc).toMatchObject({ crc_ok: false, complete: true });
+    expect(result.remaining.text).toBe('E208239514CB91039720');
+    expect(result.formatted.items).toContainEqual(
+      expect.objectContaining({ type: 'cpdlc_crc', code: 'CRC' }),
+    );
+  });
+
+  test('an empty payload is complete only for a disconnect', () => {
+    for (const text of ['/NYCODYA.AT1.N1234570FF', '/NYCODYA.CR1.N12345F4FD']) {
+      const result = decoder.decode({ label: 'AA', text });
+      expect(result.raw.cpdlc).toMatchObject({ crc_ok: true, complete: false });
+      expect(result.decoder.decodeLevel).toBe('partial');
+    }
+  });
+
+  test('values outside the legal range stop the decode', () => {
+    // Heading 512 (1..360) and hour 31 (0..23) fit the bits but are not legal.
+    const heading = decoder.decode({
+      label: 'AA',
+      text: '/KZNYCYA.AT1.N123AB03AF03FEDB15',
+    });
+    expect(heading.decoder.decodeLevel).toBe('partial');
+    expect(heading.raw.cpdlc!.elements).toEqual([]);
+    const hour = decoder.decode({
+      label: 'BA',
+      text: '/KZNYCYA.AT1.N123AB23FC000000FED4',
+    });
+    expect(hour.decoder.decodeLevel).toBe('partial');
+    expect(hour.raw.cpdlc!.complete).toBe(false);
+  });
+
+  test.each([
+    [
+      '/KZNYCYA.AT1.N123AB0399090A7C2A95725995408EEC',
+      'CROSS BOBTU BETWEEN FL330 AND FL370',
+      {
+        position: { fix: 'BOBTU' },
+        altitude: { fl: 330 },
+        altitude_2: { fl: 370 },
+      },
+    ],
+    [
+      '/KZNYCYA.AT1.N123AB039B297320D8600D78EBBA',
+      'CROSS KLAX BETWEEN 12:00 AND 13:30',
+      {
+        position: { airport: 'KLAX' },
+        time: { hh: 12, mm: 0 },
+        time_2: { hh: 13, mm: 30 },
+      },
+    ],
+    [
+      '/KZNYCYA.AT1.N123AB03B3A4512150A31C',
+      'AT 09:05 EXPECT 250 kts TO 280 kts',
+      { time: { hh: 9, mm: 5 }, speed: { kt: 250 }, speed_2: { kt: 280 } },
+    ],
+    [
+      '/KZNYCYA.AT1.N123AB03B409362D29353475407F57',
+      'AT MERIT EXPECT M0.78 TO M0.82',
+      {
+        position: { fix: 'MERIT' },
+        speed: { mach: 0.78 },
+        speed_2: { mach: 0.82 },
+      },
+    ],
+    [
+      '/KZNYCYA.AT1.N123AB03B4E348545C10AB',
+      'AT FL240 EXPECT 280 kts TO 300 kts',
+      { altitude: { fl: 240 }, speed: { kt: 280 }, speed_2: { kt: 300 } },
+    ],
+  ])('a pair of values fills both brackets (%s)', (text, sentence, values) => {
+    const result = decoder.decode({ label: 'AA', text });
+    expect(result.decoder.decodeLevel).toBe('full');
+    expect(result.raw.cpdlc!.text).toBe(sentence);
+    expect(result.raw.cpdlc!.elements[0].values).toEqual(values);
   });
 
   test('a message cut short keeps what decodes and the payload', () => {

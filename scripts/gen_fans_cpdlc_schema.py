@@ -191,6 +191,9 @@ def compact(types):
         sz = c['size'] if c else None
         if k == 'int':
             e = {'k': 'int', 'lb': v['lb'], 'bits': v['bits']}
+            # The spare codes above the range are not legal values.
+            if v['lb'] + (1 << v['bits']) - 1 > v['ub']:
+                e['ub'] = v['ub']
         elif k == 'bool':
             e = {'k': 'bool'}
         elif k == 'null':
@@ -199,6 +202,8 @@ def compact(types):
             e = {'k': 'enum', 'bits': v['bits'], 'values': t['values']}
         elif k in ('ia5', 'numeric'):
             e = {'k': 'str', 'lb': sz['lb'], 'lenBits': sz['bits'], 'charBits': v['bits']}
+            if sz['lb'] + (1 << sz['bits']) - 1 > sz['ub']:
+                e['ub'] = sz['ub']
             if sz['kind'] != 'APC_CONSTRAINED':
                 raise SystemExit(f'unconstrained string {name}')
             if 'alphabet' in t:
@@ -212,6 +217,8 @@ def compact(types):
             if sz['kind'] != 'APC_CONSTRAINED':
                 raise SystemExit(f'unconstrained seqof {name}')
             e = {'k': 'seqof', 'lb': sz['lb'], 'lenBits': sz['bits'], 'of': t['members'][0]['type']}
+            if sz['lb'] + (1 << sz['bits']) - 1 > sz['ub']:
+                e['ub'] = sz['ub']
         elif k == 'alias':
             e = {'k': 'alias', 'of': t['of']}
         else:

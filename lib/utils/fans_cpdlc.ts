@@ -12,14 +12,21 @@
 import { FANS_CPDLC_SCHEMA } from './fans_cpdlc_schema';
 
 export type FansType =
-  | { k: 'int'; lb: number; bits: number; fmt?: FansFormat }
+  | { k: 'int'; lb: number; bits: number; ub?: number; fmt?: FansFormat }
   | { k: 'bool'; fmt?: FansFormat }
   | { k: 'null'; fmt?: FansFormat }
   | { k: 'enum'; bits: number; values: string[]; fmt?: FansFormat }
   | FansString
   | { k: 'seq'; m: (string | number)[][]; fmt?: FansFormat }
   | { k: 'choice'; bits: number; m: string[][]; fmt?: FansFormat }
-  | { k: 'seqof'; lb: number; lenBits: number; of: string; fmt?: FansFormat }
+  | {
+      k: 'seqof';
+      lb: number;
+      lenBits: number;
+      ub?: number;
+      of: string;
+      fmt?: FansFormat;
+    }
   | { k: 'alias'; of: string; fmt?: FansFormat };
 
 /** String: `lb` + a `lenBits` length, then `charBits` per character. */
@@ -27,6 +34,8 @@ export interface FansString {
   k: 'str';
   lb: number;
   lenBits: number;
+  /** Longest legal length, when the length field can hold more. */
+  ub?: number;
   charBits: number;
   /** Characters by PER code, when the type limits its alphabet. */
   alphabet?: string;
@@ -105,6 +114,16 @@ export interface CpdlcRaw {
   elements: CpdlcElement[];
   text: string;
   complete: boolean;
+  /**
+   * H1 only: the payload decodes completely both ways with different
+   * meanings (`DM0 WILCO` is also `UM0 UNABLE`). The main reading is the
+   * downlink; the other is in `alternative`.
+   */
+  ambiguous?: boolean;
+  alternative?: Pick<
+    CpdlcMessage,
+    'direction' | 'min' | 'mrn' | 'timestamp' | 'elements' | 'text'
+  >;
 }
 
 const SCHEMA = FANS_CPDLC_SCHEMA;
@@ -153,8 +172,14 @@ function resolve(name: string): { name: string; t: FansType } {
 function decodeType(name: string, br: BitReader): FansValue {
   const t = resolve(name).t;
   switch (t.k) {
-    case 'int':
-      return t.lb + br.read(t.bits);
+    case 'int': {
+      // The codes above the range are not legal values (a heading of 512).
+      const n = t.lb + br.read(t.bits);
+      if (t.ub !== undefined && n > t.ub) {
+        throw new Error(`invalid ${name}`);
+      }
+      return n;
+    }
     case 'bool':
       return br.read(1) === 1;
     case 'null':
@@ -168,6 +193,9 @@ function decodeType(name: string, br: BitReader): FansValue {
     }
     case 'str': {
       const len = t.lb + br.read(t.lenBits);
+      if (t.ub !== undefined && len > t.ub) {
+        throw new Error(`invalid ${name} length`);
+      }
       let s = '';
       for (let i = 0; i < len; i++) {
         const c = br.read(t.charBits);
@@ -202,6 +230,9 @@ function decodeType(name: string, br: BitReader): FansValue {
     }
     case 'seqof': {
       const n = t.lb + br.read(t.lenBits);
+      if (t.ub !== undefined && n > t.ub) {
+        throw new Error(`invalid ${name} length`);
+      }
       const out: FansValue[] = [];
       for (let i = 0; i < n; i++) {
         out.push(decodeType(t.of, br));
@@ -213,7 +244,30 @@ function decodeType(name: string, br: BitReader): FansValue {
   }
 }
 
+/** Enumeration names that are not plain camel case. */
 const ENUM_TEXT: Record<string, string> = {
+  at: 'AT',
+  atorafter: 'AT OR AFTER',
+  atorbefore: 'AT OR BEFORE',
+  atorabove: 'AT OR ABOVE',
+  atorbelow: 'AT OR BELOW',
+  // Equipment status: asn1c put the ICAO letter in front of each name.
+  aloranA: 'LORAN A',
+  cloranC: 'LORAN C',
+  ddme: 'DME',
+  edecca: 'DECCA',
+  fadf: 'ADF',
+  ggnss: 'GNSS',
+  hhfRTF: 'HF RTF',
+  iinertialNavigation: 'INERTIAL NAVIGATION',
+  lils: 'ILS',
+  momega: 'OMEGA',
+  ovor: 'VOR',
+  pdoppler: 'DOPPLER',
+  rrnavRouteEquipment: 'RNAV ROUTE EQUIPMENT',
+  ttacan: 'TACAN',
+  uuhfRTF: 'UHF RTF',
+  vvhfRTF: 'VHF RTF',
   eitherSide: 'EITHER SIDE',
   northEast: 'NORTHEAST',
   northWest: 'NORTHWEST',
@@ -520,6 +574,16 @@ export function fansValue(name: string, v: FansValue): unknown {
     const [alt, x] = Object.entries(obj(v))[0];
     return SPEED[alt](x as number);
   }
+  // A speed or frequency typed directly (a position report's ground speed,
+  // a departure frequency) has the same shape as one chosen in a CHOICE.
+  if (r.name.startsWith('FANSSpeed') && r.name.slice(5, 6) === 'S') {
+    const alt = 's' + r.name.slice(6);
+    if (SPEED[alt]) return SPEED[alt](v as number);
+  }
+  if (r.name === 'FANSFrequencyhf') return { khz: v };
+  if (r.name === 'FANSFrequencyvhf' || r.name === 'FANSFrequencyuhf') {
+    return { mhz: (v as number) / 1000 };
+  }
   if (r.name === 'FANSLatitudeLongitude') {
     return latLon(v);
   }
@@ -654,20 +718,44 @@ const BRACKET_KEYS: Record<string, string> = {
   tp4table: 'tp4_table',
 };
 
+type Arg = { type: string; value: FansValue };
+
+/**
+ * The members of a SEQUENCE, with a member that is a SEQUENCE OF expanded
+ * into its items (`CROSS [position] BETWEEN [time] AND [time]` is a position
+ * and a SEQUENCE OF two times).
+ */
+function expandedMembers(type: string, v: FansValue): Arg[] {
+  const r = resolve(type);
+  if (r.t.k !== 'seq') return [];
+  const o = obj(v);
+  const out: Arg[] = [];
+  for (const m of r.t.m) {
+    const key = m[0] as string;
+    const t = resolve(m[1] as string).t;
+    if (t.k === 'seqof' && o[key] !== undefined) {
+      for (const x of o[key] as FansValue[]) out.push({ type: t.of, value: x });
+    } else {
+      out.push({ type: m[1] as string, value: o[key] });
+    }
+  }
+  return out;
+}
+
 /** Splits an element's value into the arguments its template names. */
-function elementArgs(
-  type: string,
-  v: FansValue,
-  count: number,
-): { type: string; value: FansValue }[] {
+function elementArgs(type: string, v: FansValue, count: number): Arg[] {
   if (count === 0) return [];
   const r = resolve(type);
-  if (count > 1 && r.t.k === 'seq' && r.t.m.length === count) {
-    const o = obj(v);
-    return r.t.m.map((m) => ({
-      type: m[1] as string,
-      value: o[m[0] as string],
-    }));
+  if (count > 1 && r.t.k === 'seq') {
+    if (r.t.m.length === count) {
+      const o = obj(v);
+      return r.t.m.map((m) => ({
+        type: m[1] as string,
+        value: o[m[0] as string],
+      }));
+    }
+    const expanded = expandedMembers(type, v);
+    if (expanded.length === count) return expanded;
   }
   if (count > 1 && r.t.k === 'seqof' && (v as FansValue[]).length === count) {
     const of = r.t.of;
@@ -687,19 +775,28 @@ function element(
   const brackets = [...label.matchAll(/\[([a-z0-9]*)\]/g)].map((m) => m[1]);
   const args = elementArgs(argType, value, brackets.length);
   const values: Record<string, unknown> = {};
-  let i = 0;
-  const text = label.replace(/\[([a-z0-9]*)\]/g, () => {
+  // The template's spacing is collapsed; argument text (free text) is kept
+  // as sent.
+  const parts = label.split(/\[[a-z0-9]*\]/);
+  let text = '';
+  let literal = '';
+  parts.forEach((part, i) => {
+    literal += part;
+    if (i === parts.length - 1) return;
     const arg = args[i];
-    const bracket = brackets[i++];
-    if (!arg || arg.value === undefined) return '';
-    const base = BRACKET_KEYS[bracket] ?? (bracket || 'value');
+    if (!arg || arg.value === undefined) return;
+    const base = BRACKET_KEYS[brackets[i]] ?? (brackets[i] || 'value');
     let key = base;
     for (let n = 2; key in values; n++) key = `${base}_${n}`;
     values[key] = fansValue(arg.type, arg.value);
-    return fansText(arg.type, arg.value);
+    const argText = fansText(arg.type, arg.value);
+    if (argText === '') return;
+    text += literal.replace(/\s+/g, ' ') + argText;
+    literal = '';
   });
+  text = (text + literal.replace(/\s+/g, ' ')).trim();
   const id = tag.match(/^([ud]M\d+)/)![1].toUpperCase();
-  return { id, tag, label, text: text.replace(/\s+/g, ' ').trim(), values };
+  return { id, tag, label, text, values };
 }
 
 /**
@@ -709,6 +806,7 @@ function element(
 export function decodeFansCpdlc(
   bytes: Uint8Array,
   direction: 'uplink' | 'downlink',
+  onError?: (error: unknown) => void,
 ): CpdlcMessage | undefined {
   const up = direction === 'uplink';
   const elementType = up
@@ -716,6 +814,14 @@ export function decodeFansCpdlc(
     : 'FANSATCDownlinkMsgElementId';
   const messageType = up ? 'FANSATCUplinkMessage' : 'FANSATCDownlinkMessage';
   const msg = typeOf(messageType) as Extract<FansType, { k: 'seq' }>;
+  // A regenerated schema must keep header, first element, further elements.
+  if (
+    msg.m.length !== 3 ||
+    msg.m[0][0] !== 'aTCMessageheader' ||
+    !(msg.m[2][0] as string).endsWith('seqOf')
+  ) {
+    throw new Error(`unexpected ${messageType} layout`);
+  }
   const br = new BitReader(bytes);
   const result: CpdlcMessage = {
     direction,
@@ -741,7 +847,8 @@ export function decodeFansCpdlc(
     }
     // Unaligned PER pads to a whole octet only.
     result.complete = br.remaining() < 8;
-  } catch {
+  } catch (e) {
+    onError?.(e);
     if (result.elements.length === 0) {
       return undefined;
     }

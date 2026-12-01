@@ -833,6 +833,7 @@ export const FANS_CPDLC_SCHEMA: FansSchema = {
       lb: 2,
       lenBits: 3,
       charBits: 7,
+      ub: 7,
       fmt: {
         label: 'Flight ID',
         as: 'any',
@@ -879,6 +880,7 @@ export const FANS_CPDLC_SCHEMA: FansSchema = {
       lb: 1,
       lenBits: 3,
       charBits: 7,
+      ub: 5,
       fmt: {
         label: 'Airway ID',
         as: 'any',
@@ -889,6 +891,7 @@ export const FANS_CPDLC_SCHEMA: FansSchema = {
       lb: 1,
       lenBits: 3,
       charBits: 7,
+      ub: 5,
       fmt: {
         label: 'Airway intercept',
         as: 'any',
@@ -907,6 +910,7 @@ export const FANS_CPDLC_SCHEMA: FansSchema = {
       k: 'int',
       lb: 2200,
       bits: 10,
+      ub: 3200,
       fmt: {
         label: 'Altimeter',
         unit: ' inHg',
@@ -918,6 +922,7 @@ export const FANS_CPDLC_SCHEMA: FansSchema = {
       k: 'int',
       lb: 7500,
       bits: 13,
+      ub: 12500,
       fmt: {
         label: 'Altimeter',
         unit: ' hPa',
@@ -951,6 +956,7 @@ export const FANS_CPDLC_SCHEMA: FansSchema = {
       k: 'int',
       lb: 30,
       bits: 10,
+      ub: 600,
       fmt: {
         label: 'Flight level',
         as: 'any',
@@ -960,6 +966,7 @@ export const FANS_CPDLC_SCHEMA: FansSchema = {
       k: 'int',
       lb: 100,
       bits: 11,
+      ub: 2000,
       fmt: {
         label: 'Flight level',
         unit: ' m',
@@ -971,6 +978,7 @@ export const FANS_CPDLC_SCHEMA: FansSchema = {
       k: 'int',
       lb: 0,
       bits: 18,
+      ub: 150000,
       fmt: {
         label: 'Altitude (GNSS)',
         unit: ' ft',
@@ -982,6 +990,7 @@ export const FANS_CPDLC_SCHEMA: FansSchema = {
       k: 'int',
       lb: 0,
       bits: 16,
+      ub: 50000,
       fmt: {
         label: 'Altitude (GNSS)',
         unit: ' m',
@@ -1001,6 +1010,7 @@ export const FANS_CPDLC_SCHEMA: FansSchema = {
       k: 'int',
       lb: 0,
       bits: 12,
+      ub: 2100,
       fmt: {
         label: 'Altitude (QFE)',
         unit: ' ft',
@@ -1012,6 +1022,7 @@ export const FANS_CPDLC_SCHEMA: FansSchema = {
       k: 'int',
       lb: 0,
       bits: 13,
+      ub: 7000,
       fmt: {
         label: 'Altitude (QFE)',
         unit: ' m',
@@ -1023,6 +1034,7 @@ export const FANS_CPDLC_SCHEMA: FansSchema = {
       k: 'int',
       lb: 0,
       bits: 12,
+      ub: 2500,
       fmt: {
         label: 'Altitude (QNH)',
         unit: ' ft',
@@ -1034,6 +1046,7 @@ export const FANS_CPDLC_SCHEMA: FansSchema = {
       k: 'int',
       lb: 0,
       bits: 14,
+      ub: 16000,
       fmt: {
         label: 'Altitude (QNH)',
         unit: ' m',
@@ -1133,6 +1146,7 @@ export const FANS_CPDLC_SCHEMA: FansSchema = {
       k: 'int',
       lb: 1,
       bits: 5,
+      ub: 20,
       fmt: {
         label: 'Degree increment',
         unit: ' deg',
@@ -1153,6 +1167,7 @@ export const FANS_CPDLC_SCHEMA: FansSchema = {
       k: 'int',
       lb: 1,
       bits: 9,
+      ub: 360,
       fmt: {
         label: 'Degrees (magnetic)',
         unit: ' deg',
@@ -1164,6 +1179,7 @@ export const FANS_CPDLC_SCHEMA: FansSchema = {
       k: 'int',
       lb: 1,
       bits: 9,
+      ub: 360,
       fmt: {
         label: 'Degrees (true)',
         unit: ' deg',
@@ -1224,6 +1240,7 @@ export const FANS_CPDLC_SCHEMA: FansSchema = {
       k: 'int',
       lb: 0,
       bits: 14,
+      ub: 9999,
       fmt: {
         label: 'Distance',
         unit: ' nm',
@@ -1310,6 +1327,7 @@ export const FANS_CPDLC_SCHEMA: FansSchema = {
       lb: 1,
       lenBits: 3,
       charBits: 7,
+      ub: 5,
       fmt: {
         label: 'Fix',
         as: 'any',
@@ -1363,6 +1381,7 @@ export const FANS_CPDLC_SCHEMA: FansSchema = {
       k: 'int',
       lb: 2850,
       bits: 15,
+      ub: 28000,
       fmt: {
         label: 'HF',
         unit: ' kHz',
@@ -1385,6 +1404,7 @@ export const FANS_CPDLC_SCHEMA: FansSchema = {
       k: 'int',
       lb: 225000,
       bits: 18,
+      ub: 399975,
       fmt: {
         label: 'UHF',
         unit: ' MHz',
@@ -1396,6 +1416,7 @@ export const FANS_CPDLC_SCHEMA: FansSchema = {
       k: 'int',
       lb: 117000,
       bits: 15,
+      ub: 138000,
       fmt: {
         label: 'VHF',
         unit: ' MHz',
@@ -1584,6 +1605,7 @@ export const FANS_CPDLC_SCHEMA: FansSchema = {
       k: 'int',
       lb: 0,
       bits: 7,
+      ub: 90,
       fmt: {
         label: 'Latitude',
         unit: ' deg',
@@ -1638,6 +1660,7 @@ export const FANS_CPDLC_SCHEMA: FansSchema = {
       k: 'int',
       lb: 1,
       bits: 10,
+      ub: 999,
       fmt: {
         label: 'Leg distance',
         unit: ' nm',
@@ -1660,6 +1683,7 @@ export const FANS_CPDLC_SCHEMA: FansSchema = {
       k: 'int',
       lb: 1,
       bits: 7,
+      ub: 99,
       fmt: {
         label: 'Leg time',
         unit: ' min',
@@ -1692,6 +1716,7 @@ export const FANS_CPDLC_SCHEMA: FansSchema = {
       k: 'int',
       lb: 0,
       bits: 8,
+      ub: 180,
       fmt: {
         label: 'Longitude',
         unit: ' deg',
@@ -1720,6 +1745,7 @@ export const FANS_CPDLC_SCHEMA: FansSchema = {
       k: 'int',
       lb: 0,
       bits: 10,
+      ub: 599,
     },
     FANSMsgIdentificationNumber: {
       k: 'int',
@@ -1964,6 +1990,7 @@ export const FANS_CPDLC_SCHEMA: FansSchema = {
       lb: 1,
       lenBits: 3,
       charBits: 7,
+      ub: 6,
       fmt: {
         label: 'Procedure name',
         as: 'any',
@@ -2004,6 +2031,7 @@ export const FANS_CPDLC_SCHEMA: FansSchema = {
       lb: 1,
       lenBits: 3,
       charBits: 7,
+      ub: 5,
       fmt: {
         label: 'Procedure transition',
         as: 'any',
@@ -2058,6 +2086,7 @@ export const FANS_CPDLC_SCHEMA: FansSchema = {
       k: 'int',
       lb: 1,
       bits: 8,
+      ub: 150,
       fmt: {
         label: 'RTA tolerance',
         unit: ' min',
@@ -2220,6 +2249,7 @@ export const FANS_CPDLC_SCHEMA: FansSchema = {
       k: 'int',
       lb: 1,
       bits: 6,
+      ub: 36,
       fmt: {
         label: 'Runway direction',
         as: 'any',
@@ -2501,6 +2531,7 @@ export const FANS_CPDLC_SCHEMA: FansSchema = {
       k: 'int',
       lb: 0,
       bits: 6,
+      ub: 59,
     },
     FANSTimeSpeed: {
       k: 'seq',
@@ -2538,11 +2569,13 @@ export const FANS_CPDLC_SCHEMA: FansSchema = {
       k: 'int',
       lb: 0,
       bits: 5,
+      ub: 23,
     },
     FANSTimeminutes: {
       k: 'int',
       lb: 0,
       bits: 6,
+      ub: 59,
     },
     FANSTimestamp: {
       k: 'seq',
@@ -2662,6 +2695,7 @@ export const FANS_CPDLC_SCHEMA: FansSchema = {
       k: 'int',
       lb: 0,
       bits: 6,
+      ub: 60,
       fmt: {
         label: 'Vertical rate',
         unit: ' ft/min',
@@ -2673,6 +2707,7 @@ export const FANS_CPDLC_SCHEMA: FansSchema = {
       k: 'int',
       lb: 0,
       bits: 8,
+      ub: 200,
       fmt: {
         label: 'Vertical rate',
         unit: ' m/min',
@@ -2702,6 +2737,7 @@ export const FANS_CPDLC_SCHEMA: FansSchema = {
       k: 'int',
       lb: 1,
       bits: 9,
+      ub: 360,
       fmt: {
         label: 'Wind direction',
         unit: ' deg',

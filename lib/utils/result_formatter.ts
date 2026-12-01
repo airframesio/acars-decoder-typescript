@@ -1108,8 +1108,16 @@ export class ResultFormatter {
       type: 'cpdlc_kind',
       code: 'CPDLC',
       label: 'CPDLC',
-      value: `${cpdlc.application} (${cpdlc.direction})`,
+      value: `FANS-1/A ${cpdlc.application} (${cpdlc.direction})`,
     });
+    if (!cpdlc.crc_ok) {
+      items.push({
+        type: 'cpdlc_crc',
+        code: 'CRC',
+        label: 'CRC',
+        value: 'Mismatch: the message may be damaged',
+      });
+    }
     if (cpdlc.min !== undefined) {
       items.push({
         type: 'cpdlc_min',
@@ -1140,6 +1148,14 @@ export class ResultFormatter {
         code: e.id,
         label: e.id,
         value: e.text,
+      });
+    }
+    if (cpdlc.alternative) {
+      items.push({
+        type: 'cpdlc_alternative',
+        code: 'ALT',
+        label: 'Alternative reading',
+        value: `${cpdlc.alternative.direction}: ${cpdlc.alternative.text}`,
       });
     }
   }
