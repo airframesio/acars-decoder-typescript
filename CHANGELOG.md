@@ -2,6 +2,41 @@
 
 All notable changes to this project will be documented in this file.
 
+## 1.13.0
+
+### Added
+
+- `ADSC` plugin (labels A6, B6 and H1): FANS-1/A ADS-C reports, contract
+  requests, acks, nacks, noncompliance, cancels and disconnects (`.ADS`,
+  `.DIS`), ported from xng (libacars). Reports set the position, altitude,
+  callsign, ICAO address, track, ground speed, vertical speed, heading, Mach,
+  wind, temperature and the predicted route (waypoints named `NEXT` and
+  `NEXT+1`: coordinates and an altitude, not flight-plan names). Only the
+  first report group sets `position`, `altitude` and the report time; later
+  report groups are extra formatted rows. On H1 the direction is read from the
+  groups (a disconnect's stays unknown). A failed CRC still decodes as
+  `partial` when at least one group parsed. On 1,500 production ADS-C
+  messages: 1,497 full and 3 partial (CRC failed), from 0 full before. Tested
+  against fixtures shared with xng and microservice-event-digger (#604).
+- New raw fields: `raw.adsc` (the groups, plus `downlink` true/false/null and
+  `crc_ok`), `raw.adsc_report_time` (seconds past the hour in 0.125 s steps,
+  not seconds since midnight like `out_time` and the other times),
+  `raw.vertical_speed` (feet per minute) and `raw.icao_hex` (six upper-case
+  hex digits). The types `AdscMessage`, `AdscTag`, `AdscBasicReport`,
+  `AdscRequestGroup` and `AdscNoncomplianceGroup` are exported.
+- Internal ARINC 622 envelope parser (`lib/utils/arinc_622.ts`, used by the
+  ADS-C plugin; not exported from the package): ground address, IMI,
+  registration, payload or text and the CRC check (CRC-16/GENIBUS), with H1
+  sublabels accepted (#601).
+
+### Fixed (output values change)
+
+- C-Band wrapped flight numbers keep their leading zeros: `raw.flight_number`
+  `UA7` is now `UA0007` (likewise `DL65` to `DL0065`). Code that matched or
+  joined on the old strings needs updating (by @jay23606, #595).
+- `Label_2P_FM4`: the departure ICAO no longer keeps a leading space
+  (`" KIAD"` is now `KIAD`) (by @jay23606, #592).
+
 ## 1.12.0
 
 ### Added
