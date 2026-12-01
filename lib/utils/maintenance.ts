@@ -1545,8 +1545,9 @@ export function parseApuStartReport(text: string): {
   } else if (page) {
     start.departure = page[1];
     start.arrival = page[2];
-    start.flight = page[4];
-    unparsed.push(page[3], page[5]);
+    // FNO is not the flight number (FNO 701 and 929 were sent on QF519
+    // and QF654); its meaning is not known yet.
+    unparsed.push(page[3], page[4], page[5]);
   } else {
     return null;
   }

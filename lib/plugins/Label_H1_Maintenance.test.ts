@@ -719,7 +719,8 @@ describe('Label H1 maintenance reports', () => {
       expect(result.decoded).toBe(true);
       expect(result.raw.departure_icao).toBe('YBBN');
       expect(result.raw.arrival_icao).toBe('YSSY');
-      expect(result.raw.flight_number).toBe('701');
+      // FNO is not the flight number.
+      expect(result.raw.flight_number).toBeUndefined();
     });
   });
 
