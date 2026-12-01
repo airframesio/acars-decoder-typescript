@@ -11,11 +11,14 @@ const KINDS: Record<string, CpdlcRaw['kind']> = {
   DR1: 'disconnect',
 };
 
-/** How believable a decode is: complete, and no reserved message elements. */
-function score(m: CpdlcMessage | undefined): number {
+/**
+ * How believable a decode is: a complete one beats an incomplete one, then
+ * one without reserved message elements beats one with them.
+ */
+function rank(m: CpdlcMessage | undefined): number {
   if (!m) return 0;
   const reserved = m.elements.some((e) => e.label.startsWith('(reserved'));
-  return (m.complete ? 2 : 1) * (reserved ? 1 : 2);
+  return 1 + (m.complete ? 2 : 0) + (reserved ? 0 : 1);
 }
 
 /**
@@ -24,7 +27,9 @@ function score(m: CpdlcMessage | undefined): number {
  *
  * Label AA is an uplink and BA a downlink. H1 is used both ways: CR1 is
  * always an uplink and CC1/DR1 downlinks; an AT1 is decoded both ways and
- * the believable one is kept (downlink when both are).
+ * the believable one is kept. When both read equally well with different
+ * meanings the result is partial, `ambiguous`, with the downlink first and
+ * the uplink in `alternative`.
  */
 export class Arinc622Cpdlc extends DecoderPlugin {
   name = 'arinc622-cpdlc';
@@ -43,7 +48,7 @@ export class Arinc622Cpdlc extends DecoderPlugin {
       return result;
     }
     const kind = KINDS[env.imi];
-    const result = this.initResult(message, env.application);
+    const result = this.initResult(message, `FANS-1/A ${env.application}`);
 
     let directions: ('uplink' | 'downlink')[];
     if (message.label === 'AA' || env.imi === 'CR1') {
@@ -54,17 +59,29 @@ export class Arinc622Cpdlc extends DecoderPlugin {
       directions = ['downlink', 'uplink'];
     }
 
-    let best: CpdlcMessage | undefined;
-    let direction = directions[0];
-    if (env.bytes.length > 0) {
-      for (const d of directions) {
-        const m = decodeFansCpdlc(env.bytes, d);
-        if (score(m) > score(best)) {
-          best = m;
-          direction = d;
-        }
-      }
-    }
+    // Each direction's decode, best first (downlink first on a tie).
+    const decodes =
+      env.bytes.length > 0
+        ? directions
+            .map((d) => ({
+              direction: d,
+              m: decodeFansCpdlc(env.bytes, d, (e) =>
+                this.debug(options, `CPDLC ${d} decode stopped`, e),
+              ),
+            }))
+            .sort((a, b) => rank(b.m) - rank(a.m))
+        : [];
+    const best = decodes[0]?.m;
+    const direction = decodes[0]?.direction ?? directions[0];
+    // Several element numbers mean different things up and down with the
+    // same encoding (UM0 UNABLE / DM0 WILCO, UM37 / DM37): when both read
+    // equally well, the payload does not say which it is.
+    const other = decodes[1]?.m;
+    const ambiguous =
+      !!best &&
+      !!other &&
+      rank(other) === rank(best) &&
+      other.text !== best.text;
 
     ResultFormatter.groundAddress(result, env.groundAddress);
     const tail = env.tail.replace(/^\.+/, '');
@@ -82,22 +99,25 @@ export class Arinc622Cpdlc extends DecoderPlugin {
       crc_ok: env.crcOk,
       elements: best?.elements ?? [],
       text: best?.text ?? '',
-      // An empty payload (a DR1 without a message) is complete.
-      complete: env.bytes.length === 0 || !!best?.complete,
+      // Only a disconnect may come without a message.
+      complete:
+        (env.bytes.length === 0 && kind === 'disconnect') || !!best?.complete,
     };
     if (best?.min !== undefined) cpdlc.min = best.min;
     if (best?.mrn !== undefined) cpdlc.mrn = best.mrn;
     if (best?.timestamp) cpdlc.timestamp = best.timestamp;
+    if (ambiguous) {
+      cpdlc.ambiguous = true;
+      const { direction: d, min, mrn, timestamp, elements, text } = other;
+      cpdlc.alternative = { direction: d, min, mrn, timestamp, elements, text };
+    }
     ResultFormatter.cpdlc(result, cpdlc);
 
-    if (!cpdlc.complete) {
+    const full = cpdlc.complete && env.crcOk && !ambiguous;
+    if (!full && env.payloadHex) {
       ResultFormatter.unknown(result, env.payloadHex);
     }
-    this.setDecodeLevel(
-      result,
-      true,
-      cpdlc.complete && env.crcOk ? 'full' : 'partial',
-    );
+    this.setDecodeLevel(result, true, full ? 'full' : 'partial');
     this.debug(options, 'CPDLC', cpdlc);
     return result;
   }
