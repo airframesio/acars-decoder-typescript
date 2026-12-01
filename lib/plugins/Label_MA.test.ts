@@ -31,10 +31,14 @@ describe('Label_MA', () => {
     expect(decodeResult.raw.label).toBe('H1');
     expect(decodeResult.raw.sublabel).toBe('DF');
     expect(decodeResult.raw.tail).toBe('F-HREV');
-    expect(decodeResult.raw.text).toBe(
-      'A350,000354,1,1,TB000000/REP035,01,02;H01,035,01,02,4000,00066,.F-HREV,3,0,08,12,19,06,58,42,071/H02,KSFO LFPO,FBU711  ,S0285,S0385,S0142S0185/H03,  /A10,06,58,40,+26535,+01198,045,+0493,321723,XXXXXX,--------,0423,+0573/A11,06,58,32,+26356,+01221,041,+0502,324326,XXXXXX,--------,0424,+0614/:',
-    );
-    expect(decodeResult.formatted.items.length).toBe(4);
+    // The A350 ACMS report inside is decoded by Label_H1_Airbus_ACMS.
+    expect(decodeResult.raw.maintenance?.report).toBe('REP035');
+    expect(decodeResult.raw.maintenance?.aircraft_type).toBe('A350');
+    expect(decodeResult.raw.flight_number).toBe('FBU711');
+    expect(decodeResult.raw.departure_icao).toBe('KSFO');
+    expect(decodeResult.raw.arrival_icao).toBe('LFPO');
+    expect(decodeResult.remaining.text).toContain('H01,035,01,02');
+    expect(decodeResult.formatted.items.length).toBe(11);
   });
 
   test('decodes partial message', () => {

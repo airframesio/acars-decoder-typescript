@@ -1,0 +1,898 @@
+/**
+ * Maintenance and engine monitoring reports sent on H1: Bombardier MDC pages,
+ * Boeing PLF fault reports, flight deck effect lists, Boeing APM and ACMS
+ * reports, ACMF snapshots, GE engine reports and a few airline layouts.
+ *
+ * Each parser reads the report header (tail, flight, airports, time) and, where
+ * the layout is known, the faults and parameters in the body. Field meanings
+ * that were worked out from the messages (not from a published spec) are noted
+ * where they are read.
+ */
+
+/** One fault, flight deck effect or maintenance message in a report. */
+export interface MaintenanceFault {
+  /** `fde` flight deck effect, `message` maintenance/service message, `fault` MDC fault. */
+  kind: 'fde' | 'message' | 'fault';
+  /** Fault or message number as sent (PLF MSG/FDE number, MDC equation id, FDE code). */
+  code?: string;
+  /** ATA chapter (two digits), from the MDC `ATAcc-ss` line or the first digits of a Boeing message number. */
+  ata_chapter?: string;
+  /** ATA chapter and section (`32-51`) when the report names it. */
+  ata?: string;
+  /** System named by the report, else the ATA chapter's name. */
+  system?: string;
+  /** Unit or LRU the fault is on (MDC LRU line, PLF `DB` line). */
+  lru?: string;
+  /** Status as sent (MDC `FAILED/WIRING`, PLF status letter). */
+  status?: string;
+  /** Fault text. */
+  description?: string;
+  /** Time of the fault as sent (HH:MM or HHMM or HHMMSS). */
+  time?: string;
+  /** Date of the fault as sent. */
+  date?: string;
+}
+
+/** A measured value from a report body (engine trend, system parameters). */
+export interface MaintenanceParameter {
+  name: string;
+  value: number;
+  unit?: string;
+}
+
+export type MaintenanceFamily =
+  | 'airbus_acms'
+  | 'mdc'
+  | 'plf'
+  | 'fde'
+  | 'apm'
+  | 'acmf_snapshot'
+  | 'boeing_acms'
+  | 'ge_engine'
+  | 'ual_hydraulic'
+  | 'ual_pneumatic'
+  | 'delta_239';
+
+export interface MaintenanceReport {
+  family: MaintenanceFamily;
+  /** Report id as sent: `REP019`, `ENGINE TREND`, `ACM230`, `TOF`... */
+  report: string;
+  /** Human name of the report, when known. */
+  name?: string;
+  /** Aircraft type or model when the header carries it (`A321`, `737789`). */
+  aircraft_type?: string;
+  /** Flight phase the report was taken in, when the header says. */
+  phase?: string;
+  /** Message part and count (Airbus `1,2` = part 1 of 2). */
+  part?: number;
+  parts?: number;
+  /** Engine position the report is for (GE engine reports). */
+  engine?: number;
+  faults?: MaintenanceFault[];
+  parameters?: MaintenanceParameter[];
+}
+
+/** ATA iSpec 2200 chapter names. */
+export const ATA_CHAPTERS: Record<string, string> = {
+  '05': 'Time Limits / Maintenance Checks',
+  '06': 'Dimensions and Areas',
+  '07': 'Lifting and Shoring',
+  '08': 'Leveling and Weighing',
+  '09': 'Towing and Taxiing',
+  '10': 'Parking, Mooring, Storage',
+  '11': 'Placards and Markings',
+  '12': 'Servicing',
+  '18': 'Vibration and Noise Analysis',
+  '20': 'Standard Practices - Airframe',
+  '21': 'Air Conditioning',
+  '22': 'Auto Flight',
+  '23': 'Communications',
+  '24': 'Electrical Power',
+  '25': 'Equipment / Furnishings',
+  '26': 'Fire Protection',
+  '27': 'Flight Controls',
+  '28': 'Fuel',
+  '29': 'Hydraulic Power',
+  '30': 'Ice and Rain Protection',
+  '31': 'Indicating / Recording Systems',
+  '32': 'Landing Gear',
+  '33': 'Lights',
+  '34': 'Navigation',
+  '35': 'Oxygen',
+  '36': 'Pneumatic',
+  '37': 'Vacuum',
+  '38': 'Water / Waste',
+  '41': 'Water Ballast',
+  '42': 'Integrated Modular Avionics',
+  '44': 'Cabin Systems',
+  '45': 'Central Maintenance System',
+  '46': 'Information Systems',
+  '47': 'Inert Gas System',
+  '49': 'Airborne Auxiliary Power',
+  '50': 'Cargo and Accessory Compartments',
+  '51': 'Standard Practices and Structures',
+  '52': 'Doors',
+  '53': 'Fuselage',
+  '54': 'Nacelles / Pylons',
+  '55': 'Stabilizers',
+  '56': 'Windows',
+  '57': 'Wings',
+  '61': 'Propellers',
+  '70': 'Standard Practices - Engine',
+  '71': 'Power Plant',
+  '72': 'Engine',
+  '73': 'Engine Fuel and Control',
+  '74': 'Ignition',
+  '75': 'Air',
+  '76': 'Engine Controls',
+  '77': 'Engine Indicating',
+  '78': 'Exhaust',
+  '79': 'Oil',
+  '80': 'Starting',
+  '83': 'Accessory Gearboxes',
+};
+
+const MONTHS = [
+  'JAN',
+  'FEB',
+  'MAR',
+  'APR',
+  'MAY',
+  'JUN',
+  'JUL',
+  'AUG',
+  'SEP',
+  'OCT',
+  'NOV',
+  'DEC',
+];
+
+/** 1-12 for a three-letter month name (any case), NaN otherwise. */
+export function monthNumber(name: string): number {
+  const i = MONTHS.indexOf(name.toUpperCase());
+  return i < 0 ? NaN : i + 1;
+}
+
+/** Seconds since the epoch for a UTC date and time; NaN when a part is invalid. */
+export function utcEpoch(
+  year: number,
+  month: number,
+  day: number,
+  hour = 0,
+  minute = 0,
+  second = 0,
+): number {
+  if (year < 100) year += 2000;
+  const values = [year, month, day, hour, minute, second];
+  if (values.some((v) => isNaN(v))) return NaN;
+  if (month < 1 || month > 12 || day < 1 || day > 31) return NaN;
+  if (hour > 23 || minute > 59 || second > 59) return NaN;
+  const ms = Date.UTC(year, month - 1, day, hour, minute, second);
+  const check = new Date(ms);
+  if (check.getUTCDate() !== day) return NaN;
+  return ms / 1000;
+}
+
+/** The ATA chapter name for a code or a number starting with the chapter. */
+export function ataSystem(chapter: string | undefined): string | undefined {
+  return chapter ? ATA_CHAPTERS[chapter] : undefined;
+}
+
+/** Splits report text into lines; reports end lines with \r\n, \n\r, \n or a bare \r. */
+export function reportLines(text: string): string[] {
+  return text.split(/\r\n|\n\r|\n|\r/);
+}
+
+/** One line per fault, for the formatted items. */
+export function faultSummary(fault: MaintenanceFault): string {
+  const parts: string[] = [];
+  if (fault.ata) parts.push(`ATA ${fault.ata}`);
+  else if (fault.ata_chapter) parts.push(`ATA ${fault.ata_chapter}`);
+  if (fault.system) parts.push(fault.system);
+  if (fault.lru) parts.push(fault.lru);
+  if (fault.description) parts.push(fault.description);
+  if (fault.status) parts.push(`(${fault.status})`);
+  if (fault.code) parts.push(`[${fault.code}]`);
+  if (fault.time) parts.push(`at ${fault.time}`);
+  return parts.join(' ');
+}
+
+// ---------------------------------------------------------------------------
+// Bombardier CRJ MDC (Maintenance Diagnostic Computer) report pages.
+// ---------------------------------------------------------------------------
+
+/** Header fields of an MDC page. */
+export interface MdcHeader {
+  report: string;
+  write_option?: string;
+  filename?: string;
+  time?: string;
+  /** `30Nov2026` */
+  date?: string;
+}
+
+const MDC_PARAMETER =
+  /^\s*([A-Z][A-Z0-9 /().+,-]*?[A-Z0-9)])\s{2,}(-?\d+(?:\.\d+)?)(?:\s+(%|[A-Z][A-Z/]*))?\s*$/;
+const MDC_ATA = /^\s*ATA\s?(\d\d)-(\d\d)\s+(\S.*?)\s*$/;
+const MDC_LRU =
+  /^\s+(\S.*?)(?:\s{2,}([A-Z0-9-]+))?(?:\s+(\d\d[A-Za-z]{3}\d{4}))?\s*$/;
+const MDC_STATUS = /^\s+(\S.*?)(?:\s{2,}(\d{4,5})\s+(\d\d:\d\d))?\s*$/;
+
+/**
+ * Reads an MDC page: the header, then parameter lines (engine trend, system
+ * parameters, engine config/exceedance) or fault entries (current faults,
+ * fault history, service messages).
+ */
+export function parseMdc(text: string): {
+  header: MdcHeader;
+  report: MaintenanceReport;
+  leg?: string;
+  unparsed: string[];
+} | null {
+  const lines = reportLines(text);
+  let i = 0;
+  const page = /^PAGE (\d+)\s*$/.exec(lines[0]);
+  if (page) i++;
+  const title = /^MDC REPORT:\s*(.*?)\s*$/.exec(lines[i] ?? '');
+  // Pages after the first carry no title: the rest of the report's faults
+  // or parameters.
+  if ((!title || title[1].length === 0) && !(page && Number(page[1]) > 1)) {
+    return null;
+  }
+  const header: MdcHeader = { report: title ? title[1] : '' };
+  if (title) i++;
+  for (; i < lines.length; i++) {
+    const kv =
+      /^(WRITE OPTION|FILENAME|TIME|DATE|MDC APPLICATION PN|MDC TABLES PN):\s*(.*?)\s*$/.exec(
+        lines[i],
+      );
+    if (!kv) break;
+    if (kv[1] === 'WRITE OPTION') header.write_option = kv[2];
+    else if (kv[1] === 'FILENAME') header.filename = kv[2];
+    else if (kv[1] === 'TIME') header.time = kv[2];
+    else if (kv[1] === 'DATE') header.date = kv[2];
+  }
+
+  const report: MaintenanceReport = {
+    family: 'mdc',
+    report: header.report,
+    name: header.report ? `MDC ${titleCase(header.report)}` : 'MDC Report',
+  };
+  if (page) report.part = Number(page[1]);
+  const faults: MaintenanceFault[] = [];
+  const parameters: MaintenanceParameter[] = [];
+  const unparsed: string[] = [];
+  let leg: string | undefined;
+  let fault: MaintenanceFault | undefined;
+  // Lines of the current fault entry after its ATA line: LRU, status,
+  // message. Diagnostic data that follows is not read.
+  let faultLine = 0;
+  let inDiagnostics = false;
+
+  // A message cut at the end of an ACARS block ends mid-line (`L FUEL FLOW
+  // 1`); the rest is in the next message, so the last line is not read.
+  const cut = !/[\r\n]\s*$/.test(text) && lines.length - 1 > i;
+  const end = cut ? lines.length - 1 : lines.length;
+  if (cut && lines[end].trim().length > 0) unparsed.push(lines[end].trim());
+
+  for (; i < end; i++) {
+    const line = lines[i];
+    if (line.trim().length === 0) continue;
+    const ata = MDC_ATA.exec(line);
+    if (ata) {
+      fault = {
+        kind: 'fault',
+        ata_chapter: ata[1],
+        ata: `${ata[1]}-${ata[2]}`,
+        system: ata[3],
+      };
+      faults.push(fault);
+      faultLine = 1;
+      inDiagnostics = false;
+      continue;
+    }
+    const legLine = /^LEG:\s*(\d+)/.exec(line);
+    if (legLine) {
+      leg = legLine[1];
+      continue;
+    }
+    if (fault) {
+      const eq = /^\s*Equation ID:\s*(\S+)/.exec(line);
+      if (eq) {
+        fault.code = eq[1];
+        inDiagnostics = true;
+        continue;
+      }
+      if (inDiagnostics) continue;
+      if (faultLine === 1) {
+        const lru = MDC_LRU.exec(line);
+        if (lru) {
+          fault.lru = lru[1];
+          if (lru[3]) fault.date = lru[3];
+        }
+        faultLine++;
+        continue;
+      }
+      if (faultLine === 2) {
+        const status = MDC_STATUS.exec(line);
+        if (status) {
+          fault.status = status[1];
+          if (status[3]) fault.time = status[3];
+        }
+        faultLine++;
+        continue;
+      }
+      if (faultLine === 3) {
+        fault.description = line.trim();
+        faultLine++;
+        continue;
+      }
+      // INTERMITNT / flight / phase line and anything else in the entry.
+      continue;
+    }
+    if (
+      /^[-\s]+$/.test(line) ||
+      /^\s*(ATA\/LRU|FAULT MESSAGE\/|PARAMETER\s)/.test(line)
+    ) {
+      continue;
+    }
+    const param = MDC_PARAMETER.exec(line);
+    if (param) {
+      parameters.push({
+        name: param[1].replace(/\s+/g, ' '),
+        value: Number(param[2]),
+        ...(param[3] ? { unit: param[3] } : {}),
+      });
+      continue;
+    }
+    unparsed.push(line.trim());
+  }
+
+  if (faults.length > 0) report.faults = faults;
+  if (parameters.length > 0) report.parameters = parameters;
+  return { header, report, leg, unparsed };
+}
+
+function titleCase(value: string): string {
+  return value
+    .toLowerCase()
+    .split(/\s+/)
+    .map((w) => (w.length > 0 ? w[0].toUpperCase() + w.substring(1) : w))
+    .join(' ');
+}
+
+// ---------------------------------------------------------------------------
+// Boeing PLF (Present Leg Faults) reports from the onboard maintenance
+// function: 737NG/MAX, 777, 787.
+// ---------------------------------------------------------------------------
+
+export interface PlfHeader {
+  page: number;
+  date: string;
+  time: string;
+  airline?: string;
+  tail: string;
+  flight: string;
+  departure: string;
+  arrival: string;
+}
+
+const PLF_HEADER =
+  /^PLF (\d+) (\d\d)([A-Z]{3})(\d\d) (\d{4}) (?:([A-Z0-9]{2}) )?(\S+) (\S+) ([A-Z0-9]{4})\/([A-Z0-9]{4})\b(.*)$/;
+const PLF_FDE = /^FDE (\d{6,10}) ([A-Z]) (\d{4}) (\d\d[A-Z]{3}\d\d)\s*(.*)$/;
+const PLF_MSG = /^MSG (\d{5,8}) ([A-Z]) (\d{4}) (\d\d[A-Z]{3}\d\d)\s*(.*)$/;
+
+export function parsePlf(text: string): {
+  header: PlfHeader;
+  timestamp: number;
+  report: MaintenanceReport;
+  unparsed: string[];
+} | null {
+  const lines = reportLines(text);
+  const h = PLF_HEADER.exec(lines[0]);
+  if (!h) return null;
+  const header: PlfHeader = {
+    page: Number(h[1]),
+    date: `${h[2]}${h[3]}${h[4]}`,
+    time: h[5],
+    tail: h[7],
+    flight: h[8],
+    departure: h[9],
+    arrival: h[10],
+  };
+  if (h[6]) header.airline = h[6];
+  const timestamp = utcEpoch(
+    Number(h[4]),
+    monthNumber(h[3]),
+    Number(h[2]),
+    Number(h[5].substring(0, 2)),
+    Number(h[5].substring(2, 4)),
+  );
+
+  const faults: MaintenanceFault[] = [];
+  const unparsed: string[] = [];
+  let last: MaintenanceFault | undefined;
+  for (const line of lines.slice(1)) {
+    const trimmed = line.trim();
+    if (trimmed.length === 0) continue;
+    const fde = PLF_FDE.exec(trimmed);
+    const msg = fde ? null : PLF_MSG.exec(trimmed);
+    const m = fde ?? msg;
+    if (m) {
+      last = {
+        kind: fde ? 'fde' : 'message',
+        code: m[1],
+        ata_chapter: m[1].substring(0, 2),
+        system: ataSystem(m[1].substring(0, 2)),
+        status: m[2],
+        time: m[3],
+        date: m[4],
+      };
+      faults.push(last);
+      continue;
+    }
+    const db = /^DB (.*)$/.exec(trimmed);
+    if (db) {
+      if (last && db[1].trim().length > 0) last.lru = db[1].trim();
+      continue;
+    }
+    // Correlation lines (FRC fault reporting code, OC occurrence, PD
+    // parameter data), the NCMM "not correlated" divider and the end marker.
+    if (
+      /^(FRC|OC|PD)\b/.test(trimmed) ||
+      trimmed === 'NCMM' ||
+      trimmed === 'EOR'
+    ) {
+      continue;
+    }
+    unparsed.push(trimmed);
+  }
+
+  const report: MaintenanceReport = {
+    family: 'plf',
+    report: 'PLF',
+    name: 'Present Leg Faults',
+    part: header.page,
+  };
+  if (faults.length > 0) report.faults = faults;
+  return { header, timestamp, report, unparsed };
+}
+
+// ---------------------------------------------------------------------------
+// Flight deck effect lists (Embraer E-Jets and CRJs at SkyWest, Republic,
+// Jazz): `FDE<hhmmss><mmdd><xxx>` then `<hhmmss><code> <n> <n>` lines.
+// ---------------------------------------------------------------------------
+
+export function parseFdeList(text: string): {
+  time: string;
+  month: number;
+  day: number;
+  suffix: string;
+  report: MaintenanceReport;
+  unparsed: string[];
+} | null {
+  const lines = reportLines(text);
+  const h = /^FDE(\d{6})(\d\d)(\d\d)(\S*)\s*$/.exec(lines[0]);
+  if (!h) return null;
+  const faults: MaintenanceFault[] = [];
+  const unparsed: string[] = [];
+  for (const line of lines.slice(1)) {
+    if (line.trim().length === 0) continue;
+    const e = /^(\d{6})(\d{4,5})\s+(\d+)\s+(\d+)\s*$/.exec(line);
+    if (e) {
+      faults.push({ kind: 'fde', code: e[2], time: e[1] });
+    } else {
+      unparsed.push(line.trim());
+    }
+  }
+  const report: MaintenanceReport = {
+    family: 'fde',
+    report: 'FDE',
+    name: 'Flight Deck Effects',
+  };
+  if (faults.length > 0) report.faults = faults;
+  return {
+    time: h[1],
+    month: Number(h[2]),
+    day: Number(h[3]),
+    suffix: h[4],
+    report,
+    unparsed,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Boeing APM (Airplane Performance Monitoring) cruise snapshots.
+//   B03A\r\nAPM     N47569          UAL1385 KIADKLAX011226070620,737789     ,BCG3AL2000002,.776,,448.8,269.2,,,-26.68,,,33989,,,168073,,,2592,2598,,, 84.76, 84.77
+//   APM    3 A6-BLL         ETD871  VHHHOMAA301126152650,\r\n,70990054,.847,,,309.7,,, -3.67,,,32000,,,457817,,,6751,6686,,,\r\n 87.93, 87.94,,,...
+// The value positions were checked against each other: TAT and Mach give an
+// ISA-like static temperature at the reported altitude, TAS matches Mach.
+// ---------------------------------------------------------------------------
+
+export interface ApmSnapshot {
+  page?: number;
+  tail: string;
+  flight: string;
+  departure: string;
+  arrival: string;
+  /** DDMMYY */
+  date: string;
+  /** HHMMSS */
+  time: string;
+  model?: string;
+  mach?: number;
+  true_airspeed?: number;
+  calibrated_airspeed?: number;
+  total_air_temperature?: number;
+  altitude?: number;
+  gross_weight?: number;
+  fuel_flow?: number[];
+  n1?: number[];
+  latitude?: number;
+  longitude?: number;
+}
+
+const APM_HEADER =
+  /^(?:B03A\s*(?:\r\n|\n))?APM\s+(\d*)\s+(\S+)\s+(\S+)\s+([A-Z]{4})([A-Z]{4})(\d{6})(\d{6}),/;
+
+export function parseApm(text: string): {
+  snapshot: ApmSnapshot;
+  rest: string;
+} | null {
+  const h = APM_HEADER.exec(text);
+  if (!h) return null;
+  const snapshot: ApmSnapshot = {
+    tail: h[2],
+    flight: h[3],
+    departure: h[4],
+    arrival: h[5],
+    date: h[6],
+    time: h[7],
+  };
+  if (h[1]) snapshot.page = Number(h[1]);
+  const body = text.substring(h[0].length).replace(/\r|\n/g, '');
+  const f = body.split(',');
+  const num = (i: number) => {
+    const v = (f[i] ?? '').trim();
+    return v.length > 0 && /^[-+]?\d*\.?\d+$/.test(v) ? Number(v) : undefined;
+  };
+  const model = (f[0] ?? '').trim();
+  if (model) snapshot.model = model;
+  const set = <K extends keyof ApmSnapshot>(key: K, v: ApmSnapshot[K]) => {
+    if (v !== undefined) snapshot[key] = v;
+  };
+  set('mach', num(2));
+  set('true_airspeed', num(4));
+  set('calibrated_airspeed', num(5));
+  set('total_air_temperature', num(8));
+  set('altitude', num(11));
+  set('gross_weight', num(14));
+  const ff = [num(17), num(18)].filter((v): v is number => v !== undefined);
+  if (ff.length > 0) snapshot.fuel_flow = ff;
+  const n1 = [num(21), num(22)].filter((v): v is number => v !== undefined);
+  if (n1.length > 0) snapshot.n1 = n1;
+  // Position, in degrees, further on (not in every report: long ones are cut
+  // at the block boundary).
+  const lat = num(43);
+  const lon = num(46);
+  if (
+    lat !== undefined &&
+    lon !== undefined &&
+    Math.abs(lat) <= 90 &&
+    Math.abs(lon) <= 180
+  ) {
+    snapshot.latitude = lat;
+    snapshot.longitude = lon;
+  }
+  return { snapshot, rest: f.slice(23).join(',') };
+}
+
+// ---------------------------------------------------------------------------
+// ACMF snapshot files (Embraer E-Jets and Boeing): the CSV file name, then
+//   ACMF SNAPSHOT REPORT 2026DEC01 10:25:01
+//   A/C N307LH
+//   SWVER 23.2 APPVER S.4.1    APPNAME OEM.ACM
+// ---------------------------------------------------------------------------
+
+export interface AcmfSnapshot {
+  file: string;
+  /** `ACMF230`, `APM_REPORT_B` */
+  report: string;
+  /** `CRUISE`, `TAKEOFF` (from the file name), when present. */
+  phase?: string;
+  timestamp: number;
+  tail?: string;
+  software_version?: string;
+  application_version?: string;
+  application?: string;
+}
+
+export function parseAcmfSnapshot(text: string): {
+  snapshot: AcmfSnapshot;
+  unparsed: string[];
+} | null {
+  const lines = reportLines(text);
+  const file =
+    /^(([A-Z0-9_]+?)_(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)(\d\d)S\.CSV)\s*$/.exec(
+      lines[0],
+    );
+  if (!file || !/^ACMF SNAPSHOT REPORT\b/.test(lines[1] ?? '')) return null;
+  let report = file[2];
+  let phase: string | undefined;
+  const named = /^(ACMF\d+)_([A-Z_]+)$/.exec(report);
+  if (named) {
+    report = named[1];
+    phase = named[2];
+  }
+  const snapshot: AcmfSnapshot = {
+    file: file[1],
+    report,
+    timestamp: utcEpoch(
+      Number(file[3]),
+      Number(file[4]),
+      Number(file[5]),
+      Number(file[6]),
+      Number(file[7]),
+      Number(file[8]),
+    ),
+  };
+  if (phase) snapshot.phase = phase;
+  const unparsed: string[] = [];
+  for (const line of lines.slice(2)) {
+    const tail = /^A\/C\s+(\S+)/.exec(line);
+    if (tail) {
+      snapshot.tail = tail[1];
+      continue;
+    }
+    const sw = /^SWVER\s+(\S+)\s+APPVER\s+(\S+)\s+APPNAME\s+(\S+)/.exec(line);
+    if (sw) {
+      snapshot.software_version = sw[1];
+      snapshot.application_version = sw[2];
+      snapshot.application = sw[3];
+      continue;
+    }
+    if (line.trim().length > 0) unparsed.push(line.trim());
+  }
+  return { snapshot, unparsed };
+}
+
+// ---------------------------------------------------------------------------
+// Boeing 747/777 ACMS reports:
+//   ACM01ACM230FSG-STBE  BAW8DS  KLAXEGLL011226  46ER051803271303170BAB23200
+// `ACM<nnn>` is the report (210/211 takeoff, 220/221 climb, 230/245/300
+// cruise, as the phase code beside it shows), then the tail, flight, route,
+// DDMMYY date, a counter, the phase code and the HHMMSS time.
+// ---------------------------------------------------------------------------
+
+export interface BoeingAcmsHeader {
+  version: string;
+  report: string;
+  variant: string;
+  tail: string;
+  flight: string;
+  departure: string;
+  arrival: string;
+  /** DDMMYY */
+  date: string;
+  counter: number;
+  phase: string;
+  /** HHMMSS */
+  time: string;
+}
+
+const BOEING_ACMS =
+  /^ACM(\d\d)ACM(\d{3})([A-Z])S(.+?)\s*([A-Z]{3}\d{1,4}[A-Z]{0,2})\s+([A-Z]{4})([A-Z]{4})(\d{6})\s*(\d+)([A-Z]{2})(\d{6})/;
+
+export const ACMS_PHASES: Record<string, string> = {
+  TR: 'Takeoff',
+  CL: 'Climb',
+  ER: 'Cruise',
+};
+
+export function parseBoeingAcms(text: string): {
+  header: BoeingAcmsHeader;
+  rest: string;
+} | null {
+  const h = BOEING_ACMS.exec(text);
+  if (!h) return null;
+  return {
+    header: {
+      version: h[1],
+      report: h[2],
+      variant: h[3],
+      tail: h[4].trim(),
+      flight: h[5],
+      departure: h[6],
+      arrival: h[7],
+      date: h[8],
+      counter: Number(h[9]),
+      phase: h[10],
+      time: h[11],
+    },
+    rest: text.substring(h[0].length),
+  };
+}
+
+// ---------------------------------------------------------------------------
+// GE engine reports (GE90, GEnx) in an ARINC 622 style envelope addressed to
+// GE (`ILNGE7X`):
+//   /ILNGE7X.TOF005KE HL87302KAL072    261130211732CYVRRKSI-0940504...
+//   /ILNGE7X.CLB103.N635UPUP2UPS211    261130164432KSDFEDDK+00007...
+// Version 1xx puts the 7-character tail before the airline code, others after
+// it. The digit before the flight is the engine position (1-2 on twins, up to
+// 4 on 747s in the samples). The time is YYMMDDHHMMSS.
+// ---------------------------------------------------------------------------
+
+export interface GeEngineHeader {
+  address: string;
+  report: string;
+  version: string;
+  airline: string;
+  tail: string;
+  engine: number;
+  flight: string;
+  timestamp: number;
+  departure?: string;
+  arrival?: string;
+}
+
+export const GE_REPORTS: Record<string, string> = {
+  TOF: 'Takeoff',
+  CLB: 'Climb',
+  SCR: 'Stable Cruise',
+};
+
+const GE_TAIL_FIRST =
+  /^(.{7})([A-Z0-9]{2})(\d)(\S+)\s*(\d{12})([A-Z0-9]{4})([A-Z0-9]{4})/;
+const GE_AIRLINE_FIRST =
+  /^([A-Z0-9]{2})(.{7})(\d)(\S+)\s*(\d{12})([A-Z0-9]{4})([A-Z0-9]{4})/;
+
+export function parseGeEngine(text: string): {
+  header: GeEngineHeader;
+  rest: string;
+} | null {
+  const env = /^\/([A-Z0-9]{7})\.([A-Z0-9]{3})(\d{3})/.exec(text);
+  if (!env) return null;
+  const body = text.substring(env[0].length);
+  const tailFirst = env[3].startsWith('1');
+  const m = (tailFirst ? GE_TAIL_FIRST : GE_AIRLINE_FIRST).exec(body);
+  if (!m) return null;
+  const [tailField, airline] = tailFirst ? [m[1], m[2]] : [m[2], m[1]];
+  const ts = m[5];
+  const header: GeEngineHeader = {
+    address: env[1],
+    report: env[2],
+    version: env[3],
+    airline,
+    tail: tailField.replace(/^[.\s]+/, '').trim(),
+    engine: Number(m[3]),
+    flight: m[4],
+    timestamp: utcEpoch(
+      Number(ts.substring(0, 2)),
+      Number(ts.substring(2, 4)),
+      Number(ts.substring(4, 6)),
+      Number(ts.substring(6, 8)),
+      Number(ts.substring(8, 10)),
+      Number(ts.substring(10, 12)),
+    ),
+  };
+  if (/^[A-Z]{4}$/.test(m[6])) header.departure = m[6];
+  if (/^[A-Z]{4}$/.test(m[7])) header.arrival = m[7];
+  if (isNaN(header.timestamp)) return null;
+  return { header, rest: body.substring(m[0].length) };
+}
+
+// ---------------------------------------------------------------------------
+// United 737 HYD and PNM reports (hydraulic and pneumatic system data).
+//   HYDN27246011226KDENCYVR10862000 4000...   tail, DDMMYY, route
+//   PNM4G941N15751120100393374152515350KIAHKDFWCRS 8925...   type, tail, route, phase
+// United tails are six characters (N + five).
+// ---------------------------------------------------------------------------
+
+export function parseUalHydraulic(text: string): {
+  tail: string;
+  date: string;
+  departure: string;
+  arrival: string;
+  rest: string;
+} | null {
+  const m = /^HYD(N[0-9A-Z]{5})(\d\d)(\d\d)(\d\d)([A-Z]{4})([A-Z]{4})/.exec(
+    text,
+  );
+  if (!m) return null;
+  return {
+    tail: m[1],
+    date: `${m[2]}${m[3]}${m[4]}`,
+    departure: m[5],
+    arrival: m[6],
+    rest: text.substring(m[0].length),
+  };
+}
+
+export function parseUalPneumatic(text: string): {
+  type?: string;
+  tail: string;
+  departure: string;
+  arrival: string;
+  phase: string;
+  rest: string;
+} | null {
+  const m =
+    /^PNM(?:([0-9][A-Z0-9]{3})\d)?(N[0-9A-Z]{5})([\d ]+?)([A-Z]{4})([A-Z]{4})([A-Z][A-Z0-9]{2,3})/.exec(
+      text,
+    );
+  if (!m) return null;
+  return {
+    ...(m[1] ? { type: m[1] } : {}),
+    tail: m[2],
+    departure: m[4],
+    arrival: m[5],
+    phase: m[6],
+    rest: text.substring(m[0].length),
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Delta 239 reports (mainline, 717, 757):
+//   239N919DU0904113026162035779 3795-10018319-23-50250 50AA-528 27960\r\n 282 41200212776300B0GMYKATLKSMF
+// tail (6, sometimes 5), flight (4), date (6, MMDDYY or DDMMYY by fleet, space padded),
+// HHMMSS (space padded), 3 characters, latitude and longitude in hundredths
+// of a degree, flight level, TAT, SAT, wind direction and speed; the route
+// ends the message. The date order differs between fleets, so only the time
+// is read.
+// ---------------------------------------------------------------------------
+
+export interface Delta239 {
+  tail: string;
+  flight: string;
+  time: string;
+  latitude: number;
+  longitude: number;
+  flight_level: number;
+  total_air_temperature: number;
+  static_air_temperature: number;
+  wind_direction: number;
+  wind_speed: number;
+  departure?: string;
+  arrival?: string;
+}
+
+const DELTA_239 =
+  /^239([A-Z0-9 ]{5,6}?)(\d{4})[\d ]{6}([\d ]{6})[\d ]{3}([- \d]{5})([- \d]{6})([\d ]{3})([- \d]{3})([- \d]{3})([\d ]{3})([\d ]{3})/;
+
+export function parseDelta239(text: string): {
+  report: Delta239;
+  rest: string;
+} | null {
+  const m = DELTA_239.exec(text);
+  if (!m) return null;
+  const n = (s: string) =>
+    /\d/.test(s) && /^\s*-?\d+$/.test(s) ? Number(s.trim()) : NaN;
+  const time = m[3].replace(/ /g, '0');
+  const lat = n(m[4]) / 100;
+  const lon = n(m[5]) / 100;
+  if (isNaN(lat) || isNaN(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180)
+    return null;
+  if (Number(time.substring(0, 2)) > 23 || Number(time.substring(2, 4)) > 59)
+    return null;
+  const report: Delta239 = {
+    tail: m[1].trim(),
+    flight: m[2],
+    time,
+    latitude: lat,
+    longitude: lon,
+    flight_level: n(m[6]),
+    total_air_temperature: n(m[7]),
+    static_air_temperature: n(m[8]),
+    wind_direction: n(m[9]),
+    wind_speed: n(m[10]),
+  };
+  let rest = text.substring(m[0].length);
+  const route = /([A-Z]{4})([A-Z]{4})\s*$/.exec(rest);
+  if (route) {
+    report.departure = route[1];
+    report.arrival = route[2];
+    rest = rest.substring(0, route.index);
+  }
+  return { report, rest };
+}

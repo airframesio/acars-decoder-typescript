@@ -5,6 +5,7 @@ import { Wind } from './types/wind';
 import type { WeatherReport } from './types/weather_report';
 import type { MissionNumber } from './utils/mission_number';
 import type { Loadsheet } from './utils/loadsheet';
+import type { MaintenanceReport } from './utils/maintenance';
 
 /**
  * Representation of a Message
@@ -187,6 +188,9 @@ export interface RawFields {
   // has `kind`); Label_H1_EZF stores its older map of the sent tokens
   // (ZFW, PAX, FLT STATUS, ...), which has no `kind`.
   loadsheet?: Loadsheet | Record<string, string>;
+
+  /** Maintenance or engine monitoring report (Label_H1_Maintenance, Label_H1_Airbus_ACMS). */
+  maintenance?: MaintenanceReport;
 
   // Allow plugin-specific fields
   [key: string]: unknown;

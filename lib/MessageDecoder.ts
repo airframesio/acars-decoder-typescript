@@ -85,6 +85,8 @@ const pluginClasses = [
   Plugins.Label_H1_WRN,
   Plugins.Label_H1_StarPOS,
   Plugins.Label_H1_SWA_Track,
+  Plugins.Label_H1_Maintenance,
+  Plugins.Label_H1_Airbus_ACMS,
   Plugins.Label_H2_02E,
   Plugins.Label_HX,
   Plugins.Label_58,

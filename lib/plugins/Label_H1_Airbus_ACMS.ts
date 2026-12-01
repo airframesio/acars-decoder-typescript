@@ -1,0 +1,252 @@
+import { DateTimeUtils } from '../DateTimeUtils';
+import { DecoderPlugin } from '../DecoderPlugin';
+import { DecodeResult, Message, Options } from '../DecoderPluginInterface';
+import { MaintenanceReport, monthNumber } from '../utils/maintenance';
+import { ResultFormatter } from '../utils/result_formatter';
+import { reportItems } from './Label_H1_Maintenance';
+
+// A320,016354,1,1,TB000000/REP021,00,00,4/<body>
+// Aircraft type, report serial, part, parts, a fixed TB field, then the
+// report number and three fields whose meaning is not known. Later parts of a
+// multi-part report carry no REP block. A350 reports end the REP block with
+// `;` and carry H01/H02 blocks instead of CC:
+//   A350,000354,1,1,TB000000/REP035,01,02;H01,035,01,02,4000,00066,.F-HREV,3,0,08,12,19,06,58,42,071/H02,KSFO LFPO,FBU711  ,...
+const HEADER =
+  /^(A3[0-9A-Z]{2}),(\d{6}),(\d),(\d),([A-Z0-9]{8})\/(?:REP(\d{3}),(\d\d),(\d\d)(?:,(\d)\/|;))?/;
+
+const TYPES = [
+  'A318',
+  'A319',
+  'A320',
+  'A321',
+  'A330',
+  'A332',
+  'A333',
+  'A338',
+  'A339',
+  'A340',
+  'A343',
+  'A346',
+  'A350',
+  'A359',
+  'A35K',
+  'A380',
+  'A388',
+];
+
+/**
+ * Airbus ACMS/AIDS reports (A320 family, A330, A350, A380) sent on H1.
+ *
+ * The header gives the aircraft type, report number and part. When the body
+ * is a format another plugin reads (WX02 and TRP weather, 76401 positions,
+ * ...) that plugin decodes it; otherwise the `CC` block gives the tail, date,
+ * time, route and flight number, and a report title in the body
+ * (`APU USAGE REPORT <230>`, `HYDRAULIC,REPORT`) names the report. The
+ * engine and system data in the bodies is left undecoded.
+ */
+export class Label_H1_Airbus_ACMS extends DecoderPlugin {
+  name = 'label-h1-airbus-acms';
+
+  qualifiers() {
+    return {
+      labels: ['H1'],
+      preambles: TYPES.map((t) => `${t},`),
+    };
+  }
+
+  decode(message: Message, options: Options = {}): DecodeResult {
+    const result = this.initResult(message, 'Airbus ACMS Report');
+    const h = HEADER.exec(message.text);
+    if (!h) {
+      return this.failUnknown(result, message.text, options);
+    }
+    const report: MaintenanceReport = {
+      family: 'airbus_acms',
+      report: h[6] ? `REP${h[6]}` : '',
+      aircraft_type: h[1],
+      part: Number(h[3]),
+      parts: Number(h[4]),
+    };
+    let body = message.text.substring(h[0].length);
+    // A few reports repeat the REP block at the start of the body.
+    body = body.replace(/^REP\d{3}\//, '');
+
+    const inner = this.decodeBody(message, body, options);
+    if (inner) {
+      report.name = h[6] ? `Airbus ACMS Report ${h[6]}` : undefined;
+      result.decoder.name = `${this.name}-${inner.decoder.name}`;
+      result.formatted.description = inner.formatted.description;
+      reportItems(result, report);
+      result.raw = { ...result.raw, ...inner.raw, maintenance: report };
+      result.formatted.items.push(...inner.formatted.items);
+      result.remaining = inner.remaining;
+      this.setDecodeLevel(
+        result,
+        true,
+        inner.decoder.decodeLevel === 'full' ? 'full' : 'partial',
+      );
+      return result;
+    }
+
+    const title =
+      /([A-Z][A-Z ]*[A-Z])\s*<(\d{2,3})>/.exec(body) ??
+      /^([A-Z]+),REPORT,/.exec(body);
+    if (title) {
+      const name = title[1].includes('REPORT')
+        ? title[1]
+        : `${title[1]} REPORT`;
+      report.name = titleCase(name);
+    } else if (h[6]) {
+      report.name = `Airbus ACMS Report ${h[6]}`;
+    } else {
+      report.name = `Airbus ACMS Report (part ${h[3]} of ${h[4]})`;
+    }
+
+    this.headerBlock(result, body);
+    reportItems(result, report);
+    ResultFormatter.unknown(result, body, '/');
+    this.setDecodeLevel(result, true, 'partial');
+    return result;
+  }
+
+  /** Decodes the body with the other plugins, for bodies in a known format. */
+  private decodeBody(
+    message: Message,
+    body: string,
+    options: Options,
+  ): DecodeResult | undefined {
+    const candidates = new Set<string>([body]);
+    candidates.add(body.replace(/^\/+/, ''));
+    candidates.add(body.replace(/^[\r\n]+/, ''));
+    for (const text of candidates) {
+      if (text.length === 0 || /^A3[0-9A-Z]{2},/.test(text)) continue;
+      const inner = this.decoder.decode(
+        { label: message.label, text },
+        options,
+      );
+      if (inner.decoded) return inner;
+    }
+    return undefined;
+  }
+
+  /**
+   * The CC (or C1) block: tail, then the date (MMMDD), time (HHMMSS),
+   * departure, arrival and flight number, each of which may be blank or
+   * missing.
+   */
+  private headerBlock(result: DecodeResult, body: string) {
+    const h01 =
+      /^H01,\d{3},\d\d,\d\d,\d+,\d+,\.?([A-Z0-9-]{2,8}),\d+,\d+,(\d\d),(\d\d),(\d\d),(\d\d),(\d\d),(\d\d),/.exec(
+        body,
+      );
+    if (h01) {
+      // DD,MM,YY,hh,mm,ss after the tail.
+      ResultFormatter.tail(result, h01[1]);
+      ResultFormatter.month(result, Number(h01[3]));
+      ResultFormatter.day(result, Number(h01[2]));
+      ResultFormatter.timestamp(
+        result,
+        DateTimeUtils.convertHHMMSSToTod(`${h01[5]}${h01[6]}${h01[7]}`),
+      );
+      const h02 = /\/H02,([A-Z]{4}) ([A-Z]{4}),([A-Z0-9]+)\s*,/.exec(body);
+      if (h02) {
+        ResultFormatter.departureAirport(result, h02[1]);
+        ResultFormatter.arrivalAirport(result, h02[2]);
+        ResultFormatter.flightNumber(result, h02[3]);
+      }
+      return;
+    }
+
+    // Titled reports print the block as a table line instead:
+    //   C1 VH-OYD DEC01 02.04.50 YPPH WADD 0110
+    const table =
+      /^C1 (\S+) ([A-Z]{3})(\d\d) (\d\d)\.(\d\d)\.(\d\d) ([A-Z]{4}) ([A-Z]{4}) (\d{1,4})\s*$/m.exec(
+        body,
+      );
+    if (table) {
+      ResultFormatter.tail(result, table[1]);
+      this.date(result, table[2], table[3]);
+      ResultFormatter.timestamp(
+        result,
+        DateTimeUtils.convertHHMMSSToTod(`${table[4]}${table[5]}${table[6]}`),
+      );
+      ResultFormatter.departureAirport(result, table[7]);
+      ResultFormatter.arrivalAirport(result, table[8]);
+      this.flight(result, table[9]);
+      return;
+    }
+
+    const section = body
+      .split('/')
+      .find((s) => /^C[C1]\.?[A-Z0-9-]{2,8},/.test(s));
+    if (!section) return;
+    const f = section.split(',');
+    const isC1 = f[0].startsWith('C1');
+    let i = 1;
+    let monthName: string | undefined;
+    let day: string | undefined;
+    const date = /^([A-Z]{3})(\d\d)$/.exec(f[i] ?? '');
+    if (date && !isNaN(monthNumber(date[1]))) {
+      [monthName, day] = [date[1], date[2]];
+      i++;
+    } else if (
+      !isNaN(monthNumber(f[i] ?? '')) &&
+      /^\d\d$/.test(f[i + 1] ?? '')
+    ) {
+      [monthName, day] = [f[i], f[i + 1]];
+      i += 2;
+    } else if (isC1) {
+      // C1 starts other blocks too (C14001,63736 ...).
+      return;
+    }
+    ResultFormatter.tail(result, f[0].substring(2).replace(/^\./, ''));
+    if (monthName && day) this.date(result, monthName, day);
+    if (/^\d{6}$/.test(f[i] ?? '')) {
+      ResultFormatter.timestamp(result, DateTimeUtils.convertHHMMSSToTod(f[i]));
+      i++;
+    }
+    const rest = f.slice(i).map((v) => v.trim());
+    const airports = rest.filter((v) => /^[A-Z]{4}$/.test(v));
+    if (
+      airports.length === 2 &&
+      rest.length >= 2 &&
+      rest[0] === airports[0] &&
+      rest[1] === airports[1]
+    ) {
+      ResultFormatter.departureAirport(result, airports[0]);
+      ResultFormatter.arrivalAirport(result, airports[1]);
+    }
+    const last = rest[rest.length - 1];
+    if (
+      last !== undefined &&
+      rest.length >= 3 &&
+      /^\d{1,4}[A-Z]?$/.test(last)
+    ) {
+      this.flight(result, last);
+    }
+  }
+
+  private date(result: DecodeResult, month: string, day: string) {
+    const m = monthNumber(month);
+    if (!isNaN(m)) ResultFormatter.month(result, m);
+    ResultFormatter.day(result, Number(day));
+  }
+
+  private flight(result: DecodeResult, value: string) {
+    if (/^0+$/.test(value)) return;
+    ResultFormatter.flightNumber(result, value);
+  }
+}
+
+function titleCase(value: string): string {
+  return (
+    value
+      .toLowerCase()
+      .split(/\s+/)
+      // Short words are acronyms (APU, ECS).
+      .map((w) =>
+        w.length <= 3 ? w.toUpperCase() : w[0].toUpperCase() + w.substring(1),
+      )
+      .join(' ')
+  );
+}

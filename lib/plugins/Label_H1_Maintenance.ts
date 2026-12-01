@@ -1,0 +1,426 @@
+import { DateTimeUtils } from '../DateTimeUtils';
+import { DecoderPlugin } from '../DecoderPlugin';
+import { DecodeResult, Message, Options } from '../DecoderPluginInterface';
+import {
+  ACMS_PHASES,
+  GE_REPORTS,
+  MaintenanceReport,
+  faultSummary,
+  monthNumber,
+  parseAcmfSnapshot,
+  parseApm,
+  parseBoeingAcms,
+  parseDelta239,
+  parseFdeList,
+  parseGeEngine,
+  parseMdc,
+  parsePlf,
+  parseUalHydraulic,
+  parseUalPneumatic,
+  utcEpoch,
+} from '../utils/maintenance';
+import { ResultFormatter } from '../utils/result_formatter';
+
+/**
+ * Maintenance and engine monitoring reports on H1: Bombardier MDC pages,
+ * Boeing PLF fault reports, flight deck effect lists, Boeing APM snapshots,
+ * ACMF snapshot files, Boeing 747/777 ACMS reports, GE engine reports, United
+ * HYD/PNM reports and Delta 239 reports. Airbus ACMS reports
+ * (`A320,...REPnnn`) are read by Label_H1_Airbus_ACMS.
+ */
+export class Label_H1_Maintenance extends DecoderPlugin {
+  name = 'label-h1-maintenance';
+
+  qualifiers() {
+    return {
+      labels: ['H1'],
+      preambles: [
+        'PAGE ',
+        'MDC REPORT:',
+        'PLF ',
+        'FDE',
+        'B03A',
+        'APM ',
+        'ACMF',
+        'APM_REPORT',
+        'ACM',
+        '/ILNGE7X.',
+        'HYD',
+        'PNM',
+        '239',
+      ],
+    };
+  }
+
+  decode(message: Message, options: Options = {}): DecodeResult {
+    const result = this.initResult(message, 'Maintenance Report');
+    const text = message.text;
+    const decoded =
+      this.mdc(result, text) ||
+      this.plf(result, text) ||
+      this.fdeList(result, text) ||
+      this.apm(result, text) ||
+      this.acmfSnapshot(result, text) ||
+      this.boeingAcms(result, text) ||
+      this.geEngine(result, text) ||
+      this.ualHydraulic(result, text) ||
+      this.ualPneumatic(result, text) ||
+      this.delta239(result, text);
+    if (!decoded) {
+      return this.failUnknown(result, text, options);
+    }
+    this.setDecodeLevel(result, true);
+    return result;
+  }
+
+  private mdc(result: DecodeResult, text: string): boolean {
+    if (!text.startsWith('PAGE ') && !text.startsWith('MDC REPORT:'))
+      return false;
+    const mdc = parseMdc(text);
+    if (!mdc) return false;
+    result.formatted.description = 'MDC Report';
+    const date = /^(\d\d)([A-Za-z]{3})(\d{4})$/.exec(mdc.header.date ?? '');
+    const time = /^(\d\d):(\d\d)$/.exec(mdc.header.time ?? '');
+    if (date && time) {
+      const ts = utcEpoch(
+        Number(date[3]),
+        monthNumber(date[2]),
+        Number(date[1]),
+        Number(time[1]),
+        Number(time[2]),
+      );
+      if (!isNaN(ts)) ResultFormatter.timestamp(result, ts);
+    }
+    if (mdc.header.filename) {
+      ResultFormatter.raw(
+        result,
+        'report_file',
+        'FILE',
+        'Report File',
+        mdc.header.filename,
+      );
+    }
+    if (mdc.leg) {
+      ResultFormatter.raw(result, 'leg', 'LEG', 'Leg', mdc.leg);
+    }
+    reportItems(result, mdc.report);
+    remaining(result, mdc.unparsed);
+    return true;
+  }
+
+  private plf(result: DecodeResult, text: string): boolean {
+    if (!text.startsWith('PLF ')) return false;
+    const plf = parsePlf(text);
+    if (!plf) return false;
+    result.formatted.description = 'Present Leg Faults';
+    ResultFormatter.tail(result, plf.header.tail);
+    ResultFormatter.flightNumber(result, plf.header.flight);
+    ResultFormatter.departureAirport(result, plf.header.departure);
+    ResultFormatter.arrivalAirport(result, plf.header.arrival);
+    if (!isNaN(plf.timestamp)) ResultFormatter.timestamp(result, plf.timestamp);
+    reportItems(result, plf.report);
+    remaining(result, plf.unparsed);
+    return true;
+  }
+
+  private fdeList(result: DecodeResult, text: string): boolean {
+    if (!text.startsWith('FDE')) return false;
+    const fde = parseFdeList(text);
+    if (!fde) return false;
+    result.formatted.description = 'Flight Deck Effects';
+    // Month and day only: the year is not sent.
+    ResultFormatter.month(result, fde.month);
+    ResultFormatter.day(result, fde.day);
+    ResultFormatter.timestamp(
+      result,
+      DateTimeUtils.convertHHMMSSToTod(fde.time),
+    );
+    ResultFormatter.unknown(result, fde.suffix, '\n');
+    reportItems(result, fde.report);
+    remaining(result, fde.unparsed);
+    return true;
+  }
+
+  private apm(result: DecodeResult, text: string): boolean {
+    if (!text.startsWith('B03A') && !text.startsWith('APM ')) return false;
+    const apm = parseApm(text);
+    if (!apm) return false;
+    const s = apm.snapshot;
+    result.formatted.description = 'Airplane Performance Monitoring';
+    ResultFormatter.tail(result, s.tail);
+    ResultFormatter.flightNumber(result, s.flight);
+    ResultFormatter.departureAirport(result, s.departure);
+    ResultFormatter.arrivalAirport(result, s.arrival);
+    const ts = utcEpoch(
+      Number(s.date.substring(4, 6)),
+      Number(s.date.substring(2, 4)),
+      Number(s.date.substring(0, 2)),
+      Number(s.time.substring(0, 2)),
+      Number(s.time.substring(2, 4)),
+      Number(s.time.substring(4, 6)),
+    );
+    if (!isNaN(ts)) ResultFormatter.timestamp(result, ts);
+    if (s.latitude !== undefined && s.longitude !== undefined) {
+      ResultFormatter.position(result, {
+        latitude: s.latitude,
+        longitude: s.longitude,
+      });
+    }
+    if (s.mach !== undefined) ResultFormatter.mach(result, s.mach);
+    if (s.true_airspeed !== undefined)
+      ResultFormatter.airspeed(result, s.true_airspeed);
+    if (s.altitude !== undefined) ResultFormatter.altitude(result, s.altitude);
+    if (s.total_air_temperature !== undefined) {
+      ResultFormatter.totalAirTemp(result, String(s.total_air_temperature));
+    }
+    if (s.gross_weight !== undefined)
+      ResultFormatter.grossWeight(result, s.gross_weight);
+    const report: MaintenanceReport = {
+      family: 'apm',
+      report: 'APM',
+      name: 'Airplane Performance Monitoring',
+      parameters: [],
+    };
+    if (s.model) report.aircraft_type = s.model;
+    if (s.page !== undefined) report.part = s.page;
+    if (s.calibrated_airspeed !== undefined) {
+      report.parameters!.push({
+        name: 'CAS',
+        value: s.calibrated_airspeed,
+        unit: 'KT',
+      });
+    }
+    s.fuel_flow?.forEach((v, i) =>
+      report.parameters!.push({
+        name: `ENG ${i + 1} FUEL FLOW`,
+        value: v,
+        unit: 'LB/HR',
+      }),
+    );
+    s.n1?.forEach((v, i) =>
+      report.parameters!.push({ name: `ENG ${i + 1} N1`, value: v, unit: '%' }),
+    );
+    if (report.parameters!.length === 0) delete report.parameters;
+    reportItems(result, report);
+    if (apm.rest.replace(/[,\s]/g, '').length > 0) {
+      ResultFormatter.unknown(result, apm.rest.trim(), ',');
+    }
+    return true;
+  }
+
+  private acmfSnapshot(result: DecodeResult, text: string): boolean {
+    if (!text.startsWith('ACMF') && !text.startsWith('APM_REPORT'))
+      return false;
+    const acmf = parseAcmfSnapshot(text);
+    if (!acmf) return false;
+    const s = acmf.snapshot;
+    result.formatted.description = 'ACMF Snapshot Report';
+    if (s.tail) ResultFormatter.tail(result, s.tail);
+    if (!isNaN(s.timestamp)) ResultFormatter.timestamp(result, s.timestamp);
+    const report: MaintenanceReport = {
+      family: 'acmf_snapshot',
+      report: s.report,
+      name: s.phase
+        ? `${s.report} ${titleCase(s.phase)}`
+        : s.report.replace(/_/g, ' '),
+    };
+    if (s.phase) report.phase = s.phase;
+    reportItems(result, report);
+    ResultFormatter.raw(result, 'report_file', 'FILE', 'Report File', s.file);
+    if (s.application) {
+      ResultFormatter.raw(
+        result,
+        'software_version',
+        'SWVER',
+        'Software Version',
+        `${s.application} ${s.application_version} (SW ${s.software_version})`,
+      );
+    }
+    remaining(result, acmf.unparsed);
+    return true;
+  }
+
+  private boeingAcms(result: DecodeResult, text: string): boolean {
+    if (!text.startsWith('ACM')) return false;
+    const acms = parseBoeingAcms(text);
+    if (!acms) return false;
+    const h = acms.header;
+    result.formatted.description = 'ACMS Report';
+    ResultFormatter.tail(result, h.tail);
+    ResultFormatter.flightNumber(result, h.flight);
+    ResultFormatter.departureAirport(result, h.departure);
+    ResultFormatter.arrivalAirport(result, h.arrival);
+    const ts = utcEpoch(
+      Number(h.date.substring(4, 6)),
+      Number(h.date.substring(2, 4)),
+      Number(h.date.substring(0, 2)),
+      Number(h.time.substring(0, 2)),
+      Number(h.time.substring(2, 4)),
+      Number(h.time.substring(4, 6)),
+    );
+    if (!isNaN(ts)) ResultFormatter.timestamp(result, ts);
+    const phase = ACMS_PHASES[h.phase];
+    reportItems(result, {
+      family: 'boeing_acms',
+      report: `ACM${h.report}`,
+      name: phase ? `ACMS ${h.report} ${phase}` : `ACMS ${h.report}`,
+      phase: h.phase,
+    });
+    ResultFormatter.unknown(result, acms.rest, ',');
+    return true;
+  }
+
+  private geEngine(result: DecodeResult, text: string): boolean {
+    if (!text.startsWith('/ILNGE7X.')) return false;
+    const ge = parseGeEngine(text);
+    if (!ge) return false;
+    const h = ge.header;
+    result.formatted.description = 'GE Engine Report';
+    ResultFormatter.groundAddress(result, h.address);
+    ResultFormatter.tail(result, h.tail);
+    ResultFormatter.flightNumber(result, h.flight);
+    if (h.departure) ResultFormatter.departureAirport(result, h.departure);
+    if (h.arrival) ResultFormatter.arrivalAirport(result, h.arrival);
+    ResultFormatter.timestamp(result, h.timestamp);
+    const name = GE_REPORTS[h.report];
+    reportItems(result, {
+      family: 'ge_engine',
+      report: h.report,
+      name: name ? `GE Engine ${name}` : `GE Engine ${h.report}`,
+      engine: h.engine,
+    });
+    ResultFormatter.raw(
+      result,
+      'engine_position',
+      'ENG',
+      'Engine',
+      String(h.engine),
+      h.engine,
+    );
+    ResultFormatter.unknown(result, ge.rest, ',');
+    return true;
+  }
+
+  private ualHydraulic(result: DecodeResult, text: string): boolean {
+    if (!text.startsWith('HYD')) return false;
+    const hyd = parseUalHydraulic(text);
+    if (!hyd) return false;
+    result.formatted.description = 'Hydraulic Report';
+    ResultFormatter.tail(result, hyd.tail);
+    ResultFormatter.departureAirport(result, hyd.departure);
+    ResultFormatter.arrivalAirport(result, hyd.arrival);
+    // DDMMYY, no time.
+    ResultFormatter.day(result, Number(hyd.date.substring(0, 2)));
+    ResultFormatter.month(result, Number(hyd.date.substring(2, 4)));
+    reportItems(result, {
+      family: 'ual_hydraulic',
+      report: 'HYD',
+      name: 'Hydraulic Report',
+    });
+    ResultFormatter.unknown(result, hyd.rest, ',');
+    return true;
+  }
+
+  private ualPneumatic(result: DecodeResult, text: string): boolean {
+    if (!text.startsWith('PNM')) return false;
+    const pnm = parseUalPneumatic(text);
+    if (!pnm) return false;
+    result.formatted.description = 'Pneumatic Report';
+    ResultFormatter.tail(result, pnm.tail);
+    ResultFormatter.departureAirport(result, pnm.departure);
+    ResultFormatter.arrivalAirport(result, pnm.arrival);
+    const report: MaintenanceReport = {
+      family: 'ual_pneumatic',
+      report: 'PNM',
+      name: 'Pneumatic Report',
+      phase: pnm.phase,
+    };
+    if (pnm.type) report.aircraft_type = pnm.type;
+    reportItems(result, report);
+    ResultFormatter.unknown(result, pnm.rest, ',');
+    return true;
+  }
+
+  private delta239(result: DecodeResult, text: string): boolean {
+    if (!text.startsWith('239')) return false;
+    const d = parseDelta239(text);
+    if (!d) return false;
+    const r = d.report;
+    result.formatted.description = 'Delta 239 Report';
+    ResultFormatter.tail(result, r.tail);
+    ResultFormatter.flightNumber(result, r.flight);
+    ResultFormatter.timestamp(result, DateTimeUtils.convertHHMMSSToTod(r.time));
+    ResultFormatter.position(result, {
+      latitude: r.latitude,
+      longitude: r.longitude,
+    });
+    if (!isNaN(r.flight_level))
+      ResultFormatter.altitude(result, r.flight_level * 100);
+    if (!isNaN(r.total_air_temperature)) {
+      ResultFormatter.totalAirTemp(result, String(r.total_air_temperature));
+    }
+    if (!isNaN(r.static_air_temperature)) {
+      ResultFormatter.temperature(result, String(r.static_air_temperature));
+    }
+    ResultFormatter.wind(result, r.wind_direction, r.wind_speed);
+    if (r.departure) ResultFormatter.departureAirport(result, r.departure);
+    if (r.arrival) ResultFormatter.arrivalAirport(result, r.arrival);
+    reportItems(result, {
+      family: 'delta_239',
+      report: '239',
+      name: 'Delta 239 Report',
+    });
+    ResultFormatter.unknown(result, d.rest.trim(), ',');
+    return true;
+  }
+}
+
+function titleCase(value: string): string {
+  return value
+    .toLowerCase()
+    .split(/[\s_]+/)
+    .map((w) => (w.length > 0 ? w[0].toUpperCase() + w.substring(1) : w))
+    .join(' ');
+}
+
+/** Stores the report in raw.maintenance and lists its faults and parameters. */
+export function reportItems(result: DecodeResult, report: MaintenanceReport) {
+  ResultFormatter.raw(
+    result,
+    'maintenance',
+    'MAINT',
+    'Maintenance Report',
+    report.name ?? report.report,
+    report,
+  );
+  for (const fault of report.faults ?? []) {
+    result.formatted.items.push({
+      type: 'fault',
+      code:
+        fault.kind === 'fde'
+          ? 'FDE'
+          : fault.kind === 'message'
+            ? 'MSG'
+            : 'FAULT',
+      label:
+        fault.kind === 'fde'
+          ? 'Flight Deck Effect'
+          : fault.kind === 'message'
+            ? 'Maintenance Message'
+            : 'Fault',
+      value: faultSummary(fault),
+    });
+  }
+  for (const p of report.parameters ?? []) {
+    result.formatted.items.push({
+      type: 'maintenance_parameter',
+      code: 'PARAM',
+      label: p.name,
+      value: p.unit ? `${p.value} ${p.unit}` : String(p.value),
+    });
+  }
+}
+
+function remaining(result: DecodeResult, lines: string[]) {
+  if (lines.length > 0) ResultFormatter.unknown(result, lines.join('\n'), '\n');
+}

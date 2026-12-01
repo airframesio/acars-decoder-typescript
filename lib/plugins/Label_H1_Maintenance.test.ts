@@ -1,0 +1,400 @@
+import { beforeEach, describe, expect, test } from '@jest/globals';
+import { MessageDecoder } from '../MessageDecoder';
+import { Label_H1_Maintenance } from './Label_H1_Maintenance';
+
+describe('Label H1 maintenance reports', () => {
+  let plugin: Label_H1_Maintenance;
+  let decoder: MessageDecoder;
+
+  beforeEach(() => {
+    decoder = new MessageDecoder();
+    plugin = new Label_H1_Maintenance(decoder);
+  });
+
+  test('matches qualifiers', () => {
+    expect(plugin.name).toBe('label-h1-maintenance');
+    expect(plugin.qualifiers().labels).toEqual(['H1']);
+    expect(plugin.qualifiers().preambles).toContain('PLF ');
+    expect(plugin.qualifiers().preambles).toContain('MDC REPORT:');
+  });
+
+  test('decodes an MDC engine trend page and skips the line cut at the block end', () => {
+    const text =
+      'PAGE 00001\nMDC REPORT: ENGINE TREND   \r\nWRITE OPTION: ACARS AUTO          \r\n' +
+      'FILENAME: AC15435B.ETD \r\nTIME: 21:23 \r\nDATE: 30Nov2026 \r\n' +
+      'MDC APPLICATION PN: 832-6207-426 \r\nMDC TABLES PN:      810-0042-115 \r\n\n\r\n' +
+      'LEG:16073  DATE:30NOV26 TIME:21:22  \r\n\n------------------------------------\r\n' +
+      'L N1                      82.1 %    \r\nR N1                      82.1 %    \r\n' +
+      'L ITT                      720 C    \r\nL OIL PRESSURE              67 PSI  \r\n' +
+      'L FUEL FLOW               1';
+    const result = plugin.decode({ label: 'H1', text });
+
+    expect(result.decoded).toBe(true);
+    expect(result.decoder.decodeLevel).toBe('partial');
+    expect(result.formatted.description).toBe('MDC Report');
+    expect(result.raw.message_timestamp).toBe(
+      Date.UTC(2026, 10, 30, 21, 23) / 1000,
+    );
+    expect(result.raw.report_file).toBe('AC15435B.ETD');
+    expect(result.raw.leg).toBe('16073');
+    expect(result.raw.maintenance).toEqual({
+      family: 'mdc',
+      report: 'ENGINE TREND',
+      name: 'MDC Engine Trend',
+      part: 1,
+      parameters: [
+        { name: 'L N1', value: 82.1, unit: '%' },
+        { name: 'R N1', value: 82.1, unit: '%' },
+        { name: 'L ITT', value: 720, unit: 'C' },
+        { name: 'L OIL PRESSURE', value: 67, unit: 'PSI' },
+      ],
+    });
+    expect(result.remaining.text).toBe('L FUEL FLOW               1');
+  });
+
+  test('decodes MDC service messages with their ATA chapter, LRU and status', () => {
+    const text =
+      'PAGE 00001\nMDC REPORT: SERVICE MESSAGE HISTORY   \r\nWRITE OPTION: CURRENT LEG         \r\n' +
+      'FILENAME: AC15361T.SMH \r\nTIME: 16:13 \r\nDATE: 30Nov2026 \r\n' +
+      'MDC APPLICATION PN: 832-6207-426 \r\nMDC TABLES PN:      810-0042-115 \r\n\r\n' +
+      'ATA/LRU/STATUS/      COMP-ID  DATE/\r\nFAULT MESSAGE/STORAGE  LEG    TIME\r\n' +
+      '---------------------  ----- -----\r\n' +
+      'ATA32-51 NOSEWHEEL STEERING        \r\n NWS ECU           A164    30Nov2026  \r\n' +
+      '  LRU OK/INFO         05735  16:05\r\n  NO LA-IOC-6 BUS INPUT             \r\n' +
+      '  INTERMITNT: 0   FN5358     AIR   \r\nEquation ID: B1-007459   \r\n\r\n' +
+      '        LRU DIAGNOSTIC DATA\r\n       LRU NAME              DATA\r\n' +
+      '  350  NWS ECU              000401 \r\n\r\n' +
+      'ATA21-61 TEMPERATURE CONTROL       \r\n LAVATORY FAN      B04     30Nov2026  \r\n' +
+      '  FAILED/WIRING       05735  16:05\r\n  LOW FAN SPEED                     \r\n' +
+      '  INTERMITNT: 0   FN5358     AIR   \r\nEquation ID: B1-007306   \r\n\r\n';
+    const result = plugin.decode({ label: 'H1', text });
+
+    expect(result.decoded).toBe(true);
+    expect(result.decoder.decodeLevel).toBe('full');
+    expect(result.raw.maintenance?.faults).toEqual([
+      {
+        kind: 'fault',
+        ata_chapter: '32',
+        ata: '32-51',
+        system: 'NOSEWHEEL STEERING',
+        lru: 'NWS ECU',
+        date: '30Nov2026',
+        status: 'LRU OK/INFO',
+        time: '16:05',
+        description: 'NO LA-IOC-6 BUS INPUT',
+        code: 'B1-007459',
+      },
+      {
+        kind: 'fault',
+        ata_chapter: '21',
+        ata: '21-61',
+        system: 'TEMPERATURE CONTROL',
+        lru: 'LAVATORY FAN',
+        date: '30Nov2026',
+        status: 'FAILED/WIRING',
+        time: '16:05',
+        description: 'LOW FAN SPEED',
+        code: 'B1-007306',
+      },
+    ]);
+    expect(
+      result.formatted.items.filter((i) => i.type === 'fault')[1].value,
+    ).toBe(
+      'ATA 21-61 TEMPERATURE CONTROL LAVATORY FAN LOW FAN SPEED (FAILED/WIRING) [B1-007306] at 16:05',
+    );
+  });
+
+  test('decodes a PLF report with flight deck effects and maintenance messages', () => {
+    const text =
+      'PLF 1 01DEC26 1151 QR A7-BIA QTR51F OTHH/EGPH BCG47-45LD-0080 C L 0457 01DEC26\r\n' +
+      'FDE 34211500 A 1010 01DEC26\r\nMSG 3420113 A 0901 01DEC26 ER I 3 PL\r\n' +
+      'DB LEFT AHRU SENSOR\r\nFRC 35322  \r\nNCMM\r\n' +
+      'MSG 4613103 A 1443 01DEC26 ES H PL\r\nOC 1443 01DEC26 : - -\r\nEOR';
+    const result = plugin.decode({ label: 'H1', text });
+
+    expect(result.decoded).toBe(true);
+    expect(result.decoder.decodeLevel).toBe('full');
+    expect(result.formatted.description).toBe('Present Leg Faults');
+    expect(result.raw.tail).toBe('A7-BIA');
+    expect(result.raw.flight_number).toBe('QTR51F');
+    expect(result.raw.departure_icao).toBe('OTHH');
+    expect(result.raw.arrival_icao).toBe('EGPH');
+    expect(result.raw.message_timestamp).toBe(
+      Date.UTC(2026, 11, 1, 11, 51) / 1000,
+    );
+    expect(result.raw.maintenance?.faults).toEqual([
+      {
+        kind: 'fde',
+        code: '34211500',
+        ata_chapter: '34',
+        system: 'Navigation',
+        status: 'A',
+        time: '1010',
+        date: '01DEC26',
+      },
+      {
+        kind: 'message',
+        code: '3420113',
+        ata_chapter: '34',
+        system: 'Navigation',
+        status: 'A',
+        time: '0901',
+        date: '01DEC26',
+        lru: 'LEFT AHRU SENSOR',
+      },
+      {
+        kind: 'message',
+        code: '4613103',
+        ata_chapter: '46',
+        system: 'Information Systems',
+        status: 'A',
+        time: '1443',
+        date: '01DEC26',
+      },
+    ]);
+  });
+
+  test('decodes a PLF report with \\n\\r line ends and no faults', () => {
+    const text =
+      'PLF 1 01DEC26 1406 N8817L SWA3053 KMHT/KMDW BCG59-U000-08E7 BCG38-0MFC-0017 L 1211 01DEC26\n\rEOR';
+    const result = plugin.decode({ label: 'H1', text });
+
+    expect(result.decoded).toBe(true);
+    expect(result.raw.tail).toBe('N8817L');
+    expect(result.raw.maintenance?.faults).toBeUndefined();
+  });
+
+  test('decodes a flight deck effect list', () => {
+    const text =
+      'FDE1722401130ABZ\n17203907301   0   0\n17203907308   0   0\n17204507310   0   0\n';
+    const result = plugin.decode({ label: 'H1', text });
+
+    expect(result.decoded).toBe(true);
+    expect(result.raw.month).toBe(11);
+    expect(result.raw.day).toBe(30);
+    expect(result.raw.message_timestamp).toBe(17 * 3600 + 22 * 60 + 40);
+    expect(result.raw.maintenance?.faults).toEqual([
+      { kind: 'fde', code: '07301', time: '172039' },
+      { kind: 'fde', code: '07308', time: '172039' },
+      { kind: 'fde', code: '07310', time: '172045' },
+    ]);
+    expect(result.remaining.text).toBe('ABZ');
+  });
+
+  test('decodes a 737 APM snapshot', () => {
+    const text =
+      'B03A     \r\nAPM     N47569          UAL1385 KIADKLAX011226070620,737789     ,BCG3AL2000002,' +
+      '.776,,448.8,269.2,,,-26.68,,,33989,,,168073,,,2592,2598,,, 84.76, 84.77,,, 2.8,352.7,,,' +
+      '0,0,,0,0,,0,0,0,0,0,0,,, 38.1748,,,-103.3712,,,-101.59,,, -7.3\r\n';
+    const result = plugin.decode({ label: 'H1', text });
+
+    expect(result.decoded).toBe(true);
+    expect(result.formatted.description).toBe(
+      'Airplane Performance Monitoring',
+    );
+    expect(result.raw.tail).toBe('N47569');
+    expect(result.raw.flight_number).toBe('UAL1385');
+    expect(result.raw.departure_icao).toBe('KIAD');
+    expect(result.raw.arrival_icao).toBe('KLAX');
+    expect(result.raw.message_timestamp).toBe(
+      Date.UTC(2026, 11, 1, 7, 6, 20) / 1000,
+    );
+    expect(result.raw.position).toEqual({
+      latitude: 38.1748,
+      longitude: -103.3712,
+    });
+    expect(result.raw.mach).toBe(0.776);
+    expect(result.raw.airspeed).toBe(448.8);
+    expect(result.raw.altitude).toBe(33989);
+    expect(result.raw.total_air_temperature).toBe(-26.68);
+    expect(result.raw.gross_weight).toBe(168073);
+    expect(result.raw.maintenance).toEqual({
+      family: 'apm',
+      report: 'APM',
+      name: 'Airplane Performance Monitoring',
+      aircraft_type: '737789',
+      parameters: [
+        { name: 'CAS', value: 269.2, unit: 'KT' },
+        { name: 'ENG 1 FUEL FLOW', value: 2592, unit: 'LB/HR' },
+        { name: 'ENG 2 FUEL FLOW', value: 2598, unit: 'LB/HR' },
+        { name: 'ENG 1 N1', value: 84.76, unit: '%' },
+        { name: 'ENG 2 N1', value: 84.77, unit: '%' },
+      ],
+    });
+  });
+
+  test('decodes a widebody APM snapshot without true airspeed', () => {
+    const text =
+      'APM    3 A6-BLL         ETD871  VHHHOMAA301126152650,\r\n,70990054,.847,,,309.7,,, -3.67,,,' +
+      '32000,,,457817,,,6751,6686,,,\r\n 87.93, 87.94,,,  1.458,429.6,,,';
+    const result = plugin.decode({ label: 'H1', text });
+
+    expect(result.decoded).toBe(true);
+    expect(result.raw.tail).toBe('A6-BLL');
+    expect(result.raw.airspeed).toBeUndefined();
+    expect(result.raw.altitude).toBe(32000);
+    expect(result.raw.maintenance?.part).toBe(3);
+    expect(result.raw.maintenance?.parameters?.[0]).toEqual({
+      name: 'CAS',
+      value: 309.7,
+      unit: 'KT',
+    });
+  });
+
+  test('decodes an ACMF snapshot header', () => {
+    const text =
+      'ACMF230_CRUISE_20261201102500S.CSV\nACMF SNAPSHOT REPORT 2026DEC01 10:25:01\nA/C N307LH\n' +
+      'SWVER 23.2 APPVER S.4.1    APPNAME OEM.ACM\nSIZE 2189\n1, 0, 0, 287.402\n';
+    const result = plugin.decode({ label: 'H1', text });
+
+    expect(result.decoded).toBe(true);
+    expect(result.decoder.decodeLevel).toBe('partial');
+    expect(result.raw.tail).toBe('N307LH');
+    expect(result.raw.message_timestamp).toBe(
+      Date.UTC(2026, 11, 1, 10, 25) / 1000,
+    );
+    expect(result.raw.maintenance).toEqual({
+      family: 'acmf_snapshot',
+      report: 'ACMF230',
+      name: 'ACMF230 Cruise',
+      phase: 'CRUISE',
+    });
+    expect(result.raw.software_version).toBe('OEM.ACM S.4.1 (SW 23.2)');
+  });
+
+  test('decodes a Boeing ACMS report header', () => {
+    const text =
+      'ACM01ACM221ASB-16732 EVA272  RPLLRCTP011226  71CL053813 65803103EVA77P30\r\n 729011591002\r\n';
+    const result = plugin.decode({ label: 'H1', text });
+
+    expect(result.decoded).toBe(true);
+    expect(result.raw.tail).toBe('B-16732');
+    expect(result.raw.flight_number).toBe('EVA272');
+    expect(result.raw.departure_icao).toBe('RPLL');
+    expect(result.raw.arrival_icao).toBe('RCTP');
+    expect(result.raw.message_timestamp).toBe(
+      Date.UTC(2026, 11, 1, 5, 38, 13) / 1000,
+    );
+    expect(result.raw.maintenance).toEqual({
+      family: 'boeing_acms',
+      report: 'ACM221',
+      name: 'ACMS 221 Climb',
+      phase: 'CL',
+    });
+  });
+
+  test('decodes GE engine reports with the tail after the airline (version 0xx)', () => {
+    const text =
+      '/ILNGE7X.TOF005UA N120211UAL945    261201081716EDDFKORD-122050495880976000013000022447M85P04';
+    const result = plugin.decode({ label: 'H1', text });
+
+    expect(result.decoded).toBe(true);
+    expect(result.formatted.description).toBe('GE Engine Report');
+    expect(result.raw.ground_address).toBe('ILNGE7X');
+    expect(result.raw.tail).toBe('N12021');
+    expect(result.raw.flight_number).toBe('UAL945');
+    expect(result.raw.departure_icao).toBe('EDDF');
+    expect(result.raw.arrival_icao).toBe('KORD');
+    expect(result.raw.engine_position).toBe(1);
+    expect(result.raw.message_timestamp).toBe(
+      Date.UTC(2026, 11, 1, 8, 17, 16) / 1000,
+    );
+    expect(result.raw.maintenance).toEqual({
+      family: 'ge_engine',
+      report: 'TOF',
+      name: 'GE Engine Takeoff',
+      engine: 1,
+    });
+  });
+
+  test('decodes GE engine reports with the tail first (version 1xx)', () => {
+    const text =
+      '/ILNGE7X.CLB103.N859GT5Y1GTI537    261130174645PANCZSPD+00007  8F959177670001000072124M70P04';
+    const result = plugin.decode({ label: 'H1', text });
+
+    expect(result.decoded).toBe(true);
+    expect(result.raw.tail).toBe('N859GT');
+    expect(result.raw.flight_number).toBe('GTI537');
+    expect(result.raw.engine_position).toBe(1);
+    expect(result.raw.maintenance?.name).toBe('GE Engine Climb');
+  });
+
+  test('decodes United hydraulic and pneumatic report headers', () => {
+    const hyd = plugin.decode({
+      label: 'H1',
+      text: 'HYDN27246011226KDENCYVR10862000 40000000000004G94100   9.3 20.34 2\r\n',
+    });
+    expect(hyd.decoded).toBe(true);
+    expect(hyd.raw.tail).toBe('N27246');
+    expect(hyd.raw.day).toBe(1);
+    expect(hyd.raw.month).toBe(12);
+    expect(hyd.raw.departure_icao).toBe('KDEN');
+    expect(hyd.raw.arrival_icao).toBe('CYVR');
+
+    const pnm = plugin.decode({
+      label: 'H1',
+      text: 'PNM4G941N1375012010057 733170726050KMCIKIAHSCR1874461888674RBTL231\r\n1-00001100 36001\r\n',
+    });
+    expect(pnm.decoded).toBe(true);
+    expect(pnm.raw.tail).toBe('N13750');
+    expect(pnm.raw.departure_icao).toBe('KMCI');
+    expect(pnm.raw.arrival_icao).toBe('KIAH');
+    expect(pnm.raw.maintenance).toEqual({
+      family: 'ual_pneumatic',
+      report: 'PNM',
+      name: 'Pneumatic Report',
+      phase: 'SCR1',
+      aircraft_type: '4G94',
+    });
+  });
+
+  test('decodes a Delta 239 report', () => {
+    const text =
+      '239N391DA108012 126 33350777 3371-11163329-16-44278 88AA-528 18920\r\n 275 5400051 6385003020)KLAXKMEM';
+    const result = plugin.decode({ label: 'H1', text });
+
+    expect(result.decoded).toBe(true);
+    expect(result.raw.tail).toBe('N391DA');
+    expect(result.raw.flight_number).toBe('1080');
+    expect(result.raw.message_timestamp).toBe(3 * 3600 + 33 * 60 + 50);
+    expect(result.raw.position).toEqual({
+      latitude: 33.71,
+      longitude: -111.63,
+    });
+    expect(result.raw.altitude).toBe(32900);
+    expect(result.raw.total_air_temperature).toBe(-16);
+    expect(result.raw.outside_air_temperature).toBe(-44);
+    expect(result.raw.wind_direction).toBe(278);
+    expect(result.raw.wind_speed).toBe(88);
+    expect(result.raw.departure_icao).toBe('KLAX');
+    expect(result.raw.arrival_icao).toBe('KMEM');
+  });
+
+  test('is reached through the message decoder', () => {
+    const result = decoder.decode({
+      label: 'H1',
+      text: 'PLF 1 01DEC26 1406 N8817L SWA3053 KMHT/KMDW BCG59-U000-08E7 L 1211 01DEC26\n\rEOR',
+    });
+    expect(result.decoder.name).toBe('label-h1-maintenance');
+  });
+
+  test('does not decode other text with the same preambles', () => {
+    for (const text of [
+      'PAGE 00001\nHELLO',
+      'PLF NOT A REPORT',
+      'FDE INVALID',
+      'APM <invalid>',
+      'ACMF',
+      'ACM01 something else',
+      '/ILNGE7X.TOF',
+      'HYD',
+      'PNM',
+      '239 TEST',
+    ]) {
+      const result = plugin.decode({ label: 'H1', text });
+      expect(result.decoded).toBe(false);
+      expect(result.decoder.decodeLevel).toBe('none');
+      expect(result.remaining.text).toBe(text);
+    }
+  });
+});

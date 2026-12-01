@@ -1,0 +1,130 @@
+import { beforeEach, describe, expect, test } from '@jest/globals';
+import { MessageDecoder } from '../MessageDecoder';
+import { Label_H1_Airbus_ACMS } from './Label_H1_Airbus_ACMS';
+
+describe('Label H1 Airbus ACMS reports', () => {
+  let plugin: Label_H1_Airbus_ACMS;
+  let decoder: MessageDecoder;
+
+  beforeEach(() => {
+    decoder = new MessageDecoder();
+    plugin = new Label_H1_Airbus_ACMS(decoder);
+  });
+
+  test('matches qualifiers', () => {
+    expect(plugin.name).toBe('label-h1-airbus-acms');
+    expect(plugin.qualifiers().labels).toEqual(['H1']);
+    expect(plugin.qualifiers().preambles).toContain('A320,');
+  });
+
+  test('decodes the header and CC block of an engine report', () => {
+    const text =
+      'A320,016940,1,1,TB000000/REP019,00,00,1/CCG-EUYN,NOV30,204904,EGLL,EHAM,0048/' +
+      'C0TIA050BA210101/C171,16001,8100,50,0011,0,1100,48,X/CE0093,08359,250,439,6295,324,I21A21';
+    const result = plugin.decode({ label: 'H1', text });
+
+    expect(result.decoded).toBe(true);
+    expect(result.decoder.decodeLevel).toBe('partial');
+    expect(result.formatted.description).toBe('Airbus ACMS Report');
+    expect(result.raw.tail).toBe('G-EUYN');
+    expect(result.raw.month).toBe(11);
+    expect(result.raw.day).toBe(30);
+    expect(result.raw.message_timestamp).toBe(20 * 3600 + 49 * 60 + 4);
+    expect(result.raw.departure_icao).toBe('EGLL');
+    expect(result.raw.arrival_icao).toBe('EHAM');
+    expect(result.raw.flight_number).toBe('0048');
+    expect(result.raw.maintenance).toEqual({
+      family: 'airbus_acms',
+      report: 'REP019',
+      name: 'Airbus ACMS Report 019',
+      aircraft_type: 'A320',
+      part: 1,
+      parts: 1,
+    });
+  });
+
+  test('reads a CC block without time or airports', () => {
+    const text =
+      'A320,015096,1,1,TB000000/REP021,00,00,4/CCN368FR,DEC01,    ,    ,0000/C1XXXX,X,01,01';
+    const result = plugin.decode({ label: 'H1', text });
+
+    expect(result.decoded).toBe(true);
+    expect(result.raw.tail).toBe('N368FR');
+    expect(result.raw.day).toBe(1);
+    expect(result.raw.departure_icao).toBeUndefined();
+    expect(result.raw.flight_number).toBeUndefined();
+  });
+
+  test('names titled reports and reads their table header', () => {
+    const text =
+      'A321,004791,1,1,TB000000/REP230,00,00,1/\r\n\r\n\r\n          APU USAGE REPORT <230>\r\n\r\n' +
+      '   ACID   DATE  UTC      FROM TO   FLT\r\nC1 VH-OYD DEC01 02.04.50 YPPH WADD 0110\r\n\r\n' +
+      'C2 ASN   AHRS  ACYC  APU START APU STOP\r\n   10941  6648  4980 020357    020449\r\n';
+    const result = plugin.decode({ label: 'H1', text });
+
+    expect(result.decoded).toBe(true);
+    expect(result.raw.maintenance?.name).toBe('APU Usage Report');
+    expect(result.raw.tail).toBe('VH-OYD');
+    expect(result.raw.message_timestamp).toBe(2 * 3600 + 4 * 60 + 50);
+    expect(result.raw.departure_icao).toBe('YPPH');
+    expect(result.raw.arrival_icao).toBe('WADD');
+    expect(result.raw.flight_number).toBe('0110');
+  });
+
+  test('names the hydraulic report and reads its C1 block', () => {
+    const text =
+      'A320,090396,1,1,TB000000/REP032,00,00,4/HYDRAULIC,REPORT,/C1.N460UA,DEC,01,022659,KORKOR,KONT/' +
+      'FLIGHT.NUMBER,TRIGGER.REASON,FLIGHT.PHSAE/C2UAL1904,1200,09';
+    const result = plugin.decode({ label: 'H1', text });
+
+    expect(result.decoded).toBe(true);
+    expect(result.raw.maintenance?.name).toBe('Hydraulic Report');
+    expect(result.raw.tail).toBe('N460UA');
+    expect(result.raw.month).toBe(12);
+    expect(result.raw.day).toBe(1);
+    expect(result.raw.message_timestamp).toBe(2 * 3600 + 26 * 60 + 59);
+  });
+
+  test('decodes later parts by their header', () => {
+    const text = 'A321,021092,2,2,TB000000/0,00000/I000000,00000,00000';
+    const result = plugin.decode({ label: 'H1', text });
+
+    expect(result.decoded).toBe(true);
+    expect(result.decoder.decodeLevel).toBe('partial');
+    expect(result.raw.maintenance).toEqual({
+      family: 'airbus_acms',
+      report: '',
+      name: 'Airbus ACMS Report (part 2 of 2)',
+      aircraft_type: 'A321',
+      part: 2,
+      parts: 2,
+    });
+  });
+
+  test('lets another plugin decode a body in a format it reads', () => {
+    const text =
+      'A320,027922,1,1,TB000000/REP306,00,00,1/76401\r\n02E01LGTSLGAV\r\n' +
+      'N38026E02367213271088M008339013BXXXX25::B805Z\r\nN37942E02366213280948M007018007GXXXX25::J820;\r\n';
+    const result = decoder.decode({ label: 'H1', text });
+
+    expect(result.decoded).toBe(true);
+    expect(result.decoder.name).toBe('label-h1-airbus-acms-label-h1-76401');
+    expect(result.formatted.description).toBe('Position Report');
+    expect(result.raw.departure_icao).toBe('LGTS');
+    expect(result.raw.arrival_icao).toBe('LGAV');
+    expect(result.raw.position).toEqual({
+      latitude: 37.942,
+      longitude: 23.662,
+    });
+    expect(result.raw.maintenance?.report).toBe('REP306');
+    expect(result.raw.maintenance?.aircraft_type).toBe('A320');
+  });
+
+  test('does not decode text without the header', () => {
+    const text = 'A320,not a report';
+    const result = plugin.decode({ label: 'H1', text });
+    expect(result.decoded).toBe(false);
+    expect(result.decoder.decodeLevel).toBe('none');
+    expect(result.remaining.text).toBe(text);
+  });
+});
