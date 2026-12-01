@@ -1,7 +1,14 @@
 import { DateTimeUtils } from '../DateTimeUtils';
 import { DecoderPlugin } from '../DecoderPlugin';
 import { DecodeResult, Message, Options } from '../DecoderPluginInterface';
-import { MaintenanceReport, monthNumber, utcEpoch } from '../utils/maintenance';
+import {
+  apuFromTables,
+  MaintenanceReport,
+  monthNumber,
+  parseAirbusTables,
+  reportLines,
+  utcEpoch,
+} from '../utils/maintenance';
 import { ResultFormatter } from '../utils/result_formatter';
 import { reportItems } from './Label_H1_Maintenance';
 
@@ -49,8 +56,9 @@ const TYPES = [
  * is a format another plugin reads (WX02 and TRP weather, 76401 positions,
  * ...) that plugin decodes it; otherwise the `CC` block gives the tail, date,
  * time, route and flight number, and a report title in the body
- * (`APU USAGE REPORT <230>`, `HYDRAULIC,REPORT`) names the report. The
- * engine and system data in the bodies is left undecoded.
+ * (`APU USAGE REPORT <230>`, `HYDRAULIC,REPORT`) names the report. APU
+ * usage and start reports give the APU run (hours, cycles, start and stop,
+ * fuel burn); the other engine and system data is left undecoded.
  */
 export class Label_H1_Airbus_ACMS extends DecoderPlugin {
   name = 'label-h1-airbus-acms';
@@ -116,12 +124,53 @@ export class Label_H1_Airbus_ACMS extends DecoderPlugin {
       report.name = `Airbus ACMS Report (part ${h[3]} of ${h[4]})`;
     }
 
-    this.headerBlock(result, body);
+    const c1 = this.headerBlock(result, body);
+    if (c1 !== undefined) {
+      body = this.readTables(report, body, c1, title?.[0]);
+    }
     reportItems(result, report);
     ResultFormatter.unknown(result, headerRest, '/');
-    ResultFormatter.unknown(result, body, '/');
+    if (body) ResultFormatter.unknown(result, body, '/');
     this.setDecodeLevel(result, true, 'partial');
     return result;
+  }
+
+  /**
+   * Titled reports with a C1 table line: reads the C2, C3, ... tables (the
+   * APU run) and returns the body without the lines that were read (the
+   * title, the C1 line and its column titles, and the tables whose every
+   * value was read).
+   */
+  private readTables(
+    report: MaintenanceReport,
+    body: string,
+    c1: string,
+    title: string | undefined,
+  ): string {
+    const lines = reportLines(body);
+    const { cells, tables } = parseAirbusTables(lines);
+    const { apu, read } = apuFromTables(cells);
+    if (apu) report.apu = apu;
+    const drop = new Set<number>();
+    for (const t of read) for (const n of tables.get(t) ?? []) drop.add(n);
+    lines.forEach((line, n) => {
+      const l = line.trim();
+      if (l === c1.trim()) {
+        drop.add(n);
+        if (
+          n > 0 &&
+          /^A\/?C ?ID\s+DATE\s+UTC\s+FROM\s+TO\s+FLT$/.test(lines[n - 1].trim())
+        ) {
+          drop.add(n - 1);
+        }
+      } else if (title !== undefined && l === title.trim()) {
+        drop.add(n);
+      }
+    });
+    return lines
+      .filter((l, n) => !drop.has(n) && l.trim() !== '')
+      .map((l) => l.trimEnd())
+      .join('\n');
   }
 
   /** Decodes the body with the other plugins, for bodies in a known format. */
@@ -149,7 +198,7 @@ export class Label_H1_Airbus_ACMS extends DecoderPlugin {
    * departure, arrival and flight number, each of which may be blank or
    * missing.
    */
-  private headerBlock(result: DecodeResult, body: string) {
+  private headerBlock(result: DecodeResult, body: string): string | undefined {
     const h01 =
       /^H01,\d{3},\d\d,\d\d,\d+,\d+,\.?([A-Z0-9-]{2,8}),\d+,\d+,(\d\d),(\d\d),(\d\d),(\d\d),(\d\d),(\d\d),/.exec(
         body,
@@ -181,8 +230,10 @@ export class Label_H1_Airbus_ACMS extends DecoderPlugin {
 
     // Titled reports print the block as a table line instead:
     //   C1 VH-OYD DEC01 02.04.50 YPPH WADD 0110
+    // Airports and flight are dashes or blank when the report was taken at
+    // the gate before they were entered.
     const table =
-      /^C1 (\S+) ([A-Z]{3})(\d\d) (\d\d)\.(\d\d)\.(\d\d) ([A-Z]{4}) ([A-Z]{4}) (\d{1,4})\s*$/m.exec(
+      /^C1 (\S+) ([A-Z]{3})(\d\d) (\d\d)\.(\d\d)\.(\d\d)(?: +([A-Z]{4}|-{4}) +([A-Z]{4}|-{4}))? +(\d{1,4}|-{1,4})[ \t]*$/m.exec(
         body,
       );
     if (table) {
@@ -192,10 +243,14 @@ export class Label_H1_Airbus_ACMS extends DecoderPlugin {
         result,
         DateTimeUtils.convertHHMMSSToTod(`${table[4]}${table[5]}${table[6]}`),
       );
-      ResultFormatter.departureAirport(result, table[7]);
-      ResultFormatter.arrivalAirport(result, table[8]);
-      this.flight(result, table[9]);
-      return;
+      if (table[7] && !table[7].startsWith('-')) {
+        ResultFormatter.departureAirport(result, table[7]);
+      }
+      if (table[8] && !table[8].startsWith('-')) {
+        ResultFormatter.arrivalAirport(result, table[8]);
+      }
+      if (!table[9].startsWith('-')) this.flight(result, table[9]);
+      return table[0];
     }
 
     const section = body

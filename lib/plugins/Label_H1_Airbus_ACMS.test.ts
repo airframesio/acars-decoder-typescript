@@ -107,6 +107,81 @@ describe('Label H1 Airbus ACMS reports', () => {
     expect(result.raw.flight_number).toBe('0110');
   });
 
+  test('reads the APU run from an APU usage report', () => {
+    const text =
+      'A320,012329,1,1,TB000000/REP230,00,00,1/\r\n\r\n\r\n          APU USAGE REPORT <230>\r\n\r\n' +
+      '   ACID   DATE  UTC      FROM TO   FLT\r\nC1 VH-X3H NOV30 22.37.28 YSSY YBBN 0812\r\n\r\n' +
+      'C2 ASN   AHRS  ACYC  APU START APU STOP\r\n    5615 23121 24024 214642    223728\r\n\r\n' +
+      'C3 APU BURN   APU USAGE\r\n      87 kg      51 min\r\n\r\n';
+    const result = plugin.decode({ label: 'H1', text });
+
+    expect(result.decoded).toBe(true);
+    expect(result.decoder.decodeLevel).toBe('partial');
+    expect(result.raw.maintenance?.apu).toEqual({
+      serial: '5615',
+      hours: 23121,
+      cycles: 24024,
+      start: '214642',
+      stop: '223728',
+      fuel_burn_kg: 87,
+      run_minutes: 51,
+    });
+    expect(result.raw.month).toBe(11);
+    expect(result.raw.day).toBe(30);
+    expect(result.raw.message_timestamp).toBe(22 * 3600 + 37 * 60 + 28);
+    // Only the TB field and the REP counters are left.
+    expect(result.remaining.text).toBe('TB000000,00,00,1');
+    expect(
+      result.formatted.items
+        .filter((i) => i.type === 'apu')
+        .map((i) => `${i.label}: ${i.value}`),
+    ).toEqual([
+      'APU Serial: 5615',
+      'APU Hours: 23121',
+      'APU Cycles: 24024',
+      'APU Start: 21:46:42',
+      'APU Stop: 22:37:28',
+      'APU Run Time: 51 min',
+      'APU Fuel Burn: 87 kg',
+    ]);
+  });
+
+  test('reads an APU start report taken before the route was entered', () => {
+    const text =
+      'A320,010688,1,1,TB000000/REP229,00,00,1/\r\n\r\n\r\n          APU START REPORT <229>\r\n\r\n' +
+      '   ACID   DATE  UTC      FROM TO   FLT\r\nC1 VH-UVQ DEC01 04.36.23 ---- ---- ----\r\n\r\n' +
+      'C2 ASN   AHRS  ACYC  APU START\r\n    2899 41137 41127 023829\r\n\r\n';
+    const result = plugin.decode({ label: 'H1', text });
+
+    expect(result.raw.maintenance?.name).toBe('APU Start Report');
+    expect(result.raw.maintenance?.apu).toEqual({
+      serial: '2899',
+      hours: 41137,
+      cycles: 41127,
+      start: '023829',
+    });
+    expect(result.raw.tail).toBe('VH-UVQ');
+    expect(result.raw.departure_icao).toBeUndefined();
+    expect(result.raw.flight_number).toBeUndefined();
+    expect(result.remaining.text).toBe('TB000000,00,00,1');
+  });
+
+  test('keeps tables it does not read in remaining', () => {
+    const text =
+      'A320,015041,1,1,TB000000/REP231,00,00,1/\r\n\r\n\r\n        FLIGHT START REPORT <231>\r\n\r\n' +
+      '   ACID   DATE  UTC      FROM TO   FLT\r\nC1 VH-VFD NOV30 23.51.14           0660\r\n\r\n' +
+      'C2 UTC ENG1 VALVE        UTC ENG2 VALVE\r\n   233725                233843\r\n\r\n';
+    const result = plugin.decode({ label: 'H1', text });
+
+    expect(result.raw.maintenance?.apu).toBeUndefined();
+    expect(result.raw.tail).toBe('VH-VFD');
+    expect(result.raw.departure_icao).toBeUndefined();
+    expect(result.raw.flight_number).toBe('0660');
+    expect(result.remaining.text).toBe(
+      'TB000000,00,00,1/C2 UTC ENG1 VALVE        UTC ENG2 VALVE\n   233725                233843',
+    );
+  });
+
   test('names the hydraulic report and reads its C1 block', () => {
     const text =
       'A320,090396,1,1,TB000000/REP032,00,00,4/HYDRAULIC,REPORT,/C1.N460UA,DEC,01,022659,KORKOR,KONT/' +

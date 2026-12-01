@@ -9,6 +9,7 @@ export type {
   LoadsheetStatus,
 } from './lib/utils/loadsheet';
 export type {
+  MaintenanceApu,
   MaintenanceFault,
   MaintenanceFamily,
   MaintenanceParameter,

@@ -451,6 +451,30 @@ export function reportItems(result: DecodeResult, report: MaintenanceReport) {
       value: p.unit ? `${p.value} ${p.unit}` : String(p.value),
     });
   }
+  const apu = report.apu;
+  if (apu) {
+    const clock = (v: string) =>
+      `${v.substring(0, 2)}:${v.substring(2, 4)}:${v.substring(4, 6)}`;
+    const items: [string, string | undefined][] = [
+      ['APU Serial', apu.serial],
+      ['APU Hours', apu.hours?.toString()],
+      ['APU Cycles', apu.cycles?.toString()],
+      ['APU Start', apu.start && clock(apu.start)],
+      ['APU Stop', apu.stop && clock(apu.stop)],
+      [
+        'APU Run Time',
+        apu.run_minutes !== undefined ? `${apu.run_minutes} min` : undefined,
+      ],
+      [
+        'APU Fuel Burn',
+        apu.fuel_burn_kg !== undefined ? `${apu.fuel_burn_kg} kg` : undefined,
+      ],
+    ];
+    for (const [label, value] of items) {
+      if (value === undefined) continue;
+      result.formatted.items.push({ type: 'apu', code: 'APU', label, value });
+    }
+  }
 }
 
 function remaining(result: DecodeResult, lines: string[]) {

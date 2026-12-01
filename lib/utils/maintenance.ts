@@ -75,6 +75,24 @@ export interface MaintenanceReport {
   engine?: number;
   faults?: MaintenanceFault[];
   parameters?: MaintenanceParameter[];
+  /** APU run data (Airbus APU usage and start reports). */
+  apu?: MaintenanceApu;
+}
+
+/** One APU run, from an Airbus APU usage (REP230) or start (REP229) report. */
+export interface MaintenanceApu {
+  /** APU serial number (ASN). */
+  serial?: string;
+  /** APU hours and cycles since new (AHRS, ACYC). */
+  hours?: number;
+  cycles?: number;
+  /** APU start and stop clocks, HHMMSS UTC. */
+  start?: string;
+  stop?: string;
+  /** Fuel the APU burned on this run, in kg (APU BURN). */
+  fuel_burn_kg?: number;
+  /** Minutes the APU ran (APU USAGE). */
+  run_minutes?: number;
 }
 
 /** ATA iSpec 2200 chapter names. */
@@ -966,4 +984,154 @@ export function parseDelta239(text: string): {
     rest = rest.substring(0, route.index);
   }
   return { report, rest };
+}
+
+/** One value of a titled Airbus report table (`C2 ASN   AHRS ...`). */
+export interface AirbusTableCell {
+  /** Table id as sent (`C2`). */
+  table: string;
+  /** Value row in the table, from 0. */
+  row: number;
+  /** Column title (`APU START`). */
+  name: string;
+  /** Value as sent, with its unit when the report prints one (`87 kg`). */
+  value: string;
+}
+
+const TABLE_UNITS = /^(kg|lbs?|min|hrs?|sec|deg|psi|%)$/i;
+
+/**
+ * Column titles of a table line. Titles are separated by two or more spaces,
+ * except where the report runs two together (`APU START APU STOP`), which is
+ * split where the first word repeats.
+ */
+function tableColumns(header: string): string[] {
+  const columns: string[] = [];
+  for (const group of header.trim().split(/\s{2,}/)) {
+    let words = group.split(/\s+/);
+    while (words.length > 1) {
+      const k = words.indexOf(words[0], 1);
+      if (k < 0) break;
+      columns.push(words.slice(0, k).join(' '));
+      words = words.slice(k);
+    }
+    columns.push(words.join(' '));
+  }
+  return columns;
+}
+
+/** The values of a table row, one per column, or undefined when they do not line up. */
+function tableValues(row: string, count: number): string[] | undefined {
+  const spaced = row.trim().split(/\s{2,}/);
+  if (spaced.length === count) return spaced;
+  const values: string[] = [];
+  for (const token of row.trim().split(/\s+/)) {
+    const last = values[values.length - 1];
+    if (
+      TABLE_UNITS.test(token) &&
+      last !== undefined &&
+      /^-?\d+(\.\d+)?$/.test(last)
+    ) {
+      values[values.length - 1] = `${last} ${token}`;
+    } else {
+      values.push(token);
+    }
+  }
+  return values.length === count ? values : undefined;
+}
+
+/**
+ * Reads the C2, C3, ... tables of a titled Airbus report: a `Cn` line of
+ * column titles, then indented value rows until a blank line. Returns the
+ * cells and, per table, the line numbers it was read from. Tables whose
+ * values do not line up with the titles are left out.
+ */
+export function parseAirbusTables(lines: string[]): {
+  cells: AirbusTableCell[];
+  tables: Map<string, number[]>;
+} {
+  const cells: AirbusTableCell[] = [];
+  const tables = new Map<string, number[]>();
+  for (let i = 0; i < lines.length; i++) {
+    const m = /^(C[2-9]) +(\S.*?)\s*$/.exec(lines[i]);
+    if (!m) continue;
+    const columns = tableColumns(m[2]);
+    const used = [i];
+    const found: AirbusTableCell[] = [];
+    let j = i + 1;
+    for (; j < lines.length && /^\s+\S/.test(lines[j]); j++) {
+      const values = tableValues(lines[j], columns.length);
+      if (!values) break;
+      values.forEach((value, k) =>
+        found.push({ table: m[1], row: j - i - 1, name: columns[k], value }),
+      );
+      used.push(j);
+    }
+    if (j < lines.length && lines[j].trim() !== '') continue;
+    if (found.length === 0) continue;
+    cells.push(...found);
+    tables.set(m[1], used);
+    i = j - 1;
+  }
+  return { cells, tables };
+}
+
+/**
+ * APU run data from the table cells of an APU usage or start report. Returns
+ * the tables every cell of which was read, so the caller can drop them.
+ */
+export function apuFromTables(cells: AirbusTableCell[]): {
+  apu?: MaintenanceApu;
+  read: Set<string>;
+} {
+  const apu: MaintenanceApu = {};
+  const unread = new Set<string>();
+  for (const c of cells) {
+    const v = c.value;
+    let ok = c.row === 0;
+    if (ok) {
+      switch (c.name) {
+        case 'ASN':
+          ok = /^[A-Z0-9]+$/.test(v);
+          if (ok) apu.serial = v;
+          break;
+        case 'AHRS':
+          ok = /^\d+$/.test(v);
+          if (ok) apu.hours = Number(v);
+          break;
+        case 'ACYC':
+          ok = /^\d+$/.test(v);
+          if (ok) apu.cycles = Number(v);
+          break;
+        case 'APU START':
+          ok = isHhmmss(v);
+          if (ok) apu.start = v;
+          break;
+        case 'APU STOP':
+          ok = isHhmmss(v);
+          if (ok) apu.stop = v;
+          break;
+        case 'APU BURN': {
+          const m = /^(\d+) kg$/i.exec(v);
+          ok = m !== null;
+          if (m) apu.fuel_burn_kg = Number(m[1]);
+          break;
+        }
+        case 'APU USAGE': {
+          const m = /^(\d+) min$/i.exec(v);
+          ok = m !== null;
+          if (m) apu.run_minutes = Number(m[1]);
+          break;
+        }
+        default:
+          ok = false;
+      }
+    }
+    if (!ok) unread.add(c.table);
+  }
+  const read = new Set(cells.map((c) => c.table).filter((t) => !unread.has(t)));
+  return {
+    apu: Object.keys(apu).length > 0 ? apu : undefined,
+    read,
+  };
 }
