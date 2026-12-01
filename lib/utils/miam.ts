@@ -584,7 +584,9 @@ export class MIAMCoreUtils {
     const pduSize = (hdr[1] << 16) | (hdr[2] << 8) | hdr[3];
     const tail = textDecoder.decode(hdr.subarray(4, 11));
     const msgAckNum = (hdr[11] >> 1) & 0x7f;
-    const result = ((hdr[11] & 1) << 3) | ((hdr[12] >> 5) & 0x7);
+    // libacars la_miam_core_v1_ack_parse: high nibble of octet 12
+    // (0 ack, 1 nack, 2 time expiry, 3 peer abort, 4 local abort).
+    const result = (hdr[12] >> 4) & 0xf;
     const ackedCrc =
       ((hdr[16] << 24) | (hdr[17] << 16) | (hdr[18] << 8) | hdr[19]) >>> 0;
     return {

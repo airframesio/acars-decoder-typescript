@@ -191,6 +191,9 @@ export interface RawFields {
   // Crew weather request (report kind as sent, requested stations).
   weather_request?: { kind: string; stations: string[] };
 
+  // Aircraft family letter of the label 32/17 CSV report (`P,E,...`).
+  aircraft_family?: string;
+
   // Allow plugin-specific fields
   [key: string]: unknown;
 }

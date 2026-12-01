@@ -64,6 +64,12 @@ describe('Label 32 CSV position report', () => {
     });
     expect(result.raw.altitude).toBe(3125);
     expect(result.raw.outside_air_temperature).toBe(-1);
+    expect(
+      plugin.decode({
+        label: '32',
+        text: 'P,R,2026-11-30 15:36:20,6328,66800,N34.038 W118.246,2968,199,18,+12,229,221,337,,',
+      }).raw.outside_air_temperature,
+    ).toBe(12);
     expect(result.raw.mach).toBe(0.255);
     expect(result.raw.eta_time).toBeUndefined();
   });
@@ -128,5 +134,45 @@ describe('Label 32 CSV position report', () => {
     });
     expect(result.decoded).toBe(true);
     expect(result.raw.weather_request).toEqual({ kind: 'WINDS', stations: [] });
+  });
+  test('publishes the aircraft family', () => {
+    const result = plugin.decode({
+      label: '32',
+      text: 'P,E,2026-11-30 16:07:42,9650,74815,N 39.295 W 120.526,33998,268,140,-52,363,424,731,1722,',
+    });
+    expect(result.raw.aircraft_family).toBe('E');
+  });
+
+  test('rejects impossible dates and positions', () => {
+    for (const text of [
+      'P,E,2026-02-31 23:00:00,9650,74815,N 39.295 W 120.526,33998,268,140,-52,363,424,731,1722,',
+      'P,E,2026-11-30 24:00:00,9650,74815,N 39.295 W 120.526,33998,268,140,-52,363,424,731,1722,',
+      'P,E,2026-11-30 16:07:42,9650,74815,N 99.900 W 200.526,33998,268,140,-52,363,424,731,1722,',
+    ]) {
+      expect(plugin.decode({ label: '32', text }).decoded).toBe(false);
+    }
+  });
+
+  test('keeps fields that fail their checks in remaining', () => {
+    const result = plugin.decode({
+      label: '32',
+      text: 'P,E,2026-11-30 16:07:42,9650,74815,N 39.295 W 120.526,33998,400,140,ABC,363,424,7.31,2560,EXTRA',
+    });
+    expect(result.decoded).toBe(true);
+    expect(result.decoder.decodeLevel).toBe('partial');
+    expect(result.raw.wind_direction).toBeUndefined();
+    expect(result.raw.outside_air_temperature).toBeUndefined();
+    expect(result.raw.mach).toBeUndefined();
+    expect(result.raw.eta_time).toBeUndefined();
+    expect(result.remaining.text).toBe('400,140,ABC,7.31,2560,EXTRA');
+  });
+
+  test('keeps extra weather request stations in remaining', () => {
+    const result = plugin.decode({
+      label: '32',
+      text: 'P,E,2026-12-01 00:00:02,6740,METAR,KPSC,KJFK',
+    });
+    expect(result.decoder.decodeLevel).toBe('partial');
+    expect(result.remaining.text).toBe('KJFK');
   });
 });

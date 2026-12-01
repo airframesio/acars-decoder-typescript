@@ -91,4 +91,19 @@ describe('Label_MA', () => {
     expect(decodeResult.decoded).toBe(true);
     expect(decodeResult.raw.tail).toBe('A7-ALG');
   });
+  test('decodes a v1 nack as partial', () => {
+    message.text = 'T.0&HDeF/kSD`2HWSQ&-)\\1[N>qp|';
+    const decodeResult = plugin.decode(message);
+    expect(decodeResult.decoded).toBe(true);
+    expect(decodeResult.decoder.decodeLevel).toBe('partial');
+    expect(decodeResult.raw.tail).toBe('JA06XJ');
+    expect(decodeResult.remaining.text).toBe('result=nack');
+  });
+
+  test('ignores the spare bit after the acknowledged message number', () => {
+    message.text = 'T.0&HDeF/kSD`2HWSRz[N>qp|';
+    const decodeResult = plugin.decode(message);
+    expect(decodeResult.decoder.decodeLevel).toBe('full');
+    expect(decodeResult.raw.sequence_response).toBe(86);
+  });
 });

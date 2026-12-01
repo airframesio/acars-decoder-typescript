@@ -12,6 +12,10 @@ import { ResultFormatter } from '../utils/result_formatter';
  *
  * Report kinds: SA (METAR), FT/FC (TAF) and others kept as sent.
  */
+// Kinds seen in a day of production messages (2026-12-01); others stay
+// undecoded until they are understood.
+const KINDS = new Set(['SA', 'SP', 'FT', 'FC', 'FS', 'AT']);
+
 export class Label_5U_WXRQ extends DecoderPlugin {
   name = 'label-5u-wxrq';
 
@@ -29,7 +33,7 @@ export class Label_5U_WXRQ extends DecoderPlugin {
       /^0?1 WXRQ\s+([A-Z0-9]{1,6})\/(\d{2}) ([A-Z]{4})\/([A-Z]{4}) \.([A-Z0-9-]{2,8})\s*\r?\n\/TYP (\d)((?:\/STA[ A-Z0-9]*)*)$/.exec(
         text,
       );
-    if (form) {
+    if (form && Number(form[2]) >= 1 && Number(form[2]) <= 31) {
       ResultFormatter.flightNumber(decodeResult, form[1]);
       ResultFormatter.day(decodeResult, Number(form[2]));
       ResultFormatter.departureAirport(decodeResult, form[3]);
@@ -46,8 +50,8 @@ export class Label_5U_WXRQ extends DecoderPlugin {
 
     const trailing = /^((?:[A-Z]{3,4}\s+)*[A-Z]{3,4})-([A-Z]{2})$/.exec(text);
     const leading = /^([A-Z]{2})\/([A-Z]{3,4}(?:\s+[A-Z]{3,4})*)$/.exec(text);
-    if (trailing || leading) {
-      const kind = trailing ? trailing[2] : leading![1];
+    const kind = trailing ? trailing[2] : leading?.[1];
+    if (kind && KINDS.has(kind)) {
       const stations = (trailing ? trailing[1] : leading![2]).split(/\s+/);
       ResultFormatter.weatherRequest(decodeResult, kind, stations);
       this.setDecodeLevel(decodeResult, true, 'full');

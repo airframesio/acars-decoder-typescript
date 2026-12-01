@@ -52,4 +52,19 @@ describe('Label 16 waypoint position report', () => {
     const result = plugin.decode({ label: '16', text: 'MIROT ,bogus' });
     expect(result.decoded).toBe(false);
   });
+  test('rejects a latitude over 90 and keeps a bad date out', () => {
+    expect(
+      plugin.decode({
+        label: '16',
+        text: 'MIROT  ,N 125.123,E 54.666,34013,0464,0049, 10\\TS000454,011226',
+      }).decoded,
+    ).toBe(false);
+    const result = plugin.decode({
+      label: '16',
+      text: 'MIROT  ,N 25.123,E 54.666,34013,0464,1660, 10\\TS000454,321226',
+    });
+    expect(result.raw.eta_time).toBeUndefined();
+    expect(result.raw.message_timestamp).toBeUndefined();
+    expect(result.remaining.text).toBe('0464,10,1660,000454,321226');
+  });
 });

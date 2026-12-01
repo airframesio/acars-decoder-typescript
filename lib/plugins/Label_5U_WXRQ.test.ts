@@ -74,4 +74,13 @@ describe('Label 5U weather request', () => {
     expect(result.decoded).toBe(false);
     expect(result.decoder.decodeLevel).toBe('none');
   });
+  test('rejects a day out of range and unknown kinds', () => {
+    for (const text of [
+      '  01 WXRQ   1015/99 KTTN/KPIE .N827NV\r\n/TYP 1/STA KPIE',
+      'XX/KJFK',
+      'KJFK KLGA-ZZ',
+    ]) {
+      expect(plugin.decode({ label: '5U', text }).decoded).toBe(false);
+    }
+  });
 });

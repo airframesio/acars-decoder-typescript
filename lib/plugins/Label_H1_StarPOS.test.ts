@@ -73,4 +73,25 @@ describe('Label H1 *POS', () => {
     expect(decodeResult.raw.position?.longitude).toBeCloseTo(-86.4133, 3);
     expect(decodeResult.raw.altitude).toBe(18324);
   });
+  test('does not publish a rolled position or time', () => {
+    message.text = '*POS\r\n12010855N38600W086600183249036647M1520770';
+    let decodeResult = plugin.decode(message);
+    expect(decodeResult.decoded).toBe(true);
+    expect(decodeResult.raw.position).toBeUndefined();
+    expect(decodeResult.remaining.text).toContain('N38600W086600');
+
+    message.text = '*POS\r\n12010860N38066W086248183249036647M1520770';
+    expect(plugin.decode(message).decoded).toBe(false);
+    message.text = '*POS\r\n99010855N38066W086248183249036647M1520770';
+    expect(plugin.decode(message).decoded).toBe(false);
+  });
+
+  test('accepts a CR-only break and is chosen by MessageDecoder', () => {
+    const result = new MessageDecoder().decode({
+      label: 'H1',
+      text: '*POS\r12010855N38066W086248183249036647M1520770',
+    });
+    expect(result.decoder.name).toBe('label-h1-star-pos');
+    expect(result.raw.position?.latitude).toBeCloseTo(38.11, 3);
+  });
 });

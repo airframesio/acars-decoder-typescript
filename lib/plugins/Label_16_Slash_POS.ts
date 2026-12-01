@@ -1,6 +1,7 @@
 import { DateTimeUtils } from '../DateTimeUtils';
 import { DecoderPlugin } from '../DecoderPlugin';
 import { DecodeResult, Message, Options } from '../DecoderPluginInterface';
+import { isClock, isDayMonth, isValidPosition } from '../utils/report_checks';
 import { ResultFormatter } from '../utils/result_formatter';
 
 /**
@@ -29,17 +30,21 @@ export class Label_16_Slash_POS extends DecoderPlugin {
       /^\s*\/([NS+-])\s*(\d{1,3}\.\d+)\/([EW+-])\s*(\d{1,3}\.\d+)\/(\d{1,5})\/(\d{2})(\d{2})\/(\d{4})\/(\d*)\/(\d{4})\/\s*$/.exec(
         message.text,
       );
-    if (!match) {
+    const sign = (c: string) => (c === 'S' || c === 'W' || c === '-' ? -1 : 1);
+    const latitude = match ? sign(match[1]) * Number(match[2]) : NaN;
+    const longitude = match ? sign(match[3]) * Number(match[4]) : NaN;
+    if (
+      !match ||
+      !isValidPosition(latitude, longitude) ||
+      !isDayMonth(Number(match[6]), Number(match[7])) ||
+      !isClock(match[8])
+    ) {
       this.debug(options, 'Unknown 16 slash position report:', message.text);
       this.setDecodeLevel(decodeResult, false);
       return decodeResult;
     }
 
-    const sign = (c: string) => (c === 'S' || c === 'W' || c === '-' ? -1 : 1);
-    ResultFormatter.position(decodeResult, {
-      latitude: sign(match[1]) * Number(match[2]),
-      longitude: sign(match[3]) * Number(match[4]),
-    });
+    ResultFormatter.position(decodeResult, { latitude, longitude });
     ResultFormatter.altitude(decodeResult, Number(match[5]));
     ResultFormatter.day(decodeResult, Number(match[6]));
     ResultFormatter.month(decodeResult, Number(match[7]));
@@ -47,14 +52,19 @@ export class Label_16_Slash_POS extends DecoderPlugin {
       decodeResult,
       DateTimeUtils.convertHHMMSSToTod(match[8]),
     );
-    ResultFormatter.eta(
-      decodeResult,
-      DateTimeUtils.convertHHMMSSToTod(match[10]),
-    );
-    if (match[9].length > 0) {
-      ResultFormatter.unknown(decodeResult, match[9]);
+    const unknown = match[9].length > 0 ? [match[9]] : [];
+    if (isClock(match[10])) {
+      ResultFormatter.eta(
+        decodeResult,
+        DateTimeUtils.convertHHMMSSToTod(match[10]),
+      );
+    } else {
+      unknown.push(match[10]);
     }
-    this.setDecodeLevel(decodeResult, true, 'partial');
+    if (unknown.length > 0) {
+      ResultFormatter.unknown(decodeResult, unknown.join('/'));
+    }
+    this.setDecodeLevel(decodeResult, true);
     return decodeResult;
   }
 }

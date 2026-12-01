@@ -21,16 +21,26 @@ export class Label_MA extends DecoderPlugin {
       const ack = miamResult.message.data.ack;
       decodeResult.decoded = true;
       decodeResult.formatted.description = 'MIAM Acknowledgement';
-      if (ack.tail) {
-        ResultFormatter.tail(decodeResult, ack.tail.replace('.', '').trim());
+      const tail = (ack.tail ?? '').replace(/\./g, '').trim();
+      if (tail) {
+        ResultFormatter.tail(decodeResult, tail);
       }
       ResultFormatter.sequenceResponse(decodeResult, ack.msgAckNum);
-      if (ack.result === 0) {
-        decodeResult.decoder.decodeLevel = 'full';
-      } else {
-        ResultFormatter.unknown(decodeResult, `result=${ack.result}`);
-        decodeResult.decoder.decodeLevel = 'partial';
+      if (ack.result !== 0) {
+        // libacars names: 1 nack, 2 time_expiry, 3 peer_abort, 4 local_abort.
+        const names = [
+          'ack',
+          'nack',
+          'time_expiry',
+          'peer_abort',
+          'local_abort',
+        ];
+        ResultFormatter.unknown(
+          decodeResult,
+          `result=${names[ack.result] ?? ack.result}`,
+        );
       }
+      this.setDecodeLevel(decodeResult, true);
       return decodeResult;
     }
     if (

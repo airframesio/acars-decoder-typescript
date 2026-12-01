@@ -70,4 +70,29 @@ describe('Label 16 slash position report', () => {
     expect(result.decoded).toBe(false);
     expect(result.decoder.decodeLevel).toBe('none');
   });
+  test('rejects out of range values', () => {
+    for (const text of [
+      '/N151.278/E 10.220/35999/3011/1531/08580/1707/',
+      '/N 51.278/E 10.220/35999/3213/1531/08580/1707/',
+      '/N 51.278/E 10.220/35999/3011/1860/08580/1707/',
+    ]) {
+      expect(plugin.decode({ label: '16', text }).decoded).toBe(false);
+    }
+  });
+
+  test('is full when the undecoded field is empty', () => {
+    const result = plugin.decode({
+      label: '16',
+      text: '/N 51.278/E 10.220/35999/3011/1531//1707/',
+    });
+    expect(result.decoder.decodeLevel).toBe('full');
+  });
+
+  test('is chosen by MessageDecoder over the generic slash plugin', () => {
+    const result = new MessageDecoder().decode({
+      label: '16',
+      text: '/N 51.278/E 10.220/35999/3011/1531/08580/1707/',
+    });
+    expect(result.decoder.name).toBe('label-16-slash-pos');
+  });
 });

@@ -2,6 +2,7 @@ import { DateTimeUtils } from '../DateTimeUtils';
 import { DecoderPlugin } from '../DecoderPlugin';
 import { DecodeResult, Message, Options } from '../DecoderPluginInterface';
 import { CoordinateUtils } from '../utils/coordinate_utils';
+import { isClock, isDayMonth, isValidPosition } from '../utils/report_checks';
 import { ResultFormatter } from '../utils/result_formatter';
 
 export class Label_H1_StarPOS extends DecoderPlugin {
@@ -25,10 +26,14 @@ export class Label_H1_StarPOS extends DecoderPlugin {
     // with tenths of a minute (N38066W086248); some senders put a line break
     // after `*POS`.
     const match =
-      /^\*POS(?:\r?\n)?(\d{2})(\d{2})(\d{4})(?:([NS])(\d{2})(\d{2})([EW])(\d{3})(\d{2})|([NS])(\d{2})(\d{3})([EW])(\d{3})(\d{3}))(\d{5})(\S{15})\s*$/.exec(
+      /^\*POS(?:\r\n|\n|\r)?(\d{2})(\d{2})(\d{4})(?:([NS])(\d{2})(\d{2})([EW])(\d{3})(\d{2})|([NS])(\d{2})(\d{3})([EW])(\d{3})(\d{3}))(\d{5})(\S{15})\s*$/.exec(
         msg,
       );
-    if (!match) {
+    if (
+      !match ||
+      !isDayMonth(Number(match[2]), Number(match[1])) ||
+      !isClock(match[3])
+    ) {
       if (options.debug) {
         console.log(`Decoder: Unknown H1 message: ${msg}`);
       }
@@ -54,11 +59,21 @@ export class Label_H1_StarPOS extends DecoderPlugin {
         (Number(match[8]) + Number(match[9]) / 60)
       : CoordinateUtils.getDirection(match[13]) *
         (Number(match[14]) + Number(match[15]) / 600);
-    ResultFormatter.position(decodeResult, { latitude, longitude });
+    // Minutes 0-59, tenths of a minute 0-599.
+    const minutesOk = match[4]
+      ? Number(match[6]) < 60 && Number(match[9]) < 60
+      : Number(match[12]) < 600 && Number(match[15]) < 600;
+    if (minutesOk && isValidPosition(latitude, longitude)) {
+      ResultFormatter.position(decodeResult, { latitude, longitude });
+    } else {
+      const coordinates = match[4]
+        ? match.slice(4, 10).join('')
+        : match.slice(10, 16).join('');
+      ResultFormatter.unknown(decodeResult, coordinates);
+    }
     ResultFormatter.altitude(decodeResult, Number(match[16]));
     ResultFormatter.unknown(decodeResult, match[17]);
-    decodeResult.decoded = true;
-    decodeResult.decoder.decodeLevel = 'partial';
+    this.setDecodeLevel(decodeResult, true);
     return decodeResult;
   }
 }
