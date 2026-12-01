@@ -39,8 +39,17 @@ export class Arinc702 extends DecoderPlugin {
       );
 
       if (decoded) {
-        decodeResult.remaining.text =
-          headerData[0] + '.' + decodeResult.remaining.text;
+        if (/^\/[A-Z0-9]{7}$/.test(headerData[0])) {
+          // ARINC 622 ground address (`/HDQDLUA.POSN...`).
+          // /GA usually repeats it.
+          const address = headerData[0].slice(1);
+          if (decodeResult.raw.ground_address !== address) {
+            ResultFormatter.groundAddress(decodeResult, address);
+          }
+        } else {
+          decodeResult.remaining.text =
+            headerData[0] + '.' + (decodeResult.remaining.text ?? '');
+        }
         return this.processDecodeResult(
           decodeResult,
           decoded,
