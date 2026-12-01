@@ -289,10 +289,10 @@ export type ClearanceMessageType =
 export const CLEARANCE_MESSAGE_NAMES: Record<ClearanceMessageType, string> = {
   RCD: 'Departure Clearance Request',
   CLD: 'Departure Clearance',
-  CDA: 'Departure Clearance Acknowledgement',
+  CDA: 'Departure Clearance Acknowledgment',
   RCL: 'Oceanic Clearance Request',
   CLX: 'Oceanic Clearance',
-  CLA: 'Oceanic Clearance Acknowledgement',
+  CLA: 'Oceanic Clearance Acknowledgment',
   FSM: 'Flight System Message',
 };
 
