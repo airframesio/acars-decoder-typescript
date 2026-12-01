@@ -394,10 +394,124 @@ const SPEED: Record<string, (v: number) => Record<string, unknown>> = {
   speedMachLarge: (v) => ({ mach: v / 100 }),
 };
 
+type Obj = Record<string, unknown>;
+
+/** A fix (with its coordinates when sent) and a bearing. */
+function placeBearing(v: FansValue): Obj {
+  const o = obj(v);
+  return {
+    fix: (o.fixName as string).trim(),
+    ...(o.latitudeLongitude !== undefined ? latLon(o.latitudeLongitude) : {}),
+    ...(fansValue('FANSDegrees', o.degrees) as Obj),
+  };
+}
+
+/** `31L` style: the direction and L/R/C. */
+function runway(v: FansValue): string {
+  const o = obj(v);
+  const config: Record<string, string> = {
+    left: 'L',
+    right: 'R',
+    center: 'C',
+  };
+  return (
+    String(o.runwayDirection).padStart(2, '0') +
+    (config[o.runwayConfiguration as string] ?? '')
+  );
+}
+
+function procedure(v: FansValue): Obj {
+  const o = obj(v);
+  const out: Obj = { name: (o.procedure as string).trim() };
+  if (o.procedureTransition !== undefined) {
+    out.transition = (o.procedureTransition as string).trim();
+  }
+  return out;
+}
+
+/**
+ * One element of a route: `{fix}` (plus lat/lon when sent), `{lat, lon}`,
+ * `{fix, deg, nm}`, `{place_bearings: [{fix, deg}, {fix, deg}]}`,
+ * `{airway}` or `{track, points: [{lat, lon}]}`.
+ */
+function routeItem(v: FansValue): Obj {
+  const [alt, x] = Object.entries(obj(v))[0];
+  const o = obj(x);
+  switch (alt) {
+    case 'publishedIdentifier':
+      return {
+        fix: (o.fixName as string).trim(),
+        ...(o.latitudeLongitude !== undefined
+          ? latLon(o.latitudeLongitude)
+          : {}),
+      };
+    case 'latitudeLongitude':
+      return latLon(x);
+    case 'placeBearingPlaceBearing':
+      return { place_bearings: (x as FansValue[]).map(placeBearing) };
+    case 'placeBearingDistance':
+      return {
+        ...placeBearing(x),
+        ...(fansValue('FANSDistance', o.distance) as Obj),
+      };
+    case 'airwayIdentifier':
+      return { airway: (x as string).trim() };
+    case 'trackDetail':
+      return {
+        track: (o.trackName as string).trim(),
+        points: (o['latitudeLongitude-seqOf'] as FansValue[]).map(latLon),
+      };
+  }
+  const type = (
+    resolve('FANSRouteInformation').t as Extract<FansType, { k: 'choice' }>
+  ).m.find((m) => m[0] === alt)![1];
+  return { [snake(alt)]: fansValue(type, x) };
+}
+
+/**
+ * The route-plans shape of a `[routeclearance]`: airports, runways,
+ * procedures, airway intercept, the route items and the clearance as text.
+ * Absent parts are left out.
+ */
+function routeClearance(v: FansValue): Obj {
+  const o = obj(v);
+  const out: Obj = {};
+  const text = (key: string, as: string) => {
+    if (o[key] !== undefined) out[as] = (o[key] as string).trim();
+  };
+  text('airportDeparture', 'departure_airport');
+  text('airportDestination', 'destination_airport');
+  text('airwayIntercept', 'airway_intercept');
+  if (o.runwayDeparture !== undefined)
+    out.departure_runway = runway(o.runwayDeparture);
+  if (o.runwayArrival !== undefined)
+    out.arrival_runway = runway(o.runwayArrival);
+  if (o.procedureDeparture !== undefined)
+    out.departure_procedure = procedure(o.procedureDeparture);
+  if (o.procedureApproach !== undefined)
+    out.approach_procedure = procedure(o.procedureApproach);
+  if (o.procedureArrival !== undefined)
+    out.arrival_procedure = procedure(o.procedureArrival);
+  if (o['routeinformation-seqOf'] !== undefined) {
+    out.route = (o['routeinformation-seqOf'] as FansValue[]).map(routeItem);
+  }
+  if (o.routeInformationAdditional !== undefined) {
+    out.additional = fansValue(
+      'FANSRouteInformationAdditional',
+      o.routeInformationAdditional,
+    );
+  }
+  out.text = fansText('FANSRouteClearance', v);
+  return out;
+}
+
 /** Structured value of an argument (see the shared CPDLC structure). */
 export function fansValue(name: string, v: FansValue): unknown {
   const r = resolve(name);
   const t = r.t;
+  if (r.name === 'FANSRouteClearance') {
+    return routeClearance(v);
+  }
   if (r.name === 'FANSAltitude') {
     const [alt, x] = Object.entries(obj(v))[0];
     return ALTITUDE[alt](x as number);
