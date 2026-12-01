@@ -303,6 +303,14 @@ export class Label_H1_Airbus_ACMS extends DecoderPlugin {
           result,
           DateTimeUtils.convertHHMMSSToTod(clock),
         );
+      } else {
+        // The C1 line is dropped from the body once read; an impossible
+        // clock (24.00.00) stays unread.
+        ResultFormatter.unknown(
+          result,
+          `${table[4]}.${table[5]}.${table[6]}`,
+          '/',
+        );
       }
       if (table[7] && !table[7].startsWith('-')) {
         ResultFormatter.departureAirport(result, table[7]);

@@ -1,6 +1,5 @@
-import { DateTimeUtils } from '../DateTimeUtils';
 import { DecodeResult } from '../DecoderPluginInterface';
-import { parseAirbusFault } from './maintenance';
+import { parseAirbusFault, utcEpoch } from './maintenance';
 import { ResultFormatter } from './result_formatter';
 
 /**
@@ -29,11 +28,21 @@ export function decodeAirbusFault(
   const header = fields.slice(type + 1);
   ResultFormatter.unknownArr(result, header, '/');
 
+  // YYMMDD; an impossible date (261131) sets no time and stays unread.
   const date = parsed.date;
-  result.raw.message_timestamp = DateTimeUtils.convertDateTimeToEpoch(
-    parsed.clock,
-    date.substring(4, 6) + date.substring(2, 4) + date.substring(0, 2),
+  const epoch = utcEpoch(
+    Number(date.substring(0, 2)),
+    Number(date.substring(2, 4)),
+    Number(date.substring(4, 6)),
+    Number(parsed.clock.substring(0, 2)),
+    Number(parsed.clock.substring(2, 4)),
+    Number(parsed.clock.substring(4, 6)),
   );
+  if (isNaN(epoch)) {
+    ResultFormatter.unknown(result, date, '/');
+  } else {
+    result.raw.message_timestamp = epoch;
+  }
 
   const recordText = text.substring(at + 1);
   const body = recordText.replace(

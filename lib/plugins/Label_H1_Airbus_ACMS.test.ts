@@ -114,6 +114,7 @@ describe('Label H1 Airbus ACMS reports', () => {
     });
     expect(c1.raw.message_timestamp).toBeUndefined();
     expect(c1.raw.departure_icao).toBe('YSSY');
+    expect(c1.remaining.text).toContain('24.00.00');
   });
 
   test('reads a CC block without time or airports', () => {

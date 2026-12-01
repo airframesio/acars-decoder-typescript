@@ -1040,9 +1040,23 @@ export function parseDelta239(text: string): {
   // A six-character tail ending in a digit (N12345) also reads as a
   // five-character tail with a shifted flight number. Take the width whose
   // fields are valid; when both are, the report is ambiguous and not read.
-  const five = delta239Layout(text, 5);
-  const six = delta239Layout(text, 6);
-  if (five && six) return null;
+  let five = delta239Layout(text, 5);
+  let six = delta239Layout(text, 6);
+  if (five && six) {
+    // The date (MMDDYY or DDMMYY, spaces read as zeros) settles it when only
+    // one width gives a real date.
+    const real = (d: string) => {
+      const v = d.replace(/ /g, '0');
+      const [a, b, y] = [0, 2, 4].map((i) => Number(v.substring(i, i + 2)));
+      return !isNaN(utcEpoch(y, a, b)) || !isNaN(utcEpoch(y, b, a));
+    };
+    if (real(five.report.date) !== real(six.report.date)) {
+      if (!real(five.report.date)) five = null;
+      else six = null;
+    } else {
+      return null;
+    }
+  }
   const layout = five ?? six;
   if (!layout) return null;
   const report = layout.report;

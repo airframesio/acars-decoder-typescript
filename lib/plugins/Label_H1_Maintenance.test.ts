@@ -722,4 +722,16 @@ describe('Label H1 maintenance reports', () => {
       expect(result.raw.flight_number).toBe('701');
     });
   });
+
+  test('settles a Delta 239 tail width by the date', () => {
+    // Both tail widths read; only the five-character one gives a real date
+    // (201000 against 010001).
+    const text =
+      '239N12345100201000110110112000000001011102121212102112011000011201KLAXKMEM';
+    const result = plugin.decode({ label: 'H1', text });
+
+    expect(result.decoded).toBe(true);
+    expect(result.raw.tail).toBe('N1234');
+    expect(result.raw.flight_number).toBe('5100');
+  });
 });

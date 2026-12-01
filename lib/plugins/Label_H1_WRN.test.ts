@@ -174,4 +174,14 @@ describe('Label H1 WRN', () => {
     });
     expect(result.decoder.name).toBe('label-h1-wrn');
   });
+
+  test('keeps an impossible record date unread', () => {
+    message.text = '#CFBWRN/WN26113100060029000006HYD Y SYS LO PR\r';
+    const decodeResult = plugin.decode(message);
+
+    expect(decodeResult.decoded).toBe(true);
+    expect(decodeResult.raw.message_timestamp).toBeUndefined();
+    expect(decodeResult.raw.ata).toBe('29-00-00');
+    expect(decodeResult.remaining.text).toBe('261131/06');
+  });
 });
