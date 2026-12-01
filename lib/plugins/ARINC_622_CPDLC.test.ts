@@ -303,6 +303,22 @@ describe('ARINC 622 FANS-1/A CPDLC', () => {
     });
   });
 
+  test('H1 downlinks with a #M1B sublabel', () => {
+    for (const text of [
+      '#M1BUSADCXA.CC1.N935JB600145D3491002E2',
+      '#M1B/USADCXA.CC1.N935JB600145D3491002E2',
+    ]) {
+      const result = decoder.decode({ label: 'H1', text });
+      expect(result.decoder.name).toBe('arinc622-cpdlc');
+      expect(result.decoder.decodeLevel).toBe('full');
+      expect(result.raw.cpdlc).toMatchObject({
+        kind: 'connect_confirm',
+        direction: 'downlink',
+        facility: 'USADCXA',
+      });
+    }
+  });
+
   test('bad CRC decodes but is partial', () => {
     const result = decoder.decode({
       label: 'AA',

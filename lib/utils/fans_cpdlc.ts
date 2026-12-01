@@ -19,15 +19,19 @@ export type FansType =
   | FansString
   | { k: 'seq'; m: (string | number)[][]; fmt?: FansFormat }
   | { k: 'choice'; bits: number; m: string[][]; fmt?: FansFormat }
-  | {
-      k: 'seqof';
-      lb: number;
-      lenBits: number;
-      ub?: number;
-      of: string;
-      fmt?: FansFormat;
-    }
+  | FansSequenceOf
   | { k: 'alias'; of: string; fmt?: FansFormat };
+
+/** SEQUENCE OF: `lb` + a `lenBits` count, then the items. */
+export interface FansSequenceOf {
+  k: 'seqof';
+  lb: number;
+  lenBits: number;
+  /** Largest legal count, when the count field can hold more. */
+  ub?: number;
+  of: string;
+  fmt?: FansFormat;
+}
 
 /** String: `lb` + a `lenBits` length, then `charBits` per character. */
 export interface FansString {
