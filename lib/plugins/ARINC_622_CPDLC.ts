@@ -60,17 +60,19 @@ export class Arinc622Cpdlc extends DecoderPlugin {
     }
 
     // Each direction's decode, best first (downlink first on a tie).
-    const decodes =
-      env.bytes.length > 0
-        ? directions
-            .map((d) => ({
-              direction: d,
-              m: decodeFansCpdlc(env.bytes, d, (e) =>
-                this.debug(options, `CPDLC ${d} decode stopped`, e),
-              ),
-            }))
-            .sort((a, b) => rank(b.m) - rank(a.m))
-        : [];
+    const decodes: {
+      direction: 'uplink' | 'downlink';
+      m: CpdlcMessage | undefined;
+    }[] = [];
+    if (env.bytes.length > 0) {
+      for (const d of directions) {
+        const m = decodeFansCpdlc(env.bytes, d, (e) =>
+          this.debug(options, `CPDLC ${d} decode stopped`, e),
+        );
+        decodes.push({ direction: d, m });
+      }
+      decodes.sort((a, b) => rank(b.m) - rank(a.m));
+    }
     const best = decodes[0]?.m;
     const direction = decodes[0]?.direction ?? directions[0];
     // Several element numbers mean different things up and down with the
