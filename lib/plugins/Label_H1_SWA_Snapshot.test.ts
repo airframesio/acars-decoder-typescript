@@ -35,7 +35,9 @@ describe('Label_H1_SWA_Snapshot', () => {
     expect(r.raw.total_air_temperature).toBe(-25.8);
     expect(r.raw.position).toEqual({ latitude: 40.245, longitude: -82.262 });
     expect(r.raw.gross_weight).toBe(139760);
-    expect(r.remaining.text?.startsWith('72740,2919,SW2501,1498')).toBe(true);
+    expect(r.raw.leg_counter).toBe(2919);
+    expect(r.raw.software_version).toBe('SW2501');
+    expect(r.remaining.text?.startsWith('72740,1498\r\n')).toBe(true);
   });
 
   test('decodes the first block of a long report on its own', () => {
@@ -46,6 +48,25 @@ describe('Label_H1_SWA_Snapshot', () => {
     );
     expect(r.decoded).toBe(true);
     expect(r.raw.position).toEqual({ latitude: 41.467, longitude: -74.267 });
+  });
+
+  test('reads a tail instead of a ship number, and bare CR line breaks', () => {
+    const r = decode(
+      '72740,N8311Q,B737-800,261201,WN1864,KALB,KMCO,1124,SW2501\r' +
+        '00.07.40,CR,1625,33999,277.5,.798,-47.5,-18.8,N4128.0,W07416.0,150120',
+    );
+    expect(r.decoder.name).toBe('label-h1-swa-snapshot');
+    expect(r.raw.tail).toBe('N8311Q');
+    expect(r.raw.ship_number).toBeUndefined();
+    expect(r.raw.position).toEqual({ latitude: 41.467, longitude: -74.267 });
+  });
+
+  test('does not decode an invalid date', () => {
+    const r = decode(
+      '72740,8311,B737-800,260231,WN1864,KALB,KMCO,1124,SW2501\r\n' +
+        '00.07.40,CR,1625,33999,277.5,.798,-47.5,-18.8,N4128.0,W07416.0,150120',
+    );
+    expect(r.decoder.name).not.toBe('label-h1-swa-snapshot');
   });
 
   test('does not decode a bad position', () => {

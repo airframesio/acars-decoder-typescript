@@ -72,6 +72,17 @@ describe('Label_15_FST', () => {
     });
     expect(decodeResult.raw.altitude).toBe(2100);
     expect(decodeResult.raw.outside_air_temperature).toBe(4);
+    expect(decodeResult.raw.eta_time).toBe(34 * 60);
+    expect(decodeResult.raw.message_timestamp).toBe(52 * 60);
+  });
+
+  test('does not read a temperature out of a longer digit run', () => {
+    message.text = 'FST01EGLLKIADN387674W0773669350 4427M12C310 17001750';
+    const decodeResult = plugin.decode(message);
+
+    expect(decodeResult.raw.altitude).toBe(35000);
+    expect(decodeResult.raw.outside_air_temperature).toBeUndefined();
+    expect(decodeResult.remaining.text).toBe('4427M12C310');
   });
 
   test('keeps the rest when the flight level runs into other digits', () => {

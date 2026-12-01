@@ -60,6 +60,20 @@ describe('Label_5Z_OS', () => {
     expect(r.raw.requested_runways).toEqual(['35', '17']);
   });
 
+  test('decodes a landing data request with bare line feeds', () => {
+    const r = decode('OS AVL /FTMLDR\n42700\nPHL\nAVL\nR1L');
+    expect(r.decoder.decodeLevel).toBe('full');
+    expect(r.raw.message_type).toBe('LDR');
+    expect(r.raw.gross_weight).toBe(42700);
+    expect(r.raw.requested_runways).toEqual(['1L']);
+  });
+
+  test('keeps free text with no text as partial', () => {
+    const r = decode('OS KCLT /FTM');
+    expect(r.decoder.decodeLevel).toBe('partial');
+    expect(r.raw.text).toBeUndefined();
+  });
+
   test('decodes requests and acknowledgements', () => {
     expect(decode('OS KMIA /FPR').decoder.decodeLevel).toBe('full');
     expect(decode('OS KCLT /CLR').decoder.decodeLevel).toBe('full');
