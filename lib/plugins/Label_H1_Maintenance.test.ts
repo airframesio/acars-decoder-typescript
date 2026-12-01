@@ -177,6 +177,27 @@ describe('Label H1 maintenance reports', () => {
     ]);
   });
 
+  test('does not give a DB line to the fault before an unread entry', () => {
+    const text =
+      'PLF 1 01DEC26 1151 QR A7-BIA QTR51F OTHH/EGPH\r\n' +
+      'MSG 3420113 A 0901 01DEC26\r\nFDE 12345 A 1010 01DEC26\r\nDB LEFT AHRU SENSOR\r\n';
+    const result = plugin.decode({ label: 'H1', text });
+
+    expect(result.raw.maintenance?.faults).toHaveLength(1);
+    expect(result.raw.maintenance?.faults?.[0].lru).toBeUndefined();
+  });
+
+  test('leaves out Southwest coordinates out of range', () => {
+    const text =
+      '8X201,0240,B737-700,261130,WN2443,KSAN,KLAS,2833,SW2501\r\n' +
+      '15.25.41,TO,1690,-0008,092.2,.150,025.0,026.3,N9100.0,W11760.0,120640\r\n';
+    const result = plugin.decode({ label: 'H1', text });
+
+    expect(result.decoded).toBe(true);
+    expect(result.raw.position).toBeUndefined();
+    expect(result.raw.flight_number).toBe('WN2443');
+  });
+
   test('decodes a PLF report with \\n\\r line ends and no faults', () => {
     const text =
       'PLF 1 01DEC26 1406 N8817L SWA3053 KMHT/KMDW BCG59-U000-08E7 BCG38-0MFC-0017 L 1211 01DEC26\n\rEOR';

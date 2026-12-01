@@ -387,10 +387,12 @@ export class Label_H1_Maintenance extends DecoderPlugin {
     ResultFormatter.departureAirport(result, s.departure);
     ResultFormatter.arrivalAirport(result, s.arrival);
     ResultFormatter.timestamp(result, s.timestamp);
-    ResultFormatter.position(result, {
-      latitude: s.latitude,
-      longitude: s.longitude,
-    });
+    if (s.latitude !== undefined && s.longitude !== undefined) {
+      ResultFormatter.position(result, {
+        latitude: s.latitude,
+        longitude: s.longitude,
+      });
+    }
     ResultFormatter.altitude(result, s.altitude);
     ResultFormatter.mach(result, s.mach);
     ResultFormatter.temperature(result, String(s.static_air_temperature));

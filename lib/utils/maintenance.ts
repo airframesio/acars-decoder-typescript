@@ -528,6 +528,9 @@ export function parsePlf(text: string): {
     // Correlation lines (FRC fault reporting code, OC occurrence, PD
     // parameter data) are kept unread.
     if (trimmed === 'NCMM' || trimmed === 'EOR') continue;
+    // An FDE/MSG entry that did not read: a DB line after it is not the
+    // previous fault's.
+    if (/^(?:FDE|MSG)/.test(trimmed)) last = undefined;
     unparsed.push(trimmed);
   }
 
@@ -1309,8 +1312,9 @@ export interface SwaEngineSnapshot {
   mach: number;
   static_air_temperature: number;
   total_air_temperature: number;
-  latitude: number;
-  longitude: number;
+  /** Unset when out of range. */
+  latitude?: number;
+  longitude?: number;
   gross_weight: number;
   engines: { engine: number; values: MaintenanceParameter[] }[];
 }
@@ -1338,10 +1342,14 @@ export function parseSwaEngineSnapshot(text: string): {
     Number(d[3]),
   );
   if (isNaN(timestamp)) return null;
-  const degrees = (sign: string, deg: string, min: string) =>
-    ((sign === 'S' || sign === 'W' ? -1 : 1) *
-      Math.round((Number(deg) + Number(min) / 60) * 1000)) /
-    1000;
+  const degrees = (sign: string, deg: string, min: string) => {
+    const v = Number(deg) + Number(min) / 60;
+    const limit = sign === 'N' || sign === 'S' ? 90 : 180;
+    if (!(Number(min) >= 0 && Number(min) < 60) || v > limit) return undefined;
+    return (
+      ((sign === 'S' || sign === 'W' ? -1 : 1) * Math.round(v * 1000)) / 1000
+    );
+  };
   const snapshot: SwaEngineSnapshot = {
     report: h[1],
     ship: h[2],
@@ -1911,7 +1919,8 @@ export function parseMaintenanceDownlink(text: string): {
   if (!sent || isNaN(monthNumber(sent[3]))) return null;
   downlink.day = Number(sent[2]);
   downlink.month = monthNumber(sent[3]);
-  downlink.time = `${sent[4]}${sent[5]}`;
+  if (isHhmmss(`${sent[4]}${sent[5]}00`))
+    downlink.time = `${sent[4]}${sent[5]}`;
   unparsed.push(sent[6]);
   const faults: MaintenanceFault[] = [];
   let entry: { system: string; date: string; time: string } | undefined;
