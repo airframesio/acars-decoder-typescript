@@ -8,6 +8,7 @@ import { RunwayLandingData } from '../types/runway_landing_data';
 import { TrackPoint } from '../types/track_point';
 import { Wind } from '../types/wind';
 import { Loadsheet } from './loadsheet';
+import { CpdlcRaw } from './fans_cpdlc';
 
 /**
  * Class to format the results of common fields
@@ -1096,6 +1097,49 @@ export class ResultFormatter {
         code,
         label,
         value,
+      });
+    }
+  }
+
+  static cpdlc(decodeResult: DecodeResult, cpdlc: CpdlcRaw) {
+    decodeResult.raw.cpdlc = cpdlc;
+    const items = decodeResult.formatted.items;
+    items.push({
+      type: 'cpdlc_kind',
+      code: 'CPDLC',
+      label: 'CPDLC',
+      value: `${cpdlc.application} (${cpdlc.direction})`,
+    });
+    if (cpdlc.min !== undefined) {
+      items.push({
+        type: 'cpdlc_min',
+        code: 'MIN',
+        label: 'Message ID',
+        value: `${cpdlc.min}`,
+      });
+    }
+    if (cpdlc.mrn !== undefined) {
+      items.push({
+        type: 'cpdlc_mrn',
+        code: 'MRN',
+        label: 'Reference',
+        value: `${cpdlc.mrn}`,
+      });
+    }
+    if (cpdlc.timestamp) {
+      items.push({
+        type: 'cpdlc_timestamp',
+        code: 'TIME',
+        label: 'Timestamp',
+        value: cpdlc.timestamp,
+      });
+    }
+    for (const e of cpdlc.elements) {
+      items.push({
+        type: 'cpdlc_element',
+        code: e.id,
+        label: e.id,
+        value: e.text,
       });
     }
   }

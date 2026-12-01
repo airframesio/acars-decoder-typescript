@@ -73,6 +73,7 @@ const pluginClasses = [
   Plugins.Label_4T_PSHBK,
   Plugins.Label_4T_ATD_ARV,
   Plugins.Label_B6_Forwardslash,
+  Plugins.Arinc622Cpdlc,
   Plugins.Label_H1_76401,
   Plugins.Label_H1_A02,
   Plugins.Label_H1_ATIS,
