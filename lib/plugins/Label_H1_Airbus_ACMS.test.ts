@@ -36,11 +36,47 @@ describe('Label H1 Airbus ACMS reports', () => {
     expect(result.raw.maintenance).toEqual({
       family: 'airbus_acms',
       report: 'REP019',
+      serial: '016940',
       name: 'Airbus ACMS Report 019',
       aircraft_type: 'A320',
       part: 1,
       parts: 1,
     });
+    // The TB field and REP counters are kept, then the whole body.
+    expect(result.remaining.text).toBe(
+      'TB000000,00,00,1/CCG-EUYN,NOV30,204904,EGLL,EHAM,0048/C0TIA050BA210101/' +
+        'C171,16001,8100,50,0011,0,1100,48,X/CE0093,08359,250,439,6295,324,I21A21',
+    );
+  });
+
+  test('reads the A350 H01 date and time as an absolute time', () => {
+    const text =
+      'A350,000354,1,1,TB000000/REP035,01,02;H01,035,01,02,4000,00066,.F-HREV,3,0,08,12,19,06,58,42,071/' +
+      'H02,KSFO LFPO,FBU711  ,';
+    const result = plugin.decode({ label: 'H1', text });
+
+    expect(result.decoded).toBe(true);
+    expect(result.raw.tail).toBe('F-HREV');
+    expect(result.raw.day).toBe(8);
+    expect(result.raw.month).toBe(12);
+    expect(result.raw.message_timestamp).toBe(
+      Date.UTC(2019, 11, 8, 6, 58, 42) / 1000,
+    );
+    expect(result.raw.departure_icao).toBe('KSFO');
+    expect(result.raw.arrival_icao).toBe('LFPO');
+    expect(result.raw.flight_number).toBe('FBU711');
+  });
+
+  test('reads the CC block when a wildcard plugin would also accept the body', () => {
+    const text =
+      'A320,016940,1,1,TB000000/REP019,00,00,1/CCG-EUYN,NOV30,204904,EGLL,EHAM,0048/' +
+      'LOADSHEET FINAL 1359 EDNO1';
+    const result = decoder.decode({ label: 'H1', text });
+
+    expect(result.decoder.name).toBe('label-h1-airbus-acms');
+    expect(result.raw.tail).toBe('G-EUYN');
+    expect(result.raw.departure_icao).toBe('EGLL');
+    expect(result.raw.loadsheet).toBeUndefined();
   });
 
   test('reads a CC block without time or airports', () => {
@@ -93,7 +129,7 @@ describe('Label H1 Airbus ACMS reports', () => {
     expect(result.decoder.decodeLevel).toBe('partial');
     expect(result.raw.maintenance).toEqual({
       family: 'airbus_acms',
-      report: '',
+      serial: '021092',
       name: 'Airbus ACMS Report (part 2 of 2)',
       aircraft_type: 'A321',
       part: 2,

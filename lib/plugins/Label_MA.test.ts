@@ -26,7 +26,9 @@ describe('Label_MA', () => {
     const decodeResult = plugin.decode(message);
 
     expect(decodeResult.decoded).toBe(true);
-    expect(decodeResult.decoder.decodeLevel).toBe('full');
+    // The envelope is read in full; the ACMS rows inside are not, so the
+    // result takes the inner level.
+    expect(decodeResult.decoder.decodeLevel).toBe('partial');
     expect(decodeResult.formatted.description).toBe('Unknown');
     expect(decodeResult.raw.label).toBe('H1');
     expect(decodeResult.raw.sublabel).toBe('DF');
@@ -37,6 +39,12 @@ describe('Label_MA', () => {
     expect(decodeResult.raw.flight_number).toBe('FBU711');
     expect(decodeResult.raw.departure_icao).toBe('KSFO');
     expect(decodeResult.raw.arrival_icao).toBe('LFPO');
+    // H01 is DD,MM,YY,hh,mm,ss: 08,12,19,06,58,42.
+    expect(decodeResult.raw.day).toBe(8);
+    expect(decodeResult.raw.month).toBe(12);
+    expect(decodeResult.raw.message_timestamp).toBe(
+      Date.UTC(2019, 11, 8, 6, 58, 42) / 1000,
+    );
     expect(decodeResult.remaining.text).toContain('H01,035,01,02');
     expect(decodeResult.formatted.items.length).toBe(11);
   });
@@ -64,7 +72,8 @@ describe('Label_MA', () => {
     const decodeResult = plugin.decode(message);
 
     expect(decodeResult.decoded).toBe(true);
-    expect(decodeResult.decoder.decodeLevel).toBe('full');
+    // Label 80 reads the header and leaves the free text, so this is partial.
+    expect(decodeResult.decoder.decodeLevel).toBe('partial');
     expect(decodeResult.formatted.description).toBe('Unknown');
     expect(decodeResult.raw.label).toBe('80');
     expect(decodeResult.raw.sublabel).toBeUndefined();

@@ -191,6 +191,14 @@ export interface RawFields {
 
   /** Maintenance or engine monitoring report (Label_H1_Maintenance, Label_H1_Airbus_ACMS). */
   maintenance?: MaintenanceReport;
+  /** File name of a maintenance report (MDC `.ETD`, ACMF `.CSV`). */
+  report_file?: string;
+  /** MDC leg counter. */
+  leg?: string;
+  /** ACMF application, version and software version. */
+  software_version?: string;
+  /** Engine position a GE engine report is for. */
+  engine_position?: number;
 
   // Allow plugin-specific fields
   [key: string]: unknown;

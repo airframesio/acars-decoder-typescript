@@ -1,18 +1,26 @@
 import { DateTimeUtils } from '../DateTimeUtils';
 import { DecoderPlugin } from '../DecoderPlugin';
 import { DecodeResult, Message, Options } from '../DecoderPluginInterface';
-import { MaintenanceReport, monthNumber } from '../utils/maintenance';
+import { MaintenanceReport, monthNumber, utcEpoch } from '../utils/maintenance';
 import { ResultFormatter } from '../utils/result_formatter';
 import { reportItems } from './Label_H1_Maintenance';
 
 // A320,016354,1,1,TB000000/REP021,00,00,4/<body>
 // Aircraft type, report serial, part, parts, a fixed TB field, then the
-// report number and three fields whose meaning is not known. Later parts of a
+// report number and three fields whose meaning is not known (kept in
+// `remaining`). Later parts of a
 // multi-part report carry no REP block. A350 reports end the REP block with
 // `;` and carry H01/H02 blocks instead of CC:
 //   A350,000354,1,1,TB000000/REP035,01,02;H01,035,01,02,4000,00066,.F-HREV,3,0,08,12,19,06,58,42,071/H02,KSFO LFPO,FBU711  ,...
 const HEADER =
   /^(A3[0-9A-Z]{2}),(\d{6}),(\d),(\d),([A-Z0-9]{8})\/(?:REP(\d{3}),(\d\d),(\d\d)(?:,(\d)\/|;))?/;
+
+/**
+ * Plugins whose formats appear as Airbus ACMS bodies. Other plugins that
+ * happen to accept a body (wildcards such as C-Band, ARINC 702 or Loadsheet)
+ * are not used: the CC block is read instead.
+ */
+const INNER_PLUGINS = new Set(['label-h1-76401']);
 
 const TYPES = [
   'A318',
@@ -62,11 +70,16 @@ export class Label_H1_Airbus_ACMS extends DecoderPlugin {
     }
     const report: MaintenanceReport = {
       family: 'airbus_acms',
-      report: h[6] ? `REP${h[6]}` : '',
+      ...(h[6] ? { report: `REP${h[6]}` } : {}),
+      serial: h[2],
       aircraft_type: h[1],
       part: Number(h[3]),
       parts: Number(h[4]),
     };
+    // The TB field and the REP block counters are not named fields yet.
+    const headerRest = [h[5], h[7], h[8], h[9]]
+      .filter((v) => v !== undefined)
+      .join(',');
     let body = message.text.substring(h[0].length);
     // A few reports repeat the REP block at the start of the body.
     body = body.replace(/^REP\d{3}\//, '');
@@ -79,7 +92,10 @@ export class Label_H1_Airbus_ACMS extends DecoderPlugin {
       reportItems(result, report);
       result.raw = { ...result.raw, ...inner.raw, maintenance: report };
       result.formatted.items.push(...inner.formatted.items);
-      result.remaining = inner.remaining;
+      result.remaining = { text: headerRest };
+      if (inner.remaining.text) {
+        ResultFormatter.unknown(result, inner.remaining.text, '/');
+      }
       this.setDecodeLevel(
         result,
         true,
@@ -104,6 +120,7 @@ export class Label_H1_Airbus_ACMS extends DecoderPlugin {
 
     this.headerBlock(result, body);
     reportItems(result, report);
+    ResultFormatter.unknown(result, headerRest, '/');
     ResultFormatter.unknown(result, body, '/');
     this.setDecodeLevel(result, true, 'partial');
     return result;
@@ -124,7 +141,7 @@ export class Label_H1_Airbus_ACMS extends DecoderPlugin {
         { label: message.label, text },
         options,
       );
-      if (inner.decoded) return inner;
+      if (inner.decoded && INNER_PLUGINS.has(inner.decoder.name)) return inner;
     }
     return undefined;
   }
@@ -142,12 +159,19 @@ export class Label_H1_Airbus_ACMS extends DecoderPlugin {
     if (h01) {
       // DD,MM,YY,hh,mm,ss after the tail.
       ResultFormatter.tail(result, h01[1]);
-      ResultFormatter.month(result, Number(h01[3]));
-      ResultFormatter.day(result, Number(h01[2]));
-      ResultFormatter.timestamp(
-        result,
-        DateTimeUtils.convertHHMMSSToTod(`${h01[5]}${h01[6]}${h01[7]}`),
+      const ts = utcEpoch(
+        Number(h01[4]),
+        Number(h01[3]),
+        Number(h01[2]),
+        Number(h01[5]),
+        Number(h01[6]),
+        Number(h01[7]),
       );
+      if (!isNaN(ts)) {
+        ResultFormatter.month(result, Number(h01[3]));
+        ResultFormatter.day(result, Number(h01[2]));
+        ResultFormatter.timestamp(result, ts);
+      }
       const h02 = /\/H02,([A-Z]{4}) ([A-Z]{4}),([A-Z0-9]+)\s*,/.exec(body);
       if (h02) {
         ResultFormatter.departureAirport(result, h02[1]);

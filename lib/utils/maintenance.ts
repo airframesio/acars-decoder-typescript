@@ -55,8 +55,13 @@ export type MaintenanceFamily =
 
 export interface MaintenanceReport {
   family: MaintenanceFamily;
-  /** Report id as sent: `REP019`, `ENGINE TREND`, `ACM230`, `TOF`... */
-  report: string;
+  /**
+   * Report id as sent: `REP019`, `ENGINE TREND`, `ACM230`, `TOF`... Absent
+   * on later parts of an Airbus report, which carry no REP block.
+   */
+  report?: string;
+  /** Serial of this copy of the report (Airbus `016940`). */
+  serial?: string;
   /** Human name of the report, when known. */
   name?: string;
   /** Aircraft type or model when the header carries it (`A321`, `737789`). */
@@ -173,6 +178,11 @@ export function utcEpoch(
   return ms / 1000;
 }
 
+/** True for a valid HHMMSS clock. */
+export function isHhmmss(value: string): boolean {
+  return /^(?:[01]\d|2[0-3])[0-5]\d[0-5]\d$/.test(value);
+}
+
 /** The ATA chapter name for a code or a number starting with the chapter. */
 export function ataSystem(chapter: string | undefined): string | undefined {
   return chapter ? ATA_CHAPTERS[chapter] : undefined;
@@ -204,7 +214,6 @@ export function faultSummary(fault: MaintenanceFault): string {
 /** Header fields of an MDC page. */
 export interface MdcHeader {
   report: string;
-  write_option?: string;
   filename?: string;
   time?: string;
   /** `30Nov2026` */
@@ -240,6 +249,7 @@ export function parseMdc(text: string): {
     return null;
   }
   const header: MdcHeader = { report: title ? title[1] : '' };
+  const headerLines: string[] = [];
   if (title) i++;
   for (; i < lines.length; i++) {
     const kv =
@@ -247,10 +257,11 @@ export function parseMdc(text: string): {
         lines[i],
       );
     if (!kv) break;
-    if (kv[1] === 'WRITE OPTION') header.write_option = kv[2];
-    else if (kv[1] === 'FILENAME') header.filename = kv[2];
+    if (kv[1] === 'FILENAME') header.filename = kv[2];
     else if (kv[1] === 'TIME') header.time = kv[2];
     else if (kv[1] === 'DATE') header.date = kv[2];
+    // Write option and part numbers are not named fields yet.
+    else headerLines.push(`${kv[1]}: ${kv[2]}`);
   }
 
   const report: MaintenanceReport = {
@@ -261,11 +272,12 @@ export function parseMdc(text: string): {
   if (page) report.part = Number(page[1]);
   const faults: MaintenanceFault[] = [];
   const parameters: MaintenanceParameter[] = [];
-  const unparsed: string[] = [];
+  const unparsed: string[] = [...headerLines];
   let leg: string | undefined;
   let fault: MaintenanceFault | undefined;
   // Lines of the current fault entry after its ATA line: LRU, status,
-  // message. Diagnostic data that follows is not read.
+  // message. The INTERMITNT/flight/phase line and the diagnostic data that
+  // follow are kept unread.
   let faultLine = 0;
   let inDiagnostics = false;
 
@@ -303,31 +315,39 @@ export function parseMdc(text: string): {
         inDiagnostics = true;
         continue;
       }
-      if (inDiagnostics) continue;
+      if (inDiagnostics) {
+        // Column titles of the diagnostic block carry no value.
+        if (!/^\s*(LRU DIAGNOSTIC DATA|LRU NAME\s+DATA)\s*$/.test(line)) {
+          unparsed.push(line.trim());
+        }
+        continue;
+      }
       if (faultLine === 1) {
+        faultLine++;
+        // LRU, component id (kept unread) and date.
         const lru = MDC_LRU.exec(line);
         if (lru) {
           fault.lru = lru[1];
+          if (lru[2]) unparsed.push(lru[2]);
           if (lru[3]) fault.date = lru[3];
+          continue;
         }
+      } else if (faultLine === 2) {
         faultLine++;
-        continue;
-      }
-      if (faultLine === 2) {
+        // Status, leg (kept unread) and time.
         const status = MDC_STATUS.exec(line);
         if (status) {
           fault.status = status[1];
+          if (status[2]) unparsed.push(status[2]);
           if (status[3]) fault.time = status[3];
+          continue;
         }
+      } else if (faultLine === 3) {
         faultLine++;
-        continue;
-      }
-      if (faultLine === 3) {
         fault.description = line.trim();
-        faultLine++;
         continue;
       }
-      // INTERMITNT / flight / phase line and anything else in the entry.
+      unparsed.push(line.trim());
       continue;
     }
     if (
@@ -401,6 +421,9 @@ export function parsePlf(text: string): {
     arrival: h[10],
   };
   if (h[6]) header.airline = h[6];
+  // Software part numbers and the leg status after the route are not named
+  // fields yet.
+  const trailer = h[11].trim();
   const timestamp = utcEpoch(
     Number(h[4]),
     monthNumber(h[3]),
@@ -411,6 +434,7 @@ export function parsePlf(text: string): {
 
   const faults: MaintenanceFault[] = [];
   const unparsed: string[] = [];
+  if (trailer) unparsed.push(trailer);
   let last: MaintenanceFault | undefined;
   for (const line of lines.slice(1)) {
     const trimmed = line.trim();
@@ -429,6 +453,8 @@ export function parsePlf(text: string): {
         date: m[4],
       };
       faults.push(last);
+      // Flight phase, class and flags after the date: not named yet.
+      if (m[5].trim()) unparsed.push(m[5].trim());
       continue;
     }
     const db = /^DB (.*)$/.exec(trimmed);
@@ -436,15 +462,10 @@ export function parsePlf(text: string): {
       if (last && db[1].trim().length > 0) last.lru = db[1].trim();
       continue;
     }
+    // The NCMM "not correlated" divider and the end marker carry nothing.
     // Correlation lines (FRC fault reporting code, OC occurrence, PD
-    // parameter data), the NCMM "not correlated" divider and the end marker.
-    if (
-      /^(FRC|OC|PD)\b/.test(trimmed) ||
-      trimmed === 'NCMM' ||
-      trimmed === 'EOR'
-    ) {
-      continue;
-    }
+    // parameter data) are kept unread.
+    if (trimmed === 'NCMM' || trimmed === 'EOR') continue;
     unparsed.push(trimmed);
   }
 
@@ -473,7 +494,9 @@ export function parseFdeList(text: string): {
 } | null {
   const lines = reportLines(text);
   const h = /^FDE(\d{6})(\d\d)(\d\d)(\S*)\s*$/.exec(lines[0]);
-  if (!h) return null;
+  if (!h || !isHhmmss(h[1])) return null;
+  if (Number(h[2]) < 1 || Number(h[2]) > 12) return null;
+  if (Number(h[3]) < 1 || Number(h[3]) > 31) return null;
   const faults: MaintenanceFault[] = [];
   const unparsed: string[] = [];
   for (const line of lines.slice(1)) {
@@ -506,7 +529,10 @@ export function parseFdeList(text: string): {
 //   B03A\r\nAPM     N47569          UAL1385 KIADKLAX011226070620,737789     ,BCG3AL2000002,.776,,448.8,269.2,,,-26.68,,,33989,,,168073,,,2592,2598,,, 84.76, 84.77
 //   APM    3 A6-BLL         ETD871  VHHHOMAA301126152650,\r\n,70990054,.847,,,309.7,,, -3.67,,,32000,,,457817,,,6751,6686,,,\r\n 87.93, 87.94,,,...
 // The value positions were checked against each other: TAT and Mach give an
-// ISA-like static temperature at the reported altitude, TAS matches Mach.
+// ISA-like static temperature at the reported altitude, TAS matches Mach. In
+// this layout weights are pounds, speeds knots, fuel flow pounds per hour and
+// N1 percent (gross weights of 168,073 on a 737 MAX 9 and 457,817 on a 777
+// only fit pounds). Columns not read here stay in `rest`.
 // ---------------------------------------------------------------------------
 
 export interface ApmSnapshot {
@@ -526,8 +552,9 @@ export interface ApmSnapshot {
   total_air_temperature?: number;
   altitude?: number;
   gross_weight?: number;
-  fuel_flow?: number[];
-  n1?: number[];
+  /** Per engine, numbered from 1. */
+  fuel_flow?: { engine: number; value: number }[];
+  n1?: { engine: number; value: number }[];
   latitude?: number;
   longitude?: number;
 }
@@ -556,21 +583,42 @@ export function parseApm(text: string): {
     const v = (f[i] ?? '').trim();
     return v.length > 0 && /^[-+]?\d*\.?\d+$/.test(v) ? Number(v) : undefined;
   };
+  const used = new Set<number>();
   const model = (f[0] ?? '').trim();
-  if (model) snapshot.model = model;
-  const set = <K extends keyof ApmSnapshot>(key: K, v: ApmSnapshot[K]) => {
-    if (v !== undefined) snapshot[key] = v;
+  if (model) {
+    snapshot.model = model;
+    used.add(0);
+  }
+  const set = <K extends keyof ApmSnapshot>(
+    key: K,
+    i: number,
+    v: ApmSnapshot[K],
+  ) => {
+    if (v !== undefined) {
+      snapshot[key] = v;
+      used.add(i);
+    }
   };
-  set('mach', num(2));
-  set('true_airspeed', num(4));
-  set('calibrated_airspeed', num(5));
-  set('total_air_temperature', num(8));
-  set('altitude', num(11));
-  set('gross_weight', num(14));
-  const ff = [num(17), num(18)].filter((v): v is number => v !== undefined);
-  if (ff.length > 0) snapshot.fuel_flow = ff;
-  const n1 = [num(21), num(22)].filter((v): v is number => v !== undefined);
-  if (n1.length > 0) snapshot.n1 = n1;
+  set('mach', 2, num(2));
+  set('true_airspeed', 4, num(4));
+  set('calibrated_airspeed', 5, num(5));
+  set('total_air_temperature', 8, num(8));
+  set('altitude', 11, num(11));
+  set('gross_weight', 14, num(14));
+  const perEngine = (columns: number[]) => {
+    const values: { engine: number; value: number }[] = [];
+    columns.forEach((c, i) => {
+      const value = num(c);
+      if (value === undefined) return;
+      values.push({ engine: i + 1, value });
+      used.add(c);
+    });
+    return values.length > 0 ? values : undefined;
+  };
+  // Columns 19 and 20 sit between fuel flow and N1 and are not read: no
+  // four-engine sample has shown whether they are engines 3 and 4.
+  set('fuel_flow', 17, perEngine([17, 18]));
+  set('n1', 21, perEngine([21, 22]));
   // Position, in degrees, further on (not in every report: long ones are cut
   // at the block boundary).
   const lat = num(43);
@@ -583,8 +631,15 @@ export function parseApm(text: string): {
   ) {
     snapshot.latitude = lat;
     snapshot.longitude = lon;
+    used.add(43);
+    used.add(46);
   }
-  return { snapshot, rest: f.slice(23).join(',') };
+  // Read columns are blanked, so the rest keeps the column positions.
+  const rest = f
+    .map((v, i) => (used.has(i) ? '' : v))
+    .join(',')
+    .replace(/[,\s]+$/, '');
+  return { snapshot, rest };
 }
 
 // ---------------------------------------------------------------------------
@@ -637,7 +692,8 @@ export function parseAcmfSnapshot(text: string): {
     ),
   };
   if (phase) snapshot.phase = phase;
-  const unparsed: string[] = [];
+  // The report line repeats the file time to the second; kept unread.
+  const unparsed: string[] = [lines[1].trim()];
   for (const line of lines.slice(2)) {
     const tail = /^A\/C\s+(\S+)/.exec(line);
     if (tail) {
@@ -674,7 +730,7 @@ export interface BoeingAcmsHeader {
   arrival: string;
   /** DDMMYY */
   date: string;
-  counter: number;
+  counter: string;
   phase: string;
   /** HHMMSS */
   time: string;
@@ -705,7 +761,7 @@ export function parseBoeingAcms(text: string): {
       departure: h[6],
       arrival: h[7],
       date: h[8],
-      counter: Number(h[9]),
+      counter: h[9],
       phase: h[10],
       time: h[11],
     },
@@ -776,16 +832,23 @@ export function parseGeEngine(text: string): {
       Number(ts.substring(10, 12)),
     ),
   };
+  // A route field that is not an ICAO code stays in the rest.
+  const unread: string[] = [];
   if (/^[A-Z]{4}$/.test(m[6])) header.departure = m[6];
+  else unread.push(m[6]);
   if (/^[A-Z]{4}$/.test(m[7])) header.arrival = m[7];
+  else unread.push(m[7]);
   if (isNaN(header.timestamp)) return null;
-  return { header, rest: body.substring(m[0].length) };
+  unread.push(body.substring(m[0].length));
+  return { header, rest: unread.join(',') };
 }
 
 // ---------------------------------------------------------------------------
 // United 737 HYD and PNM reports (hydraulic and pneumatic system data).
 //   HYDN27246011226KDENCYVR10862000 4000...   tail, DDMMYY, route
 //   PNM4G941N15751120100393374152515350KIAHKDFWCRS 8925...   type, tail, route, phase
+// The phase is a 4-character field, space padded: CRS, CLMB, DESC, TOFF,
+// SCR1, SCR2. The digits between the tail and the route are not read yet.
 // United tails are six characters (N + five).
 // ---------------------------------------------------------------------------
 
@@ -818,7 +881,7 @@ export function parseUalPneumatic(text: string): {
   rest: string;
 } | null {
   const m =
-    /^PNM(?:([0-9][A-Z0-9]{3})\d)?(N[0-9A-Z]{5})([\d ]+?)([A-Z]{4})([A-Z]{4})([A-Z][A-Z0-9]{2,3})/.exec(
+    /^PNM([0-9][A-Z0-9]{4})?(N[0-9A-Z]{5})([\d ]+?)([A-Z]{4})([A-Z]{4})([A-Z][A-Z0-9 ]{3})/.exec(
       text,
     );
   if (!m) return null;
@@ -827,8 +890,8 @@ export function parseUalPneumatic(text: string): {
     tail: m[2],
     departure: m[4],
     arrival: m[5],
-    phase: m[6],
-    rest: text.substring(m[0].length),
+    phase: m[6].trim(),
+    rest: `${m[3]},${text.substring(m[0].length)}`,
   };
 }
 
@@ -845,6 +908,8 @@ export function parseUalPneumatic(text: string): {
 export interface Delta239 {
   tail: string;
   flight: string;
+  /** Six characters as sent: MMDDYY or DDMMYY depending on the fleet. */
+  date: string;
   time: string;
   latitude: number;
   longitude: number;
@@ -858,7 +923,7 @@ export interface Delta239 {
 }
 
 const DELTA_239 =
-  /^239([A-Z0-9 ]{5,6}?)(\d{4})[\d ]{6}([\d ]{6})[\d ]{3}([- \d]{5})([- \d]{6})([\d ]{3})([- \d]{3})([- \d]{3})([\d ]{3})([\d ]{3})/;
+  /^239([A-Z0-9 ]{5,6}?)(\d{4})([\d ]{6})([\d ]{6})([\d ]{3})([- \d]{5})([- \d]{6})([\d ]{3})([- \d]{3})([- \d]{3})([\d ]{3})([\d ]{3})/;
 
 export function parseDelta239(text: string): {
   report: Delta239;
@@ -868,26 +933,27 @@ export function parseDelta239(text: string): {
   if (!m) return null;
   const n = (s: string) =>
     /\d/.test(s) && /^\s*-?\d+$/.test(s) ? Number(s.trim()) : NaN;
-  const time = m[3].replace(/ /g, '0');
-  const lat = n(m[4]) / 100;
-  const lon = n(m[5]) / 100;
+  const time = m[4].replace(/ /g, '0');
+  const lat = n(m[6]) / 100;
+  const lon = n(m[7]) / 100;
   if (isNaN(lat) || isNaN(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180)
     return null;
-  if (Number(time.substring(0, 2)) > 23 || Number(time.substring(2, 4)) > 59)
-    return null;
+  if (!isHhmmss(time)) return null;
   const report: Delta239 = {
     tail: m[1].trim(),
     flight: m[2],
+    date: m[3],
     time,
     latitude: lat,
     longitude: lon,
-    flight_level: n(m[6]),
-    total_air_temperature: n(m[7]),
-    static_air_temperature: n(m[8]),
-    wind_direction: n(m[9]),
-    wind_speed: n(m[10]),
+    flight_level: n(m[8]),
+    total_air_temperature: n(m[9]),
+    static_air_temperature: n(m[10]),
+    wind_direction: n(m[11]),
+    wind_speed: n(m[12]),
   };
-  let rest = text.substring(m[0].length);
+  // The three characters after the time are not read yet.
+  let rest = `${m[5]},${text.substring(m[0].length)}`;
   const route = /([A-Z]{4})([A-Z]{4})\s*$/.exec(rest);
   if (route) {
     report.departure = route[1];

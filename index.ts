@@ -8,3 +8,9 @@ export type {
   LoadsheetKind,
   LoadsheetStatus,
 } from './lib/utils/loadsheet';
+export type {
+  MaintenanceFault,
+  MaintenanceFamily,
+  MaintenanceParameter,
+  MaintenanceReport,
+} from './lib/utils/maintenance';

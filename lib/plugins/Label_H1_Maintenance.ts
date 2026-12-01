@@ -119,7 +119,12 @@ export class Label_H1_Maintenance extends DecoderPlugin {
     ResultFormatter.arrivalAirport(result, plf.header.arrival);
     if (!isNaN(plf.timestamp)) ResultFormatter.timestamp(result, plf.timestamp);
     reportItems(result, plf.report);
-    remaining(result, plf.unparsed);
+    // The airline code before the tail is IATA, which several airlines
+    // share, so it is kept unread rather than published.
+    remaining(result, [
+      ...(plf.header.airline ? [plf.header.airline] : []),
+      ...plf.unparsed,
+    ]);
     return true;
   }
 
@@ -190,20 +195,25 @@ export class Label_H1_Maintenance extends DecoderPlugin {
         unit: 'KT',
       });
     }
-    s.fuel_flow?.forEach((v, i) =>
+    // Pounds per hour and percent in this layout (see parseApm).
+    s.fuel_flow?.forEach((f) =>
       report.parameters!.push({
-        name: `ENG ${i + 1} FUEL FLOW`,
-        value: v,
+        name: `ENG ${f.engine} FUEL FLOW`,
+        value: f.value,
         unit: 'LB/HR',
       }),
     );
-    s.n1?.forEach((v, i) =>
-      report.parameters!.push({ name: `ENG ${i + 1} N1`, value: v, unit: '%' }),
+    s.n1?.forEach((f) =>
+      report.parameters!.push({
+        name: `ENG ${f.engine} N1`,
+        value: f.value,
+        unit: '%',
+      }),
     );
     if (report.parameters!.length === 0) delete report.parameters;
     reportItems(result, report);
     if (apm.rest.replace(/[,\s]/g, '').length > 0) {
-      ResultFormatter.unknown(result, apm.rest.trim(), ',');
+      ResultFormatter.unknown(result, apm.rest, ',');
     }
     return true;
   }
@@ -266,7 +276,13 @@ export class Label_H1_Maintenance extends DecoderPlugin {
       name: phase ? `ACMS ${h.report} ${phase}` : `ACMS ${h.report}`,
       phase: h.phase,
     });
-    ResultFormatter.unknown(result, acms.rest, ',');
+    // Format version, report variant and counter are not named fields yet.
+    ResultFormatter.unknown(
+      result,
+      `${h.version},${h.variant},${h.counter}`,
+      ',',
+    );
+    if (acms.rest) ResultFormatter.unknown(result, acms.rest, ',');
     return true;
   }
 
@@ -309,9 +325,10 @@ export class Label_H1_Maintenance extends DecoderPlugin {
     ResultFormatter.tail(result, hyd.tail);
     ResultFormatter.departureAirport(result, hyd.departure);
     ResultFormatter.arrivalAirport(result, hyd.arrival);
-    // DDMMYY, no time.
+    // DDMMYY, no time. The year has no field without a time; it is kept.
     ResultFormatter.day(result, Number(hyd.date.substring(0, 2)));
     ResultFormatter.month(result, Number(hyd.date.substring(2, 4)));
+    ResultFormatter.unknown(result, hyd.date.substring(4, 6), ',');
     reportItems(result, {
       family: 'ual_hydraulic',
       report: 'HYD',
@@ -362,7 +379,13 @@ export class Label_H1_Maintenance extends DecoderPlugin {
     if (!isNaN(r.static_air_temperature)) {
       ResultFormatter.temperature(result, String(r.static_air_temperature));
     }
-    ResultFormatter.wind(result, r.wind_direction, r.wind_speed);
+    if (
+      /^([0-2]\d\d|3[0-5]\d|360)$/.test(
+        String(r.wind_direction).padStart(3, '0'),
+      )
+    ) {
+      ResultFormatter.wind(result, r.wind_direction, r.wind_speed);
+    }
     if (r.departure) ResultFormatter.departureAirport(result, r.departure);
     if (r.arrival) ResultFormatter.arrivalAirport(result, r.arrival);
     reportItems(result, {
@@ -370,6 +393,8 @@ export class Label_H1_Maintenance extends DecoderPlugin {
       report: '239',
       name: 'Delta 239 Report',
     });
+    // The date's day/month order differs by fleet, so it is kept unread.
+    ResultFormatter.unknown(result, r.date.trim(), ',');
     ResultFormatter.unknown(result, d.rest.trim(), ',');
     return true;
   }

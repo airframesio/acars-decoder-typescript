@@ -49,7 +49,11 @@ describe('Label H1 maintenance reports', () => {
         { name: 'L OIL PRESSURE', value: 67, unit: 'PSI' },
       ],
     });
-    expect(result.remaining.text).toBe('L FUEL FLOW               1');
+    // Header lines without a named field are kept, as is the cut line.
+    expect(result.remaining.text).toBe(
+      'WRITE OPTION: ACARS AUTO\nMDC APPLICATION PN: 832-6207-426\n' +
+        'MDC TABLES PN: 810-0042-115\nL FUEL FLOW               1',
+    );
   });
 
   test('decodes MDC service messages with their ATA chapter, LRU and status', () => {
@@ -70,7 +74,22 @@ describe('Label H1 maintenance reports', () => {
     const result = plugin.decode({ label: 'H1', text });
 
     expect(result.decoded).toBe(true);
-    expect(result.decoder.decodeLevel).toBe('full');
+    // Component ids, legs, the INTERMITNT line and diagnostic data are kept.
+    expect(result.decoder.decodeLevel).toBe('partial');
+    expect(result.remaining.text).toBe(
+      [
+        'WRITE OPTION: CURRENT LEG',
+        'MDC APPLICATION PN: 832-6207-426',
+        'MDC TABLES PN: 810-0042-115',
+        'A164',
+        '05735',
+        'INTERMITNT: 0   FN5358     AIR',
+        '350  NWS ECU              000401',
+        'B04',
+        '05735',
+        'INTERMITNT: 0   FN5358     AIR',
+      ].join('\n'),
+    );
     expect(result.raw.maintenance?.faults).toEqual([
       {
         kind: 'fault',
@@ -113,7 +132,10 @@ describe('Label H1 maintenance reports', () => {
     const result = plugin.decode({ label: 'H1', text });
 
     expect(result.decoded).toBe(true);
-    expect(result.decoder.decodeLevel).toBe('full');
+    expect(result.decoder.decodeLevel).toBe('partial');
+    expect(result.remaining.text).toBe(
+      'QR\nBCG47-45LD-0080 C L 0457 01DEC26\nER I 3 PL\nFRC 35322\nES H PL\nOC 1443 01DEC26 : - -',
+    );
     expect(result.formatted.description).toBe('Present Leg Faults');
     expect(result.raw.tail).toBe('A7-BIA');
     expect(result.raw.flight_number).toBe('QTR51F');
@@ -208,6 +230,10 @@ describe('Label H1 maintenance reports', () => {
     expect(result.raw.altitude).toBe(33989);
     expect(result.raw.total_air_temperature).toBe(-26.68);
     expect(result.raw.gross_weight).toBe(168073);
+    // Columns that are not read stay in place; read ones are blanked.
+    expect(result.remaining.text).toBe(
+      ',BCG3AL2000002,,,,,,,,,,,,,,,,,,,,,,,, 2.8,352.7,,,0,0,,0,0,,0,0,0,0,0,0,,,,,,,,,-101.59,,, -7.3',
+    );
     expect(result.raw.maintenance).toEqual({
       family: 'apm',
       report: 'APM',
@@ -234,11 +260,26 @@ describe('Label H1 maintenance reports', () => {
     expect(result.raw.airspeed).toBeUndefined();
     expect(result.raw.altitude).toBe(32000);
     expect(result.raw.maintenance?.part).toBe(3);
+    expect(result.remaining.text).toBe(
+      ',70990054,,,,,,,,,,,,,,,,,,,,,,,,  1.458,429.6',
+    );
     expect(result.raw.maintenance?.parameters?.[0]).toEqual({
       name: 'CAS',
       value: 309.7,
       unit: 'KT',
     });
+  });
+
+  test('numbers APM engine values by their column, not by position in a list', () => {
+    const text =
+      'APM     N47569          UAL1385 KIADKLAX011226070620,737789,,.776,,,,,,,,,,,,,,,,2598,,,,84.77\r\n';
+    const result = plugin.decode({ label: 'H1', text });
+
+    expect(result.decoded).toBe(true);
+    expect(result.raw.maintenance?.parameters).toEqual([
+      { name: 'ENG 2 FUEL FLOW', value: 2598, unit: 'LB/HR' },
+      { name: 'ENG 2 N1', value: 84.77, unit: '%' },
+    ]);
   });
 
   test('decodes an ACMF snapshot header', () => {
@@ -281,6 +322,10 @@ describe('Label H1 maintenance reports', () => {
       name: 'ACMS 221 Climb',
       phase: 'CL',
     });
+    // Format version, variant and counter are kept.
+    expect(result.remaining.text).toBe(
+      '01,A,71, 65803103EVA77P30\r\n 729011591002\r\n',
+    );
   });
 
   test('decodes GE engine reports with the tail after the airline (version 0xx)', () => {
@@ -344,8 +389,16 @@ describe('Label H1 maintenance reports', () => {
       report: 'PNM',
       name: 'Pneumatic Report',
       phase: 'SCR1',
-      aircraft_type: '4G94',
+      aircraft_type: '4G941',
     });
+    // The digits between the tail and the route are kept.
+    expect(pnm.remaining.text).toBe(
+      '12010057 733170726050,874461888674RBTL231\r\n1-00001100 36001\r\n',
+    );
+    // The year of the hydraulic report date is kept.
+    expect(hyd.remaining.text).toBe(
+      '26,10862000 40000000000004G94100   9.3 20.34 2\r\n',
+    );
   });
 
   test('decodes a Delta 239 report', () => {
@@ -368,6 +421,32 @@ describe('Label H1 maintenance reports', () => {
     expect(result.raw.wind_speed).toBe(88);
     expect(result.raw.departure_icao).toBe('KLAX');
     expect(result.raw.arrival_icao).toBe('KMEM');
+    // The date (day/month order differs by fleet) is kept, not published.
+    expect(result.raw.month).toBeUndefined();
+    expect(result.remaining.text).toBe(
+      '12 126,777,AA-528 18920\r\n 275 5400051 6385003020)',
+    );
+  });
+
+  test('rejects impossible clocks and skips an invalid wind direction', () => {
+    expect(
+      plugin.decode({
+        label: 'H1',
+        text: '239N391DA108012 126 33996777 3371-11163329-16-44278 88KLAXKMEM',
+      }).decoded,
+    ).toBe(false);
+    const wind = plugin.decode({
+      label: 'H1',
+      text: '239N391DA108012 126 33350777 3371-11163329-16-44999 88KLAXKMEM',
+    });
+    expect(wind.decoded).toBe(true);
+    expect(wind.raw.wind_direction).toBeUndefined();
+    expect(
+      plugin.decode({ label: 'H1', text: 'FDE1722401330ABZ\n' }).decoded,
+    ).toBe(false);
+    expect(
+      plugin.decode({ label: 'H1', text: 'FDE2522401130ABZ\n' }).decoded,
+    ).toBe(false);
   });
 
   test('is reached through the message decoder', () => {
@@ -395,6 +474,10 @@ describe('Label H1 maintenance reports', () => {
       expect(result.decoded).toBe(false);
       expect(result.decoder.decodeLevel).toBe('none');
       expect(result.remaining.text).toBe(text);
+      // Through the message decoder, no other plugin takes it as a
+      // maintenance report either.
+      const full = decoder.decode({ label: 'H1', text });
+      expect(full.raw.maintenance).toBeUndefined();
     }
   });
 });
