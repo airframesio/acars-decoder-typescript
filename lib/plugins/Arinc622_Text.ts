@@ -14,7 +14,7 @@ import { ResultFormatter } from '../utils/result_formatter';
 
 const AFN_NAMES: Record<AfnMessage['type'], string> = {
   contact: 'AFN Logon',
-  acknowledgement: 'AFN Logon Acknowledgement',
+  acknowledgement: 'AFN Logon Acknowledgment',
   contact_advisory: 'AFN Contact Advisory',
   response: 'AFN Contact Advisory Response',
   complete: 'AFN Contact Complete',
@@ -258,7 +258,7 @@ export class Arinc622_Text extends DecoderPlugin {
         result,
         'atc_facility',
         'ATC_FAC',
-        'ATC Centre',
+        'ATC Center',
         afn.facility,
       );
     }
