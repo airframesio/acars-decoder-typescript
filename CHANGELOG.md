@@ -18,6 +18,17 @@ All notable changes to this project will be documented in this file.
   `partial` when at least one group parsed. On 1,500 production ADS-C
   messages: 1,497 full and 3 partial (CRC failed), from 0 full before. Tested
   against fixtures shared with xng and microservice-event-digger (#604).
+- `Label_H1_Maintenance` and `Label_H1_Airbus_ACMS`: maintenance and engine
+  monitoring reports on H1 (Bombardier CRJ MDC pages, Boeing PLF present leg
+  faults, flight deck effect lists, Boeing APM snapshots, ACMF snapshot files,
+  747/777 ACMS headers, GE engine reports, United HYD/PNM, Delta 239, Airbus
+  ACMS `REPnnn` reports). Both store `raw.maintenance` (family, report, name,
+  faults, parameters) and list faults and parameters. Values not named yet
+  stay in `remaining`, so these decode as `partial`. On 1,500 production
+  maintenance messages: 76.9% partial, from 0 before; the rest are later
+  blocks of multi-block messages. The A350 ACMS report inside a label MA
+  (MIAM) message now decodes, so its `raw.text` is replaced by the decoded
+  fields (#608).
 - New raw fields: `raw.adsc` (the groups, plus `downlink` true/false/null and
   `crc_ok`), `raw.adsc_report_time` (seconds past the hour in 0.125 s steps,
   not seconds since midnight like `out_time` and the other times),
