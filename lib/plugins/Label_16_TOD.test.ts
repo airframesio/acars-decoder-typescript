@@ -125,4 +125,56 @@ describe('Label 16 Time of Day', () => {
     expect(decodeResult.formatted.description).toBe('Position Report');
     expect(decodeResult.message).toBe(message);
   });
+
+  test('decodes latitude and longitude split by a comma', () => {
+    message.text = '152936,37988,1738, 157,N 28.363,W 82.087';
+    const decodeResult = plugin.decode(message);
+
+    expect(decodeResult.decoded).toBe(true);
+    expect(decodeResult.decoder.decodeLevel).toBe('partial');
+    expect(decodeResult.raw.message_timestamp).toBe(15 * 3600 + 29 * 60 + 36);
+    expect(decodeResult.raw.altitude).toBe(37988);
+    expect(decodeResult.raw.position).toEqual({
+      latitude: 28.363,
+      longitude: -82.087,
+    });
+  });
+
+  test('decodes the flight and date lead', () => {
+    message.text = 'PC25ZE/30NOV26 15:32:30,35033,1809, 216,N 50.691 E  7.582';
+    const decodeResult = plugin.decode(message);
+
+    expect(decodeResult.decoded).toBe(true);
+    expect(decodeResult.raw.flight_number).toBe('PC25ZE');
+    expect(decodeResult.raw.day).toBe(30);
+    expect(decodeResult.raw.message_timestamp).toBe(15 * 3600 + 32 * 60 + 30);
+    expect(decodeResult.raw.position).toEqual({
+      latitude: 50.691,
+      longitude: 7.582,
+    });
+  });
+
+  test('decodes double spaces in the position', () => {
+    message.text = '000448,15990,0017,  74,N 52.926 W  2.447';
+    const decodeResult = plugin.decode(message);
+
+    expect(decodeResult.decoded).toBe(true);
+    expect(decodeResult.raw.position).toEqual({
+      latitude: 52.926,
+      longitude: -2.447,
+    });
+  });
+
+  test('decodes degrees, minutes and seconds', () => {
+    message.text = '1655,34983,6880,N 492754,W  15508';
+    const decodeResult = plugin.decode(message);
+
+    expect(decodeResult.decoded).toBe(true);
+    expect(decodeResult.decoder.decodeLevel).toBe('partial');
+    expect(decodeResult.raw.message_timestamp).toBe(16 * 3600 + 55 * 60);
+    expect(decodeResult.raw.altitude).toBe(34983);
+    expect(decodeResult.raw.position?.latitude).toBeCloseTo(49.465, 3);
+    expect(decodeResult.raw.position?.longitude).toBeCloseTo(-1.919, 3);
+    expect(decodeResult.remaining.text).toBe('6880');
+  });
 });

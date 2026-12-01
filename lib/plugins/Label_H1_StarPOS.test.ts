@@ -48,4 +48,29 @@ describe('Label H1 *POS', () => {
     expect(decodeResult.formatted.description).toBe('Position Report');
     expect(decodeResult.formatted.items.length).toBe(0);
   });
+
+  test('decodes a line break after *POS', () => {
+    message.text = '*POS\r\n12010614N6046W15225182183026596M3170419';
+    const decodeResult = plugin.decode(message);
+
+    expect(decodeResult.decoded).toBe(true);
+    expect(decodeResult.decoder.decodeLevel).toBe('partial');
+    expect(decodeResult.raw.month).toBe(12);
+    expect(decodeResult.raw.day).toBe(1);
+    expect(decodeResult.raw.message_timestamp).toBe(6 * 3600 + 14 * 60);
+    expect(decodeResult.raw.position?.latitude).toBeCloseTo(60.767, 3);
+    expect(decodeResult.raw.position?.longitude).toBeCloseTo(-152.417, 3);
+    expect(decodeResult.raw.altitude).toBe(18218);
+    expect(decodeResult.remaining.text).toBe('3026596M3170419');
+  });
+
+  test('decodes tenths of a minute', () => {
+    message.text = '*POS\r\n12010855N38066W086248183249036647M1520770';
+    const decodeResult = plugin.decode(message);
+
+    expect(decodeResult.decoded).toBe(true);
+    expect(decodeResult.raw.position?.latitude).toBeCloseTo(38.11, 3);
+    expect(decodeResult.raw.position?.longitude).toBeCloseTo(-86.4133, 3);
+    expect(decodeResult.raw.altitude).toBe(18324);
+  });
 });

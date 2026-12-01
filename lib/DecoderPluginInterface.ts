@@ -188,6 +188,9 @@ export interface RawFields {
   // (ZFW, PAX, FLT STATUS, ...), which has no `kind`.
   loadsheet?: Loadsheet | Record<string, string>;
 
+  // Crew weather request (report kind as sent, requested stations).
+  weather_request?: { kind: string; stations: string[] };
+
   // Allow plugin-specific fields
   [key: string]: unknown;
 }

@@ -17,6 +17,22 @@ export class Label_MA extends DecoderPlugin {
     decodeResult.message = message;
 
     const miamResult = MIAMCoreUtils.parse(message.text);
+    if (miamResult.decoded && miamResult.message.data.ack) {
+      const ack = miamResult.message.data.ack;
+      decodeResult.decoded = true;
+      decodeResult.formatted.description = 'MIAM Acknowledgement';
+      if (ack.tail) {
+        ResultFormatter.tail(decodeResult, ack.tail.replace('.', '').trim());
+      }
+      ResultFormatter.sequenceResponse(decodeResult, ack.msgAckNum);
+      if (ack.result === 0) {
+        decodeResult.decoder.decodeLevel = 'full';
+      } else {
+        ResultFormatter.unknown(decodeResult, `result=${ack.result}`);
+        decodeResult.decoder.decodeLevel = 'partial';
+      }
+      return decodeResult;
+    }
     if (
       miamResult.decoded &&
       miamResult.message.data &&
