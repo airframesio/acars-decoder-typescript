@@ -316,4 +316,35 @@ describe('Label H1 Airbus ACMS reports', () => {
     expect(result.decoder.decodeLevel).toBe('none');
     expect(result.remaining.text).toBe(text);
   });
+  test('decodes the slashed form', () => {
+    const text =
+      'A01/A31901,1,1/CCN712US,NOV30,151054,KCLT,KROC,2218/C106,00438,5000,XX,0000,0,0100,XX,X/CEN132,31047,287,777,1358,327,C83014/';
+    const result = plugin.decode({ label: 'H1', text });
+
+    expect(result.decoded).toBe(true);
+    expect(result.decoder.decodeLevel).toBe('partial');
+    expect(result.raw.tail).toBe('N712US');
+    expect(result.raw.departure_icao).toBe('KCLT');
+    expect(result.raw.arrival_icao).toBe('KROC');
+    expect(result.raw.flight_number).toBe('2218');
+    expect(result.raw.maintenance).toEqual({
+      family: 'airbus_acms',
+      report: 'REP001',
+      name: 'Airbus ACMS Report 001',
+      aircraft_type: 'A319',
+      part: 1,
+      parts: 1,
+    });
+  });
+
+  test('leaves slashed TRP weather reports to their plugin', () => {
+    const text =
+      'A38/A32138,1,1/C1TRP,153419,KBOS,KDFW,08,8,64238/C2421864,-0723020,282,01818,426,0318,1/';
+    expect(plugin.decode({ label: 'H1', text }).decoded).toBe(false);
+  });
+
+  test('does not read the slashed form when the report numbers differ', () => {
+    const text = 'A01/A32002,1,1/CCN112US,NOV30,231533,KSAT,KPHX,2252/';
+    expect(plugin.decode({ label: 'H1', text }).decoded).toBe(false);
+  });
 });

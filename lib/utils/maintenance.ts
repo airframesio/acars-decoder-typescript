@@ -62,7 +62,10 @@ export type MaintenanceFamily =
   | 'lru_config'
   | 'apu_start'
   | 'apu_event'
-  | 'engine_run';
+  | 'engine_run'
+  | 'cmc_parameters'
+  | 'fault_list'
+  | 'engine_report';
 
 export interface MaintenanceReport {
   family: MaintenanceFamily;
@@ -247,6 +250,9 @@ export function faultSummary(fault: MaintenanceFault): string {
   if (fault.system) parts.push(fault.system);
   if (fault.lru) parts.push(fault.lru);
   if (fault.description) parts.push(fault.description);
+  if (fault.reported_by?.length) {
+    parts.push(`reported by ${fault.reported_by.join(', ')}`);
+  }
   if (fault.status) parts.push(`(${fault.status})`);
   if (fault.code) parts.push(`[${fault.code}]`);
   if (fault.time) parts.push(`at ${fault.time}`);
@@ -1552,4 +1558,402 @@ export function parseApuStartReport(text: string): {
     if (line.trim()) unparsed.push(line.trim());
   }
   return { start, report, unparsed };
+}
+
+/**
+ * Bombardier MDC parameter lines without a page header: the later ACARS
+ * blocks of a long SYSTEM PARAMETERS or ENGINE TREND page, sent as messages
+ * of their own. Only read with five or more lines laid out as `NAME   value`
+ * (numeric or not: `NEAR`, `-------`), three of them numeric with a unit, and at
+ * least 80% of the lines in that layout, so free text with a
+ * few numbers in it is left alone.
+ */
+export function parseMdcContinuation(text: string): {
+  report: MaintenanceReport;
+  unparsed: string[];
+} | null {
+  const lines = reportLines(text);
+  // The first line is usually the end of a line cut at the block boundary
+  // (` C  `), and the last one is cut unless the text ends with a newline.
+  let start = 0;
+  if (!MDC_PARAMETER.test(lines[0])) start = 1;
+  const cut = !/[\r\n]\s*$/.test(text);
+  const end = cut ? lines.length - 1 : lines.length;
+  const parameters: MaintenanceParameter[] = [];
+  const unparsed: string[] = [];
+  if (start === 1 && lines[0].trim()) unparsed.push(lines[0].trim());
+  // Lines laid out as `NAME   value`, numeric or not (`NEAR`, `-------`).
+  const column = /^\s*[A-Z][A-Z0-9 /().+,=-]*?[A-Z0-9)]\s{2,}\S/;
+  let count = 0;
+  let columns = 0;
+  for (let i = start; i < end; i++) {
+    const line = lines[i];
+    if (line.trim().length === 0) continue;
+    count++;
+    if (column.test(line)) columns++;
+    const param = MDC_PARAMETER.exec(line);
+    if (param) {
+      parameters.push({
+        name: param[1].replace(/\s+/g, ' '),
+        value: Number(param[2]),
+        ...(param[3] ? { unit: param[3] } : {}),
+      });
+    } else {
+      unparsed.push(line.trim());
+    }
+  }
+  // MDC pages give a unit on nearly every value; Airbus ACMS pages, which
+  // look alike, give none.
+  const withUnit = parameters.filter((p) => p.unit).length;
+  if (withUnit < 3 || columns < 5 || columns * 10 < count * 8) {
+    return null;
+  }
+  if (cut && lines[end]?.trim()) unparsed.push(lines[end].trim());
+  return {
+    report: {
+      family: 'mdc',
+      name: 'MDC Report (continued)',
+      parameters,
+    },
+    unparsed,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// 701 engine reports: a fixed-width ACMF report sent by widebodies of many
+// airlines (`<701>IEG` / `<701>KER` first line).
+// ---------------------------------------------------------------------------
+
+export interface EngineReport701 {
+  tail: string;
+  flight: string;
+  departure: string;
+  arrival: string;
+  /** Seconds since the epoch, NaN when the date or time is impossible. */
+  timestamp: number;
+  altitude?: number;
+  mach?: number;
+  /** Total air temperature, degrees C. */
+  total_air_temperature?: number;
+  latitude?: number;
+  longitude?: number;
+}
+
+// Tail and flight run together (`CC-BMETAM8165`, `N785AVAVA120`): the flight
+// is the ICAO airline code and number at the end. Then `ER`, a counter (four
+// characters, not read), DDMMYY, HHMMSS, departure and arrival, digits not
+// read, `C` and a number not read.
+const ENGINE_701_ID =
+  /^ ?([A-Z0-9-]+?)([A-Z]{3}\d[0-9A-Z]{0,4}) +ER([ \d]{4})(\d\d)(\d\d)(\d\d)(\d\d)(\d\d)(\d\d)([A-Z]{4})([A-Z]{4})(\d+ ?C +\d+)\s*$/;
+
+/**
+ * Reads the header and the first data line: altitude (5), a field not read
+ * (4), Mach in thousandths (3), total air temperature in tenths (4),
+ * latitude (7) and longitude (8) in ten-thousandths of a degree. The
+ * position and temperature were checked against the route: every sample
+ * lies between its airports, and the TAT is about 30 degrees above the SAT
+ * on the fifth line, as at Mach 0.85. The other lines are not read.
+ */
+export function parseEngineReport701(text: string): {
+  engine: EngineReport701;
+  report: MaintenanceReport;
+  unparsed: string[];
+} | null {
+  const lines = reportLines(text);
+  const head = /^<701>([A-Z]{3})\s*$/.exec(lines[0]);
+  const id = ENGINE_701_ID.exec(lines[1] ?? '');
+  if (!head || !id) return null;
+  const engine: EngineReport701 = {
+    tail: id[1],
+    flight: id[2],
+    departure: id[10],
+    arrival: id[11],
+    timestamp: utcEpoch(
+      Number(id[6]),
+      Number(id[5]),
+      Number(id[4]),
+      Number(id[7]),
+      Number(id[8]),
+      Number(id[9]),
+    ),
+  };
+  const unparsed = [head[1], id[3].trim(), id[12]];
+  if (isNaN(engine.timestamp))
+    unparsed.push(`${id[4]}${id[5]}${id[6]}${id[7]}${id[8]}${id[9]}`);
+  const data = (lines[2] ?? '').replace(/^ /, '');
+  const field = (from: number, to: number) => {
+    const v = data.substring(from, to);
+    return /^ *-?\d+$/.test(v) ? Number(v) : NaN;
+  };
+  const altitude = field(0, 5);
+  const mach = field(9, 12);
+  const tat = field(12, 16);
+  const lat = field(16, 23) / 10000;
+  const lon = field(23, 31) / 10000;
+  if (
+    [altitude, mach, tat, lat, lon].every((v) => !isNaN(v)) &&
+    Math.abs(lat) <= 90 &&
+    Math.abs(lon) <= 180
+  ) {
+    engine.altitude = altitude;
+    engine.mach = mach / 1000;
+    engine.total_air_temperature = tat / 10;
+    engine.latitude = lat;
+    engine.longitude = lon;
+    unparsed.push(data.substring(5, 9).trim());
+    if (data.substring(31).trim()) unparsed.push(data.substring(31).trim());
+  } else if (data.trim()) {
+    unparsed.push(data.trim());
+  }
+  for (const line of lines.slice(3)) {
+    if (line.trim()) unparsed.push(line.trim());
+  }
+  return {
+    engine,
+    report: {
+      family: 'engine_report',
+      report: '701',
+      name: 'Engine Report <701>',
+    },
+    unparsed,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Ground-addressed maintenance traffic: requests the airline's maintenance
+// ground system uplinks to the maintenance computer (CMC/CFDIU, `CFD`) or
+// the flight data acquisition unit (ACMS, `DFD`), and the answers.
+// ---------------------------------------------------------------------------
+
+export interface MaintenanceRequest {
+  /** Ground address of the sender (`BLVBOCR`, `TLSOP7X`). */
+  ground_address: string;
+  /** Day of month and time the ground system sent it. */
+  day: number;
+  time: string;
+  /** `CFD` (maintenance computer) or `DFD` (flight data acquisition, ACMS). */
+  destination: 'CFD' | 'DFD';
+  tail: string;
+  /** Manufacturer serial number (`/MA 459I`, the last letter not read). */
+  msn?: string;
+  /** The request as sent, after its `#CF`/`#DF` sublabel. */
+  command: string;
+  /** What is asked for, where the form is known. */
+  kind?: 'real_time_parameters' | 'report' | 'parameters';
+  /** System of a real-time parameter request (`EM-FUEL-REAL`). */
+  system?: string;
+  /** Report asked for (`XRP B44 1`). */
+  report?: string;
+  /** Parameters asked for (`RQP;...;PAALT,TAT,...`). */
+  parameters?: string[];
+}
+
+const REQUEST_HEAD =
+  /^\.([A-Z0-9]{7}) (\d\d)(\d\d)(\d\d)(?: (\d+))?\r?\n\t?(CFD|DFD)\r?\n\t?AN ([A-Z0-9-]{2,8})(?:\/MA (\d+)([A-Z]))?\r?\n\t?- #(CF|DF)/;
+
+export function parseMaintenanceRequest(text: string): {
+  request: MaintenanceRequest;
+  unparsed: string[];
+} | null {
+  const h = REQUEST_HEAD.exec(text);
+  if (!h) return null;
+  if ((h[6] === 'CFD') !== (h[10] === 'CF')) return null;
+  const day = Number(h[2]);
+  const time = `${h[3]}${h[4]}`;
+  if (day < 1 || day > 31 || !/^(?:[01]\d|2[0-3])[0-5]\d$/.test(time)) {
+    return null;
+  }
+  // Long requests repeat `- #DF` where the ground system split them into
+  // blocks; the pieces join end to end.
+  const command = text
+    .substring(h[0].length)
+    .split(`- #${h[10]}`)
+    .join('')
+    .replace(/[\r\n\t]+/g, '')
+    .trim();
+  const request: MaintenanceRequest = {
+    ground_address: h[1],
+    day,
+    time,
+    destination: h[6] as 'CFD' | 'DFD',
+    tail: h[7],
+    command,
+    ...(h[8] ? { msn: h[8] } : {}),
+  };
+  const unparsed: string[] = [];
+  if (h[5]) unparsed.push(h[5]);
+  if (h[9]) unparsed.push(h[9]);
+  const realTime = /^EM-([A-Z0-9]+)-REAL$/.exec(command);
+  const report = /^XRP (\S+) (\d+)$/.exec(command);
+  if (realTime) {
+    request.kind = 'real_time_parameters';
+    request.system = realTime[1];
+  } else if (report) {
+    request.kind = 'report';
+    request.report = report[1];
+    unparsed.push(report[2]);
+  } else if (command.startsWith('RQP;')) {
+    request.kind = 'parameters';
+    const parts = command.replace(/;:?$/, '').split(';').slice(1);
+    for (const part of parts) {
+      if (part.startsWith('PA')) {
+        request.parameters = part
+          .substring(2)
+          .split(',')
+          .filter((p) => p);
+      } else {
+        unparsed.push(part);
+      }
+    }
+  } else {
+    unparsed.push(command);
+  }
+  return { request, unparsed };
+}
+
+/** A downlink to a ground address (`/BLVBOCR.` then the answer). */
+export interface MaintenanceDownlink {
+  ground_address: string;
+  /** Command acknowledged (`/BLVBOCR.OK` then `XCM 99 PMFAILC 40`). */
+  acknowledged?: string;
+  tail?: string;
+  flight?: string;
+  departure?: string;
+  arrival?: string;
+  /** Seconds since the epoch; NaN when the date or time is impossible. */
+  timestamp?: number;
+  /** Day and month of a report that carries no year (717 fault list). */
+  day?: number;
+  month?: number;
+  time?: string;
+  report?: MaintenanceReport;
+}
+
+// 747-8 CMC real-time parameter page, the answer to `#CFEM-<system>-REAL`:
+//   A RPT15 PG1  L-ELECTRICAL REAL
+//   B OE-LRI 30NOV26 2359 CHG1542 KJFK/KIAD 685-2270-012 GE-508 DC
+// then numbered rows. The B line's part number, engine and the rows are
+// not read.
+const CMC_PAGE_A = /^\s*A RPT(\d+)\s+PG(\d+)\s+L-(.+?) REAL\s*$/;
+const CMC_PAGE_B =
+  /^\s*B \.?([A-Z0-9-]{2,8}) (\d\d)([A-Z]{3})(\d\d) (\d\d)(\d\d) ([A-Z0-9]+)\s+([A-Z]{4})\/([A-Z]{4}) (\S+) (\S+)\s+([A-Z]{2})\s*$/;
+
+export function parseMaintenanceDownlink(text: string): {
+  downlink: MaintenanceDownlink;
+  unparsed: string[];
+} | null {
+  const head = /^\/([A-Z0-9]{7})\.(OK)?[ \t]*\r?\n/.exec(text);
+  if (!head) return null;
+  const lines = reportLines(text.substring(head[0].length));
+  const downlink: MaintenanceDownlink = { ground_address: head[1] };
+  const unparsed: string[] = [];
+  const rest = (from: number) => {
+    for (const line of lines.slice(from)) {
+      if (line.trim()) unparsed.push(line.trim());
+    }
+  };
+
+  if (head[2]) {
+    const command = /^(X[A-Z]{2} .*?)\s*$/.exec(lines[0]);
+    if (!command) return null;
+    downlink.acknowledged = command[1];
+    rest(1);
+    return { downlink, unparsed };
+  }
+
+  const first = lines.findIndex((l) => l.trim().length > 0);
+  if (first < 0) return null;
+  const a = CMC_PAGE_A.exec(lines[first]);
+  if (a) {
+    const b = CMC_PAGE_B.exec(lines[first + 1] ?? '');
+    if (!b) return null;
+    downlink.tail = b[1];
+    downlink.flight = b[7];
+    downlink.departure = b[8];
+    downlink.arrival = b[9];
+    downlink.timestamp = utcEpoch(
+      Number(b[4]),
+      monthNumber(b[3]),
+      Number(b[2]),
+      Number(b[5]),
+      Number(b[6]),
+    );
+    if (isNaN(downlink.timestamp)) {
+      unparsed.push(`${b[2]}${b[3]}${b[4]} ${b[5]}${b[6]}`);
+    }
+    downlink.report = {
+      family: 'cmc_parameters',
+      report: `RPT${a[1]}`,
+      name: `Real-Time Parameters: ${a[3]}`,
+      part: Number(a[2]),
+      phase: b[12],
+    };
+    unparsed.push(b[10], b[11]);
+    rest(first + 2);
+    return { downlink, unparsed };
+  }
+
+  // Boeing 717 fault list:
+  //   ACARS FAULT LIST (CURRENT LIST) PG 1
+  //   717   30NOV 1542 2968
+  //   CFDIU//30NOV//1449//6395//252//ATC-1//ATC-2//MMR-1//MMR-2
+  //   VIA-1//30NOV//1450//9451//250//DU-1 LOW BRIGHTNESS..
+  //   DU-6 LOW BRIGHTNESS..//DU-5 LOW BRIGHTNESS..
+  // Each entry is the reporting system, date, time, two numbers not read
+  // (they look like altitude and airspeed) and its faults, separated by
+  // `//` and continued on the next lines until a blank line.
+  const list = /^ACARS FAULT LIST \((.+?)\) PG (\d+)\s*$/.exec(lines[first]);
+  if (!list) return null;
+  const sent = /^(\d{3})\s+(\d\d)([A-Z]{3}) (\d\d)(\d\d) (\d+)\s*$/.exec(
+    lines[first + 1] ?? '',
+  );
+  if (!sent || isNaN(monthNumber(sent[3]))) return null;
+  downlink.day = Number(sent[2]);
+  downlink.month = monthNumber(sent[3]);
+  downlink.time = `${sent[4]}${sent[5]}`;
+  unparsed.push(sent[6]);
+  const faults: MaintenanceFault[] = [];
+  let entry: { system: string; date: string; time: string } | undefined;
+  for (const line of lines.slice(first + 2)) {
+    const l = line.trim();
+    if (l.length === 0) {
+      entry = undefined;
+      continue;
+    }
+    if (l === 'END OF RPT') continue;
+    let texts: string[];
+    const e =
+      /^([A-Z0-9-]+)\/\/(\d\d[A-Z]{3})\/\/(\d{4})\/\/(\d+)\/\/(\d+)\/\/(.*)$/.exec(
+        l,
+      );
+    if (e) {
+      entry = { system: e[1], date: e[2], time: e[3] };
+      unparsed.push(`${e[4]},${e[5]}`);
+      texts = e[6].split('//');
+    } else if (entry) {
+      texts = l.split('//');
+    } else {
+      unparsed.push(l);
+      continue;
+    }
+    for (const t of texts) {
+      if (!t.trim()) continue;
+      faults.push({
+        kind: 'fault',
+        description: t.trim(),
+        reported_by: [entry.system],
+        date: entry.date,
+        time: entry.time,
+      });
+    }
+  }
+  downlink.report = {
+    family: 'fault_list',
+    report: list[1],
+    name: `Fault List (${titleCase(list[1])})`,
+    aircraft_type: `B${sent[1]}`,
+    part: Number(list[2]),
+    ...(faults.length > 0 ? { faults } : {}),
+  };
+  return { downlink, unparsed };
 }

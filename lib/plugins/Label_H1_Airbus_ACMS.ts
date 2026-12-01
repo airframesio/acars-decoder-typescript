@@ -47,6 +47,13 @@ const WRAPPED_INNER_PLUGINS = new Set([
 const WRAPPED =
   /^(?:#[A-Z]{3})?(\d{12,30})\r?\n(?:\r?\n)?R(\d\d)\/(A3\d)(\d{3}),(\d),(\d)[ \t]*\r?\n/;
 
+// Slashed form (American, United, Delta, JetBlue, Aer Lingus):
+//   A01/A32001,1,1/CCN112US,NOV30,231533,KSAT,KPHX,2252/C106,...
+// The report number, then the aircraft type (A320, A319, A321) with the
+// report number again, part and parts. `A02` and the `C1TRP` weather
+// reports (`A38`, `A39`) are read by their own plugins.
+const SLASHED = /^A(\d\d)\/(A3\d[0-9A-Z])(\d\d),(\d),(\d)\//;
+
 const TYPES = [
   'A318',
   'A319',
@@ -90,6 +97,10 @@ export class Label_H1_Airbus_ACMS extends DecoderPlugin {
         ...'0123456789'.split(''),
         '#DFB',
         '#CFB',
+        ...Array.from(
+          { length: 100 },
+          (_, i) => `A${String(i).padStart(2, '0')}/`,
+        ),
       ],
     };
   }
@@ -98,6 +109,26 @@ export class Label_H1_Airbus_ACMS extends DecoderPlugin {
     const result = this.initResult(message, 'Airbus ACMS Report');
     let h: (string | undefined)[] | null = HEADER.exec(message.text);
     let inner_plugins = INNER_PLUGINS;
+    const s = h ? null : SLASHED.exec(message.text);
+    if (
+      s &&
+      s[1] === s[3] &&
+      /^\r?\n?C[C1][.A-Z0-9-]/.test(message.text.substring(s[0].length)) &&
+      !message.text.substring(s[0].length).startsWith('C1TRP')
+    ) {
+      // Same groups as HEADER; no serial or TB field.
+      h = [
+        s[0],
+        s[2],
+        undefined,
+        s[4],
+        s[5],
+        undefined,
+        `0${s[1]}`,
+        undefined,
+        undefined,
+      ];
+    }
     if (!h) {
       const w = WRAPPED.exec(message.text);
       if (!w || Number(w[2]) !== Number(w[4]) % 100) {

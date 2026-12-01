@@ -734,4 +734,54 @@ describe('Label H1 maintenance reports', () => {
     expect(result.raw.tail).toBe('N1234');
     expect(result.raw.flight_number).toBe('5100');
   });
+  test('decodes a 701 engine report', () => {
+    const text =
+      '<701>KER\r\n N785AVAVA120    ER 769301126094056SKBOEGLL3890948 C  3\r\n' +
+      ' 409982503843-284 243957 -573804  339 318432\r\n' +
+      '  340  390  524586    0ENGD303NOTA 2534\r\n' +
+      ' 41000-28512502843 2839-58814796 -01  24\r\nBSM5170990';
+    const result = plugin.decode({ label: 'H1', text });
+
+    expect(result.decoded).toBe(true);
+    expect(result.decoder.decodeLevel).toBe('partial');
+    expect(result.formatted.description).toBe('Engine Report');
+    expect(result.raw.tail).toBe('N785AV');
+    expect(result.raw.flight_number).toBe('AVA120');
+    expect(result.raw.departure_icao).toBe('SKBO');
+    expect(result.raw.arrival_icao).toBe('EGLL');
+    expect(result.raw.message_timestamp).toBe(1796031656);
+    expect(result.raw.position).toEqual({
+      latitude: 24.3957,
+      longitude: -57.3804,
+    });
+    expect(result.raw.altitude).toBe(40998);
+    expect(result.raw.mach).toBe(0.843);
+    expect(result.raw.total_air_temperature).toBe(-28.4);
+    expect(result.raw.maintenance).toEqual({
+      family: 'engine_report',
+      report: '701',
+      name: 'Engine Report <701>',
+    });
+    expect(result.remaining.text?.split('\n').slice(0, 4)).toEqual([
+      'KER',
+      '769',
+      '3890948 C  3',
+      '2503',
+    ]);
+  });
+
+  test('splits a 701 tail from a flight with a letter suffix', () => {
+    const text =
+      '<701>IEG\r\n TC-LLCTHY31K    ER 463301126184450LTFMKATL4604749 C  5\r\n' +
+      ' 359992803841-162 660608 -290050 -957 52069\r\n';
+    const result = plugin.decode({ label: 'H1', text });
+
+    expect(result.decoded).toBe(true);
+    expect(result.raw.tail).toBe('TC-LLC');
+    expect(result.raw.flight_number).toBe('THY31K');
+    expect(result.raw.position).toEqual({
+      latitude: 66.0608,
+      longitude: -29.005,
+    });
+  });
 });

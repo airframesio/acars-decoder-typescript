@@ -88,6 +88,7 @@ const pluginClasses = [
   Plugins.Label_H1_SWA_Track,
   Plugins.Label_H1_Maintenance,
   Plugins.Label_H1_Airbus_ACMS,
+  Plugins.Label_H1_Maintenance_Link,
   Plugins.Label_H2_02E,
   Plugins.Label_HX,
   Plugins.Label_58,
@@ -117,6 +118,10 @@ const pluginClasses = [
   // 33, 48): richer plugins first.
   Plugins.Label_B3_PDC,
   Plugins.Label_Gate_Report,
+  // Last on H1: the sublabel unwrap decodes the text again with every
+  // plugin, and headerless MDC pages have no preamble.
+  Plugins.Label_H1_DFB,
+  Plugins.Label_H1_MDC_Continuation,
 ];
 
 /**

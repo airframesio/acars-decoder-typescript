@@ -15,6 +15,7 @@ import {
   parseGeEngine,
   parseMdc,
   parseApuStartReport,
+  parseEngineReport701,
   parseLruConfig,
   parsePlf,
   parseSwaEngineSnapshot,
@@ -52,6 +53,7 @@ export class Label_H1_Maintenance extends DecoderPlugin {
         'PNM',
         'CFG',
         'APU START REPORT',
+        '<701>',
         // Delta 239 reports, Southwest engine snapshots (8X201, 7X773) and
         // CRJ MDC pages numbered `2-115`.
         ...'123456789'.split(''),
@@ -75,7 +77,8 @@ export class Label_H1_Maintenance extends DecoderPlugin {
       this.delta239(result, text) ||
       this.swaEngine(result, text) ||
       this.lruConfig(result, text) ||
-      this.apuStart(result, text);
+      this.apuStart(result, text) ||
+      this.engineReport701(result, text);
     if (!decoded) {
       return this.failUnknown(result, text, options);
     }
@@ -454,6 +457,33 @@ export class Label_H1_Maintenance extends DecoderPlugin {
     if (apu.unparsed.length > 0) {
       ResultFormatter.unknown(result, apu.unparsed.join(','), ',');
     }
+    return true;
+  }
+
+  private engineReport701(result: DecodeResult, text: string): boolean {
+    if (!text.startsWith('<701>')) return false;
+    const r = parseEngineReport701(text);
+    if (!r) return false;
+    const e = r.engine;
+    result.formatted.description = 'Engine Report';
+    ResultFormatter.tail(result, e.tail);
+    ResultFormatter.flightNumber(result, e.flight);
+    ResultFormatter.departureAirport(result, e.departure);
+    ResultFormatter.arrivalAirport(result, e.arrival);
+    if (!isNaN(e.timestamp)) ResultFormatter.timestamp(result, e.timestamp);
+    if (e.latitude !== undefined && e.longitude !== undefined) {
+      ResultFormatter.position(result, {
+        latitude: e.latitude,
+        longitude: e.longitude,
+      });
+    }
+    if (e.altitude !== undefined) ResultFormatter.altitude(result, e.altitude);
+    if (e.mach !== undefined) ResultFormatter.mach(result, e.mach);
+    if (e.total_air_temperature !== undefined) {
+      ResultFormatter.totalAirTemp(result, String(e.total_air_temperature));
+    }
+    reportItems(result, r.report);
+    remaining(result, r.unparsed);
     return true;
   }
 
