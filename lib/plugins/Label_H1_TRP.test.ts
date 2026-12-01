@@ -156,4 +156,60 @@ describe('Label H1 TRP weather track report', () => {
     const result = plugin.decode({ label: 'H1', text });
     expect(result.decoded).toBe(false);
   });
+
+  test('does not take a shifted column as the temperature', () => {
+    // a column missing before the temperature puts 0 or 01 in its place; 99 is not plausible
+    const text =
+      'TRP 143051  40.1094  -75.6699 280 161.7 457   4292 0.02713\r\n' +
+      '  82.00  -96.33 0.998  0.886  0.015  0.010 99  0 01 00 303 8    2722\r\n';
+    const result = plugin.decode({ label: 'H1', text });
+    expect(result.decoded).toBe(false);
+  });
+
+  test('reads a C1TRP position south of the equator and unpadded', () => {
+    const text =
+      'A38/A32038,1,1/C1TRP,171742,-338688,1512093,327,01446/' +
+      'C2430,0002211,0021870,0648,27334/' +
+      'C300998,00978,00004,-0009,-50,00,00,01/C4262,8,0002194/';
+    const result = decoder.decode({ label: 'H1', text });
+    expect(result.decoded).toBe(true);
+    expect(result.raw.weather_observations![0]).toMatchObject({
+      latitude: -33.8688,
+      longitude: 151.2093,
+    });
+    const west = decoder.decode({
+      label: 'H1',
+      text:
+        'A39/A32139,1,1/C1TRP,115105,KEWR,KCLT,07,0,80304/' +
+        'C2-338688,-742950,094,01641,286,0705,1/' +
+        'C30007343,0000027,0341,28500,18598,-02/',
+    });
+    expect(west.raw.weather_observations![0]).toMatchObject({
+      latitude: -33.8688,
+      longitude: -74.295,
+      temperature: -2,
+    });
+  });
+
+  test('publishes the C1TRP report time once', () => {
+    const text =
+      'A38/A32038,1,1/C1TRP,171742,417192,-0851960,327,01446/' +
+      'C2430,0002211,0021870,0648,27334/' +
+      'C300998,00978,00004,-0009,-50,00,00,01/C4262,8,0002194/';
+    const result = decoder.decode({ label: 'H1', text });
+    expect(
+      result.formatted.items.filter((i) => i.code === 'TIMESTAMP').length,
+    ).toBe(1);
+  });
+
+  test('does not store an empty airspeed as zero', () => {
+    const result = decoder.decode({
+      label: 'H1',
+      text:
+        'A39/A32139,1,1/C1TRP,115105,KEWR,KCLT,07,0,80304/' +
+        'C2407838,-0742950,094,01641,,0705,1/' +
+        'C30007343,0000027,0341,28500,18598,-02/',
+    });
+    expect(result.raw.weather_observations![0].trueAirspeed).toBeUndefined();
+  });
 });

@@ -160,4 +160,78 @@ describe('Label H1 AMDAR weather observations', () => {
     expect(result.decoded).toBe(false);
     expect(result.decoder.decodeLevel).toBe('none');
   });
+
+  test('reads the aircraft type before the flight number', () => {
+    const point = 'N3853.5,W08213.9,301858,22487,-24.0,267,056,DC,00000,0,\r\n';
+    for (const [type, flight] of [
+      ['B738', 'UAL123'],
+      ['A320', 'DAL45'],
+      ['B737-800', 'SWA1'],
+    ]) {
+      const result = decoder.decode({
+        label: 'H1',
+        text: `ABS026BA_N822NV,${type},261130,${flight},KSFB,KLCK\r\n${point}`,
+      });
+      expect(result.decoded).toBe(true);
+      expect(result.raw.aircraft_type).toBe(type);
+      expect(result.raw.flight_number).toBe(flight);
+      expect(result.remaining.text).toBeUndefined();
+    }
+  });
+
+  test('keeps a date that is not a date in the remaining text', () => {
+    const result = decoder.decode({
+      label: 'H1',
+      text:
+        'ABS026BA_N822NV,B738,261301,UAL123,KSFB,KLCK\r\n' +
+        'N3853.5,W08213.9,301858,22487,-24.0,267,056,DC,00000,0,\r\n',
+    });
+    expect(result.decoded).toBe(true);
+    expect(result.raw.report_date).toBeUndefined();
+    expect(result.remaining.text).toBe('261301');
+  });
+
+  test('reads an ambiguous date in the order that gives the observation day', () => {
+    // 301126 is 2030-11-26 as YYMMDD; the observations are on day 30
+    const result = decoder.decode({
+      label: 'H1',
+      text:
+        'ABS026BA_N822NV,B738,301126,UAL123,KSFB,KLCK\r\n' +
+        'N3853.5,W08213.9,301858,22487,-24.0,267,056,DC,00000,0,\r\n',
+    });
+    expect(result.raw.report_date).toBe('2026-11-30');
+  });
+
+  test('reads lines ended by a bare CR', () => {
+    const result = decoder.decode({
+      label: 'H1',
+      text:
+        'ABS026BA_N822NV,B738,261130,UAL123,KSFB,KLCK\r' +
+        'N3853.5,W08213.9,301858,22487,-24.0,267,056,DC,00000,0,\r' +
+        'N3855.5,W08213.9,301859,21487,-22.0,267,056,DC,00000,0,\r',
+    });
+    expect(result.raw.weather_observations!.length).toBe(2);
+  });
+
+  test('does not decode an engine report whose lines look like observations', () => {
+    const text =
+      'SB0061EA_B777-300ER 33C-FITW  ACA860  CYVREGLL011226 104955 130DC\r\n' +
+      ' 38932 -991121916035000-563248050\r\n';
+    const result = decoder.decode({ label: 'H1', text });
+    expect(result.decoder.name).not.toBe('label-h1-amdar');
+    expect(result.raw.weather_observations).toBeUndefined();
+    expect(plugin.decode({ label: 'H1', text }).decoded).toBe(false);
+  });
+
+  test('publishes the report time once', () => {
+    const result = decoder.decode({
+      label: 'H1',
+      text:
+        'ABS026BA_N822NV,B738,261130,UAL123,KSFB,KLCK\r\n' +
+        'N3853.5,W08213.9,301858,22487,-24.0,267,056,DC,00000,0,\r\n',
+    });
+    expect(
+      result.formatted.items.filter((i) => i.code === 'TIMESTAMP').length,
+    ).toBe(1);
+  });
 });

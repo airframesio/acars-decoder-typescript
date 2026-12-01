@@ -2,6 +2,18 @@
 
 All notable changes to this project will be documented in this file.
 
+## Unreleased
+
+### Added
+
+- Weather observations on H1 (`raw.weather_observations`, one `WeatherObservation` per
+  point: position, time, pressure altitude, static air temperature, wind, true airspeed,
+  phase): Boeing ACMS AMDAR-style reports (`ABS`/`SB0`/`EB0`, readable and compact lines,
+  `Label_H1_AMDAR`), climb and descent reports (`A3M`/`D3M`, `Label_H1_A3M_D3M`) and
+  weather track reports (`TRP`, `A38`/`A39` `C1TRP`, `Label_H1_TRP`). `WeatherObservation`
+  is exported from the package; `RawFields` declares `aircraft_type` and `report_date`
+  (#605).
+
 ## 1.12.0
 
 ### Added

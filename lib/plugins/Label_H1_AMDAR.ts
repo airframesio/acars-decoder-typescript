@@ -3,6 +3,11 @@ import { DecodeResult, Message, Options } from '../DecoderPluginInterface';
 import { WeatherObservation } from '../types/weather_observation';
 import { CoordinateUtils } from '../utils/coordinate_utils';
 import { ResultFormatter } from '../utils/result_formatter';
+import {
+  plausibleTemperature,
+  splitLines,
+  summarize,
+} from '../utils/weather_observation_utils';
 
 // Flight phase codes (the same codes as the Southwest track report).
 const PHASES: Record<string, string> = {
@@ -17,6 +22,11 @@ const PHASES: Record<string, string> = {
 };
 
 const HEADER = /^(ABS|SB0|EB0)(\d{3})([A-Z]{2})_(.*)$/;
+
+// Aircraft type: Boeing (B737, B738, B77W, B38M, B7378MAX, B737-800, and B737N17-5261130 with the
+// end of the tail, a digit and YYMMDD run on), Airbus (A320, A20N, A321-200) and Embraer (E175).
+const AIRCRAFT_TYPE =
+  /^(B7\d[0-9A-Z](?:\d?MAX|-\d{1,3}[A-Z]{0,2})?|B3[89]M|A3[0-8][0-9N](?:-\d{3})?|A2[01]N|E1[79]\d)(.*)$/;
 
 // Readable layout, one line per observation: lat ddmm.m, lon dddmm.m, DDHHMM, altitude (feet),
 // static air temperature (C), wind direction, wind speed (knots), phase, water vapor (ppmv,
@@ -53,7 +63,7 @@ export class Label_H1_AMDAR extends DecoderPlugin {
   decode(message: Message, options: Options = {}): DecodeResult {
     const decodeResult = this.initResult(message, 'Weather Observations');
     const nl = message.text.includes('\r\n') ? '\r\n' : '\n';
-    const lines = message.text.replace(/^#DFB/, '').split(/\r?\n/);
+    const lines = splitLines(message.text.replace(/^#DFB/, ''));
     const header = lines[0].match(HEADER);
     if (!header) {
       return this.failUnknown(decodeResult, message.text, options);
@@ -63,7 +73,12 @@ export class Label_H1_AMDAR extends DecoderPlugin {
 
     let headerParsed = false;
     if (rest.includes(',')) {
-      headerParsed = this.csvHeader(decodeResult, report, rest);
+      headerParsed = this.csvHeader(
+        decodeResult,
+        report,
+        rest,
+        firstDay(lines.slice(1)),
+      );
     } else {
       // tail (8 characters, space padded), origin, destination, counter
       const m = rest.match(/^(.{8})([A-Z]{4})([A-Z]{4})\s*\d*\s*$/);
@@ -76,8 +91,9 @@ export class Label_H1_AMDAR extends DecoderPlugin {
         if (counter) ResultFormatter.unknown(decodeResult, counter, nl);
       }
     }
+    // engine reports share these prefixes; whatever their lines look like, they are not weather
     if (!headerParsed) {
-      ResultFormatter.unknown(decodeResult, lines[0], nl);
+      return this.failUnknown(decodeResult, message.text, options);
     }
 
     for (const line of lines.slice(1)) {
@@ -93,7 +109,6 @@ export class Label_H1_AMDAR extends DecoderPlugin {
 
     const points = decodeResult.raw.weather_observations ?? [];
     if (points.length === 0) {
-      decodeResult.remaining.text = undefined;
       return this.failUnknown(decodeResult, message.text, options);
     }
     summarize(decodeResult, points);
@@ -106,13 +121,32 @@ export class Label_H1_AMDAR extends DecoderPlugin {
     decodeResult: DecodeResult,
     report: string,
     rest: string,
+    obsDay: number | undefined,
   ): boolean {
     const fields = rest.split(',').map((f) => f.trim());
     const unknown: string[] = [];
     let found = 0;
     let airports = 0;
+    const setDate = (digits: string, order: 'YMD' | 'DMY') => {
+      const date = reportDate(digits, order, obsDay);
+      if (date) {
+        ResultFormatter.raw(
+          decodeResult,
+          'report_date',
+          'DATE',
+          'Report Date',
+          date,
+        );
+      } else {
+        unknown.push(digits);
+      }
+      return date !== undefined;
+    };
     for (const f of fields) {
       if (f === '') continue;
+      const type = decodeResult.raw.aircraft_type
+        ? null
+        : f.match(AIRCRAFT_TYPE);
       if (/^[A-Z]{4}$/.test(f) && airports < 2) {
         if (airports === 0) ResultFormatter.departureAirport(decodeResult, f);
         else ResultFormatter.arrivalAirport(decodeResult, f);
@@ -124,53 +158,31 @@ export class Label_H1_AMDAR extends DecoderPlugin {
       ) {
         ResultFormatter.tail(decodeResult, f);
         found++;
-      } else if (
-        !decodeResult.raw.flight_number &&
-        /^(?:[A-Z]{2,3}|[A-Z]\d|\d[A-Z])\d[0-9A-Z]{0,4}$/.test(f)
-      ) {
-        ResultFormatter.flightNumber(decodeResult, f);
-        found++;
-      } else if (!decodeResult.raw.report_date && /^\d{6}$/.test(f)) {
-        // ABS reports send YYMMDD, EB0 reports DDMMYY
-        const date =
-          report === 'ABS'
-            ? `20${f.slice(0, 2)}-${f.slice(2, 4)}-${f.slice(4, 6)}`
-            : `20${f.slice(4, 6)}-${f.slice(2, 4)}-${f.slice(0, 2)}`;
-        ResultFormatter.raw(
-          decodeResult,
-          'report_date',
-          'DATE',
-          'Report Date',
-          date,
-        );
-        found++;
-      } else if (
-        !decodeResult.raw.aircraft_type &&
-        /^B7\d{2}(?:-?\d{1,3}|MAX)?/.test(f)
-      ) {
-        // B7378MAX, or B737N17-5261130: type, the end of the tail, a digit and YYMMDD
-        const m = f.match(/^(B7\d{2}(?:MAX|\d?MAX)?)(.*)$/)!;
+      } else if (type && (type[2] === '' || /\d{6}$/.test(type[2]))) {
+        // the type column comes before the flight, and type codes look like flight numbers
         ResultFormatter.raw(
           decodeResult,
           'aircraft_type',
           'ACTYPE',
           'Aircraft Type',
-          m[1],
+          type[1],
         );
-        const date = m[2].match(/^(.*?)(\d{6})$/);
-        if (date && !decodeResult.raw.report_date) {
-          const d = date[2];
-          ResultFormatter.raw(
-            decodeResult,
-            'report_date',
-            'DATE',
-            'Report Date',
-            `20${d.slice(0, 2)}-${d.slice(2, 4)}-${d.slice(4, 6)}`,
-          );
-          if (date[1].trim()) unknown.push(date[1].trim());
-        } else if (m[2].trim()) {
-          unknown.push(m[2].trim());
+        // B737N17-5261130: the end of the tail, a digit and YYMMDD
+        const glued = type[2].match(/^(.*?)(\d{6})$/);
+        if (glued) {
+          if (glued[1].trim()) unknown.push(glued[1].trim());
+          if (decodeResult.raw.report_date) unknown.push(glued[2]);
+          else setDate(glued[2], 'YMD');
         }
+        found++;
+      } else if (!decodeResult.raw.report_date && /^\d{6}$/.test(f)) {
+        // ABS reports send YYMMDD, EB0 reports DDMMYY
+        if (setDate(f, report === 'ABS' ? 'YMD' : 'DMY')) found++;
+      } else if (
+        !decodeResult.raw.flight_number &&
+        /^(?:[A-Z]{2,3}|[A-Z]\d|\d[A-Z])\d[0-9A-Z]{0,4}$/.test(f)
+      ) {
+        ResultFormatter.flightNumber(decodeResult, f);
         found++;
       } else {
         unknown.push(f);
@@ -179,6 +191,43 @@ export class Label_H1_AMDAR extends DecoderPlugin {
     if (unknown.length > 0) ResultFormatter.unknownArr(decodeResult, unknown);
     return found > 0;
   }
+}
+
+/** The day of the month of the first readable observation line, if any. */
+function firstDay(lines: string[]): number | undefined {
+  for (const line of lines) {
+    const p = parseCsvPoint(line);
+    if (p) return p.observation.day;
+  }
+  return undefined;
+}
+
+/**
+ * YYYY-MM-DD from six digits sent YYMMDD or DDMMYY. When both readings are dates, the one whose
+ * day is the observations' day wins over the order the report usually uses. Undefined when
+ * neither is a date.
+ */
+export function reportDate(
+  digits: string,
+  usual: 'YMD' | 'DMY',
+  obsDay?: number,
+): string | undefined {
+  const read = (order: 'YMD' | 'DMY') => {
+    const [y, mo, d] =
+      order === 'YMD'
+        ? [digits.slice(0, 2), digits.slice(2, 4), digits.slice(4, 6)]
+        : [digits.slice(4, 6), digits.slice(2, 4), digits.slice(0, 2)];
+    if (Number(mo) < 1 || Number(mo) > 12 || Number(d) < 1 || Number(d) > 31) {
+      return undefined;
+    }
+    return { date: `20${y}-${mo}-${d}`, day: Number(d) };
+  };
+  const first = read(usual);
+  const other = read(usual === 'YMD' ? 'DMY' : 'YMD');
+  if (obsDay !== undefined && first?.day !== obsDay && other?.day === obsDay) {
+    return other.date;
+  }
+  return (first ?? other)?.date;
 }
 
 interface ParsedPoint {
@@ -195,6 +244,7 @@ function parseCsvPoint(line: string): ParsedPoint | undefined {
     Number(m[6]) > 23 ||
     Number(m[7]) > 59 ||
     Number(m[10]) > 360 ||
+    !plausibleTemperature(Number(m[9])) ||
     Number(m[1].slice(3)) > 59 ||
     Number(m[3].slice(4)) > 59
   ) {
@@ -265,6 +315,7 @@ function parseCompactPoint(line: string): ParsedPoint | undefined {
   const sign = temp[0] === '-' ? -1 : 1;
   const tenths = temp[3] === '-' ? 0 : Number(temp[3]);
   const temperature = sign * (Number(temp.slice(1, 3)) + tenths / 10) || 0;
+  if (!plausibleTemperature(temperature)) return undefined;
   const rest = line.slice(33).trim();
   return {
     observation: {
@@ -278,22 +329,4 @@ function parseCompactPoint(line: string): ParsedPoint | undefined {
     },
     ...(rest ? { rest } : {}),
   };
-}
-
-/** Sets the report's position, altitude and time from its last observation with a position. */
-export function summarize(
-  decodeResult: DecodeResult,
-  points: WeatherObservation[],
-) {
-  const last = [...points]
-    .reverse()
-    .find((p) => p.latitude !== undefined && p.longitude !== undefined);
-  if (!last) return;
-  ResultFormatter.position(decodeResult, {
-    latitude: last.latitude!,
-    longitude: last.longitude!,
-  });
-  ResultFormatter.altitude(decodeResult, last.altitude);
-  if (last.time !== undefined)
-    ResultFormatter.timestamp(decodeResult, last.time);
 }

@@ -2,7 +2,11 @@ import { DecoderPlugin } from '../DecoderPlugin';
 import { DecodeResult, Message, Options } from '../DecoderPluginInterface';
 import { WeatherObservation } from '../types/weather_observation';
 import { ResultFormatter } from '../utils/result_formatter';
-import { summarize } from './Label_H1_AMDAR';
+import {
+  plausibleTemperature,
+  splitLines,
+  summarize,
+} from '../utils/weather_observation_utils';
 
 function hhmmss(s: string): number | undefined {
   const m = s.match(/^(\d{2})(\d{2})(\d{2})$/);
@@ -20,6 +24,23 @@ function position(
     return undefined;
   }
   return { latitude: lat, longitude: lon };
+}
+
+/** Latitude and longitude in ten thousandths of a degree, signed, zero padded or not. */
+function e4Position(
+  lat: string | undefined,
+  lon: string | undefined,
+): { latitude: number; longitude: number } | undefined {
+  const re = /^-?\d{6,7}$/;
+  if (!re.test(lat ?? '') || !re.test(lon ?? '')) return undefined;
+  return position(Number(lat) / 1e4, Number(lon) / 1e4);
+}
+
+/** A static air temperature sent as whole degrees, or with tenths. */
+function temperature(v: string | undefined): number | undefined {
+  if (!/^-?\d{1,2}(?:\.\d)?$/.test(v ?? '')) return undefined;
+  const t = Number(v) || 0;
+  return plausibleTemperature(t) ? t : undefined;
 }
 
 // Widebody layout, one line per observation: latitude, longitude, altitude (feet), gross weight
@@ -55,25 +76,29 @@ export class Label_H1_TRP extends DecoderPlugin {
   decode(message: Message, options: Options = {}): DecodeResult {
     const decodeResult = this.initResult(message, 'Weather Track Report');
     const text = message.text;
+    let reportTime: number | undefined;
     if (text.startsWith('TRP ')) {
-      this.decodeTrp(decodeResult, text);
+      reportTime = this.decodeTrp(decodeResult, text);
     } else if (/^A3\d\/A3\d{4},\d,\d\/C1TRP,/.test(text)) {
-      this.decodeC1Trp(decodeResult, text);
+      reportTime = this.decodeC1Trp(decodeResult, text);
     }
 
     const points = decodeResult.raw.weather_observations ?? [];
     if (points.length === 0) {
-      decodeResult.remaining.text = undefined;
       return this.failUnknown(decodeResult, text, options);
     }
-    summarize(decodeResult, points);
+    summarize(decodeResult, points, reportTime);
     this.setDecodeLevel(decodeResult, true);
     return decodeResult;
   }
 
-  private decodeTrp(decodeResult: DecodeResult, text: string) {
+  /** Returns the report's time, if it has one. */
+  private decodeTrp(
+    decodeResult: DecodeResult,
+    text: string,
+  ): number | undefined {
     const nl = text.includes('\r\n') ? '\r\n' : '\n';
-    const lines = text.split(/\r?\n/).filter((l) => l.trim() !== '');
+    const lines = splitLines(text).filter((l) => l.trim() !== '');
     const head = lines[0].trim().split(/\s+/);
     if (/^\d{6}$/.test(head[1] ?? '')) {
       // TRP HHMMSS lat lon FL weight TAS ...
@@ -84,21 +109,21 @@ export class Label_H1_TRP extends DecoderPlugin {
         for (const l of lines.slice(2))
           ResultFormatter.unknown(decodeResult, l, nl);
       }
-      return;
+      return undefined;
     }
     if (
       !/^[A-Z]{4}$/.test(head[1] ?? '') ||
       !/^[A-Z]{4}$/.test(head[2] ?? '')
     ) {
-      return;
+      return undefined;
     }
     ResultFormatter.departureAirport(decodeResult, head[1]);
     ResultFormatter.arrivalAirport(decodeResult, head[2]);
-    const reportTime = hhmmss(head[head.length - 1]);
+    let reportTime = hhmmss(head[head.length - 1]);
     if (reportTime !== undefined && head.length > 4) {
-      ResultFormatter.timestamp(decodeResult, reportTime);
       ResultFormatter.unknownArr(decodeResult, head.slice(3, -1), ' ');
     } else {
+      reportTime = undefined;
       ResultFormatter.unknownArr(decodeResult, head.slice(3), ' ');
     }
 
@@ -118,7 +143,7 @@ export class Label_H1_TRP extends DecoderPlugin {
       }
       const wide = line.match(WIDE_LINE);
       const pos = wide && position(Number(wide[1]), Number(wide[2]));
-      if (wide && pos) {
+      if (wide && pos && plausibleTemperature(Number(wide[7]))) {
         ResultFormatter.weatherObservation(decodeResult, {
           ...pos,
           altitude: Number(wide[3]),
@@ -134,6 +159,7 @@ export class Label_H1_TRP extends DecoderPlugin {
       }
       ResultFormatter.unknown(decodeResult, line, nl);
     }
+    return reportTime;
   }
 
   /**
@@ -154,8 +180,9 @@ export class Label_H1_TRP extends DecoderPlugin {
     const time = m ? hhmmss(m[1]) : undefined;
     const pos = m ? position(Number(m[2]), Number(m[3])) : undefined;
     const others = next?.trim().split(/\s+/) ?? [];
-    const temp = others[tempIndex];
-    if (!m || time === undefined || !pos || !/^-?\d{1,2}$/.test(temp ?? '')) {
+    // a missing column shifts the others, so the value must also be a plausible temperature
+    const temp = temperature(others[tempIndex]);
+    if (!m || time === undefined || !pos || temp === undefined) {
       return undefined;
     }
     others.splice(tempIndex, 1);
@@ -164,49 +191,48 @@ export class Label_H1_TRP extends DecoderPlugin {
         ...pos,
         time,
         altitude: Number(m[4]) * 100,
-        temperature: Number(temp),
+        temperature: temp,
         trueAirspeed: Number(m[6]),
       },
       unknown: [m[5], m[7].trim(), ...others].filter((v) => v !== ''),
     };
   }
 
-  private decodeC1Trp(decodeResult: DecodeResult, text: string) {
+  /** Returns the report's time, if it has one. */
+  private decodeC1Trp(
+    decodeResult: DecodeResult,
+    text: string,
+  ): number | undefined {
     const groups = text.split('/');
     // A38, A31938,1,1, C1TRP,HHMMSS,<origin>,<destination>,...
     const c1 = groups[2].split(',');
     const reportTime = hhmmss(c1[1] ?? '');
-    if (reportTime === undefined) return;
-    ResultFormatter.timestamp(decodeResult, reportTime);
+    if (reportTime === undefined) return undefined;
     const unknown: string[] = [groups[0], groups[1]];
-    let n = 3;
     if (/^[A-Z]{4}$/.test(c1[2] ?? '') && /^[A-Z]{4}$/.test(c1[3] ?? '')) {
       // XXXX when not known
       if (c1[2] !== 'XXXX')
         ResultFormatter.departureAirport(decodeResult, c1[2]);
       if (c1[3] !== 'XXXX') ResultFormatter.arrivalAirport(decodeResult, c1[3]);
-      n = 4;
       if (c1[2] === 'XXXX') unknown.push(c1[2]);
       if (c1[3] === 'XXXX') unknown.push(c1[3]);
     } else {
       // United: C1TRP,HHMMSS,lat,lon,FL,... then C2 and C3, whose fifth value is the
       // temperature
-      const pos =
-        /^\d{6}$/.test(c1[2] ?? '') &&
-        /^-?\d{7}$/.test(c1[3] ?? '') &&
-        /^\d{3}$/.test(c1[4] ?? '')
-          ? position(Number(c1[2]) / 1e4, Number(c1[3]) / 1e4)
-          : undefined;
+      const pos = /^\d{3}$/.test(c1[4] ?? '')
+        ? e4Position(c1[2], c1[3])
+        : undefined;
       const c3 = groups
         .find((g) => g.startsWith('C3'))
         ?.slice(2)
         .split(',');
-      if (pos && c3 && /^-?\d{1,2}$/.test(c3[4] ?? '')) {
+      const temp = temperature(c3?.[4]);
+      if (pos && c3 && temp !== undefined) {
         ResultFormatter.weatherObservation(decodeResult, {
           ...pos,
           time: reportTime,
           altitude: Number(c1[4]) * 100,
-          temperature: Number(c3[4]),
+          temperature: temp,
         });
         c3.splice(4, 1);
         unknown.push(
@@ -218,9 +244,9 @@ export class Label_H1_TRP extends DecoderPlugin {
         unknown.push(groups.slice(2).join('/'));
       }
       ResultFormatter.unknownArr(decodeResult, unknown, '/');
-      return;
+      return reportTime;
     }
-    unknown.push(c1.slice(n).join(','));
+    unknown.push(c1.slice(4).join(','));
 
     // position groups: lat, lon (ten thousandths of a degree), FL, weight, TAS, ..., then as
     // many data groups ending with the temperature
@@ -230,22 +256,22 @@ export class Label_H1_TRP extends DecoderPlugin {
       if (g === '') continue;
       const body = g.slice(2).split(',');
       const pos =
-        body.length === 7 &&
-        /^\d{6}$/.test(body[0]) &&
-        /^-?\d{7}$/.test(body[1]) &&
-        /^\d{3}$/.test(body[2])
-          ? position(Number(body[0]) / 1e4, Number(body[1]) / 1e4)
+        body.length === 7 && /^\d{3}$/.test(body[2])
+          ? e4Position(body[0], body[1])
           : undefined;
       if (pos && data.length === 0) {
+        const tas = /^\d{2,4}$/.test(body[4]);
         positions.push({
           obs: {
             ...pos,
             altitude: Number(body[2]) * 100,
-            trueAirspeed: Number(body[4]),
+            ...(tas ? { trueAirspeed: Number(body[4]) } : {}),
           },
-          extra: [body[3], body[5], body[6]].join(','),
+          extra: [body[3], ...(tas ? [] : [body[4]]), body[5], body[6]].join(
+            ',',
+          ),
         });
-      } else if (body.length === 6 && /^-?\d{1,3}$/.test(body[5])) {
+      } else if (body.length === 6 && temperature(body[5]) !== undefined) {
         data.push(body);
       } else {
         unknown.push(g);
@@ -255,12 +281,13 @@ export class Label_H1_TRP extends DecoderPlugin {
       const d = data[i];
       ResultFormatter.weatherObservation(decodeResult, {
         ...p.obs,
-        ...(d ? { temperature: Number(d[5]) } : {}),
+        ...(d ? { temperature: temperature(d[5]) } : {}),
       });
       unknown.push(p.extra);
       if (d) unknown.push(d.slice(0, 5).join(','));
     });
     for (const d of data.slice(positions.length)) unknown.push(d.join(','));
     ResultFormatter.unknownArr(decodeResult, unknown, '/');
+    return reportTime;
   }
 }

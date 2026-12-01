@@ -111,4 +111,75 @@ describe('Label H1 A3M/D3M climb and descent weather', () => {
     const result = plugin.decode({ label: 'H1', text: 'A3MXYZ' });
     expect(result.decoded).toBe(false);
   });
+
+  test('publishes one time: the last positioned observation, else the header', () => {
+    const text =
+      'D3M330DFW AUS N30444W09724317501058P060259014G0009N30421W097256175\r\n' +
+      '00989P077273018B0009A2011';
+    const result = decoder.decode({ label: 'H1', text });
+    const stamps = result.formatted.items.filter((i) => i.code === 'TIMESTAMP');
+    expect(stamps.length).toBe(1);
+    expect(result.raw.message_timestamp).toBe(
+      result.raw.weather_observations!.at(-1)!.time,
+    );
+
+    const noPointTime = decoder.decode({
+      label: 'H1',
+      text: 'A3M3302219DFW BOS N32465W0964900859P092242027B0009A2011',
+    });
+    expect(
+      noPointTime.formatted.items.filter((i) => i.code === 'TIMESTAMP').length,
+    ).toBe(1);
+    expect(noPointTime.raw.message_timestamp).toBe(22 * 3600 + 19 * 60);
+  });
+
+  test('keeps a wind it cannot use in the remaining text', () => {
+    const result = decoder.decode({
+      label: 'H1',
+      text: 'A3M3302219DFW BOS N32465W0964900859P092999027B0009A2011',
+    });
+    const obs = result.raw.weather_observations![0];
+    expect(obs.windDirection).toBeUndefined();
+    expect(obs.windSpeed).toBeUndefined();
+    expect(obs.temperature).toBe(9.2);
+    expect(result.remaining.text).toContain('999027');
+  });
+
+  test('keeps a position it cannot use in the remaining text', () => {
+    const result = decoder.decode({
+      label: 'H1',
+      text: 'A3M3302219DFW BOS N32695W0964900859P092242027B0009A2011',
+    });
+    const obs = result.raw.weather_observations![0];
+    expect(obs.latitude).toBeUndefined();
+    expect(result.remaining.text).toContain('N32695W096490');
+  });
+
+  test('reads an IATA destination sent without its space', () => {
+    const result = decoder.decode({
+      label: 'H1',
+      text: 'A3M3302219DFW BOSN32465W0964900859P092242027B0009A2011',
+    });
+    expect(result.raw.arrival_iata).toBe('BOS');
+    expect(result.raw.weather_observations![0].latitude).toBeCloseTo(32.775, 5);
+  });
+
+  test('joins lines ended by a bare CR', () => {
+    const result = decoder.decode({
+      label: 'H1',
+      text:
+        'A3M3302219DFW BOS N32465W0964900859P092242027B0009N32474W096471094\r' +
+        '2P085241030G0009A2011',
+    });
+    expect(result.raw.weather_observations!.length).toBe(2);
+  });
+
+  test('refuses a temperature that is not plausible on either scale', () => {
+    // M540 read as whole degrees is -540: tenths gives -54
+    const result = decoder.decode({
+      label: 'H1',
+      text: 'D3M701KLAXKPAEN39459W11951700483400M540237080G0009\r\n-0004',
+    });
+    expect(result.raw.weather_observations![0].temperature).toBe(-54);
+  });
 });

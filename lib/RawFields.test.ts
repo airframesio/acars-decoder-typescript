@@ -57,6 +57,20 @@ describe('RawFields type', () => {
     expect(raw.weather_report.type).toBe('METAR');
   });
 
+  test('types weather observations and the report fields that go with them', () => {
+    const raw: RawFields = {};
+    raw.weather_observations = [
+      { latitude: 38.932, altitude: 35000, temperature: -56.3, windSpeed: 50 },
+    ];
+    raw.aircraft_type = 'B738';
+    raw.report_date = '2026-11-30';
+
+    expect(raw.weather_observations[0].temperature).toBe(-56.3);
+    expect(raw.weather_observations[0].windSpeed).toBe(50);
+    expect(raw.aircraft_type).toBe('B738');
+    expect(raw.report_date).toBe('2026-11-30');
+  });
+
   test('allows plugin-specific fields via index signature', () => {
     const raw: RawFields = {};
 
