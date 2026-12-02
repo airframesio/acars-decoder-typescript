@@ -214,6 +214,7 @@ describe('Label 16 Time of Day', () => {
       '1655,34983,6880,N 492754,W  15508',
       '152936,37988,1738, 157,N 28.363,W 82.087',
       'PC25ZE/30NOV26 15:32:30,35033,1809, 216,N 50.691 E  7.582',
+      '1655,34983,1809, 216,N 49.465 W 1.919',
     ]) {
       expect(decoder.decode({ label: '16', text }).decoder.name).toBe(
         'label-16-tod',
@@ -227,5 +228,15 @@ describe('Label 16 Time of Day', () => {
     expect(decodeResult.decoded).toBe(true);
     expect(decodeResult.formatted.items[0].label).toBe('Message Timestamp');
     expect(decodeResult.formatted.items[0].value).toBe('16:55:00');
+    expect(decodeResult.decoder.decodeLevel).toBe('partial');
+    expect(decodeResult.raw.message_timestamp).toBe(16 * 3600 + 55 * 60);
+    expect(decodeResult.raw.altitude).toBe(34983);
+    expect(decodeResult.raw.eta_time).toBe(18 * 3600 + 9 * 60);
+    expect(decodeResult.raw.position).toEqual({
+      latitude: 49.465,
+      longitude: -1.919,
+    });
+    expect(decodeResult.formatted.items[2].value).toBe('18:09:00');
+    expect(decodeResult.remaining.text).toBe(' 216');
   });
 });

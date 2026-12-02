@@ -126,5 +126,8 @@ describe('Label_MA', () => {
     expect(decodeResult.decoded).toBe(true);
     expect(decodeResult.decoder.decodeLevel).toBe('partial');
     expect(decodeResult.remaining.text).toBe('incomplete');
+    expect(decodeResult.formatted.description).toBe('MIAM Acknowledgement');
+    expect(decodeResult.raw.tail).toBe('JA06XJ');
+    expect(decodeResult.raw.sequence_response).toBe(86);
   });
 });

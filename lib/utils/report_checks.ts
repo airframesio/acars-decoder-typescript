@@ -28,6 +28,7 @@ export function isDayMonth(day: number, month = 1): boolean {
     Number.isInteger(month) &&
     month >= 1 &&
     month <= 12 &&
+    Number.isInteger(day) &&
     day >= 1 &&
     day <= DAYS_IN_MONTH[month - 1]
   );

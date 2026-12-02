@@ -185,5 +185,13 @@ describe('Label 32 CSV position report', () => {
     expect(result.decoded).toBe(true);
     expect(result.remaining.text ?? '').toBe('');
     expect(result.decoder.decodeLevel).toBe('full');
+    expect(result.raw.altitude).toBe(33998);
+    expect(result.raw.outside_air_temperature).toBe(-52);
+    expect(result.raw.mach).toBe(0.731);
+    expect(result.raw.eta_time).toBe(17 * 3600 + 22 * 60);
+    expect(result.raw.wind_direction).toBeUndefined();
+    expect(result.raw.wind_speed).toBeUndefined();
+    expect(result.raw.groundspeed).toBeUndefined();
+    expect(result.raw.airspeed).toBeUndefined();
   });
 });

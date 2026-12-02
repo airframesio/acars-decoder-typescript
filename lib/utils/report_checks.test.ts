@@ -16,5 +16,6 @@ describe('isDayMonth', () => {
     expect(isDayMonth(0, 1)).toBe(false);
     expect(isDayMonth(1, 13)).toBe(false);
     expect(isDayMonth(1, 0)).toBe(false);
+    expect(isDayMonth(30.2, 1)).toBe(false);
   });
 });
