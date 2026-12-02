@@ -46,8 +46,13 @@ export class Label_16_POS02 extends DecoderPlugin {
       return this.failUnknown(decodeResult, message.text, options);
     }
 
-    // the header time is the line 2 time without the seconds
-    const unknown = header.apply(decodeResult).slice(0, 1);
+    // the header time is normally the line 2 time without the seconds; keep
+    // it when it differs
+    const [code, headerClock] = header.apply(decodeResult);
+    const unknown = [code];
+    if (headerClock !== f[2].substring(0, 4)) {
+      unknown.push(headerClock);
+    }
     ResultFormatter.position(decodeResult, position);
     ResultFormatter.altitude(decodeResult, Number(f[1]));
     ResultFormatter.timestamp(

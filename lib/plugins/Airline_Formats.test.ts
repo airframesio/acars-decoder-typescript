@@ -35,6 +35,7 @@ describe('airline position reports', () => {
     expect(r.raw.flight_number).toBe('CX105');
     expect(r.raw.departure_day).toBe(1);
     expect(r.raw.month).toBe(12);
+    expect(r.raw.departure_year).toBe(2026);
     expect(r.raw.position).toEqual({ latitude: -37.841, longitude: 144.784 });
     expect(r.raw.altitude).toBe(9500);
     expect(r.remaining.text).toBe('1,0,038');
@@ -53,6 +54,15 @@ describe('airline position reports', () => {
     expect(r.raw.position).toEqual({ latitude: 50.028, longitude: -113.507 });
     expect(r.raw.altitude).toBe(34001);
     expect(r.remaining.text).toBe('1,545');
+  });
+
+  test('32 APR with an impossible date is not decoded', () => {
+    for (const date of ['20260231', '20260431']) {
+      expect(
+        decode('32', `APR,V04,CX 105 ${date} 1,0-37.841,+144.784,038,009500`)
+          .decoded,
+      ).toBe(false);
+    }
   });
 
   test('32 APR with an unknown version is not decoded', () => {
@@ -116,6 +126,15 @@ describe('airline position reports', () => {
     expect(r.remaining.text).toBe('30,+176,-145,36,195,207,24.0');
   });
 
+  test('16 POS02 keeps a header time that differs from the report time', () => {
+    const r = decode(
+      '16',
+      'POS02    ASA101/30010014EGLLKSEA\r\nN47442W122183,5372,001300,+176,-145,36,195,0019,-536,207,0.348,+3,24.0',
+    );
+    expect(r.raw.message_timestamp).toBe(13 * 60);
+    expect(r.remaining.text).toBe('30,0014,+176,-145,36,195,207,24.0');
+  });
+
   test('12 ETR01', () => {
     const r = decode('12', 'ETR01G74403/30010000KCAEKORD0043N39561W085244714');
     expect(r.decoder.name).toBe('label-12-etr');
@@ -152,6 +171,13 @@ describe('airline requests, doors and in range reports', () => {
     expect(r.decoder.decodeLevel).toBe('full');
     expect(r.raw.door_event).toEqual({ door: 'MAINCABIN', state: 'CLSD' });
     expect(r.raw.message_timestamp).toBe(15 * 3600 + 50 * 60);
+  });
+
+  test('door reports with an impossible time are not decoded', () => {
+    for (const label of ['22', '4A']) {
+      const r = decode(label, 'DOOR/MAINCABIN CLSD 2560');
+      expect(r.decoded).toBe(false);
+    }
   });
 
   test('5Z in range report with free text', () => {

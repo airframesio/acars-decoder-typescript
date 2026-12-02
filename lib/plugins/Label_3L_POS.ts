@@ -35,7 +35,7 @@ export class Label_3L_POS extends DecoderPlugin {
       decodeResult,
       DateTimeUtils.convertHHMMSSToTod(m[5]),
     );
-    this.setDecodeLevel(decodeResult, true, 'full');
+    this.setDecodeLevel(decodeResult, true);
     return decodeResult;
   }
 }

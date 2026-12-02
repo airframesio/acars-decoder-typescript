@@ -15,6 +15,11 @@ import { ResultFormatter } from '../utils/result_formatter';
 const HEAD_REGEX =
   /^([A-Z0-9]{2}) ?(\d{1,4}[A-Z]?) *(20\d{2})(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01]) (\d)$/;
 
+function validDate(year: number, month: number, day: number): boolean {
+  const d = new Date(Date.UTC(year, month - 1, day));
+  return d.getUTCMonth() === month - 1 && d.getUTCDate() === day;
+}
+
 function latLon(lat: number, lon: number): boolean {
   return Math.abs(lat) <= 90 && Math.abs(lon) <= 180;
 }
@@ -34,7 +39,11 @@ export class Label_32_APR extends DecoderPlugin {
     const f = message.text.trim().split(',');
     const head = f.length > 2 && f[2].length >= 16 ? f[2] : '';
     const h = head.match(HEAD_REGEX);
-    if (!h || head.substring(0, 7).trim() !== `${h[1]} ${h[2]}`.trim()) {
+    if (
+      !h ||
+      head.substring(0, 7).trim() !== `${h[1]} ${h[2]}`.trim() ||
+      !validDate(Number(h[3]), Number(h[4]), Number(h[5]))
+    ) {
       return this.failUnknown(decodeResult, message.text, options);
     }
 
@@ -94,5 +103,6 @@ export class Label_32_APR extends DecoderPlugin {
     ResultFormatter.flightNumber(decodeResult, h[1] + h[2]);
     ResultFormatter.departureDay(decodeResult, Number(h[5]));
     ResultFormatter.month(decodeResult, Number(h[4]));
+    decodeResult.raw.departure_year = Number(h[3]);
   }
 }

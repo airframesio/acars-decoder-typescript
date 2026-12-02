@@ -258,14 +258,12 @@ export function parseArinc622(text: string): Arinc622Message | undefined {
  * A character application sent without the `/<ground address>.` in front
  * (`TI2/024MCI AA09B`, D-ATIS requests on label B9). The CRC covers the IMI
  * and what follows, so it can still be checked; only a good CRC is
- * accepted. The ground address is empty.
+ * accepted. The ground address is empty. Only D-ATIS (TI2) has been seen
+ * this way.
  */
 export function parseArinc622Bare(text: string): Arinc622Text | undefined {
   const imi = text.substring(0, 3);
-  if (
-    text[3] !== '/' ||
-    !(ARINC_622_TEXT_IMIS as readonly string[]).includes(imi)
-  ) {
+  if (text[3] !== '/' || imi !== 'TI2') {
     return undefined;
   }
   const { body, crc, crcOk } = textCrc(text);
