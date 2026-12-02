@@ -1,6 +1,10 @@
 import { DecoderPlugin } from '../DecoderPlugin';
 import { DecodeResult, Message, Options } from '../DecoderPluginInterface';
-import { Arinc622Text, parseArinc622 } from '../utils/arinc_622';
+import {
+  Arinc622Text,
+  parseArinc622,
+  parseArinc622Bare,
+} from '../utils/arinc_622';
 import {
   AfnMessage,
   AtisMessage,
@@ -59,7 +63,10 @@ export class Arinc622_Text extends DecoderPlugin {
 
   decode(message: Message, options: Options = {}): DecodeResult {
     const result = this.initResult(message, 'ARINC 622 Message');
-    const env = parseArinc622(message.text);
+    // B9 D-ATIS requests are often sent without the ground address
+    const env =
+      parseArinc622(message.text) ??
+      (message.label === 'B9' ? parseArinc622Bare(message.text) : undefined);
 
     if (!env || env.kind !== 'text') {
       const bare = message.text.match(BARE_CLEARANCE);
@@ -108,7 +115,9 @@ export class Arinc622_Text extends DecoderPlugin {
 
   private envelope(result: DecodeResult, env: Arinc622Text) {
     result.formatted.description = env.application;
-    ResultFormatter.groundAddress(result, env.groundAddress);
+    if (env.groundAddress) {
+      ResultFormatter.groundAddress(result, env.groundAddress);
+    }
     ResultFormatter.raw(
       result,
       'arinc622_imi',
