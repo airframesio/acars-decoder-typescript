@@ -5,6 +5,7 @@ import { Wind } from './types/wind';
 import type { WeatherReport } from './types/weather_report';
 import type { MissionNumber } from './utils/mission_number';
 import type { Loadsheet } from './utils/loadsheet';
+import type { CpdlcRaw } from './utils/fans_cpdlc';
 import type { MaintenanceReport } from './utils/maintenance';
 import type { AdscMessage } from './utils/adsc';
 
@@ -208,6 +209,8 @@ export interface RawFields {
   // (ZFW, PAX, FLT STATUS, ...), which has no `kind`.
   loadsheet?: Loadsheet | Record<string, string>;
 
+  /** FANS-1/A CPDLC message (ARINC 622 AT1/CR1/CC1/DR1). */
+  cpdlc?: CpdlcRaw;
   // ARINC 622 character applications (Arinc622_Text; atis_airport and
   // atis_code also Label_H1_ATIS)
   arinc622_imi?: string;

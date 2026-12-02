@@ -84,6 +84,7 @@ const pluginClasses = [
   Plugins.Label_4T_ATD_ARV,
   Plugins.ADSC,
   Plugins.Label_B6_Forwardslash,
+  Plugins.Arinc622Cpdlc,
   Plugins.Arinc622_Text,
   Plugins.Label_H1_76401,
   Plugins.Label_H1_A02,
