@@ -10,6 +10,9 @@ import {
   parseAcmfSnapshot,
   parseApm,
   parseBoeingAcms,
+  parseBoeingAhm,
+  parseCruiseReport,
+  parseSb01,
   parseDelta239,
   parseFdeList,
   parseGeEngine,
@@ -29,7 +32,9 @@ import { ResultFormatter } from '../utils/result_formatter';
  * Maintenance and engine monitoring reports on H1: Bombardier MDC pages,
  * Boeing PLF fault reports, flight deck effect lists, Boeing APM snapshots,
  * ACMF snapshot files, Boeing 747/777 ACMS reports, GE engine reports, United
- * HYD/PNM reports and Delta 239 reports. Airbus ACMS reports
+ * HYD/PNM reports, Delta 239 reports, Boeing 737 ACMS reports (A53A, A86B,
+ * B31B, B43C), cruise reports (CRZN), 777 SB01 snapshots and 787 `#EI`
+ * uplinks. Airbus ACMS reports
  * (`A320,...REPnnn`) are read by Label_H1_Airbus_ACMS.
  */
 export class Label_H1_Maintenance extends DecoderPlugin {
@@ -54,6 +59,13 @@ export class Label_H1_Maintenance extends DecoderPlugin {
         'CFG',
         'APU START REPORT',
         '<701>',
+        'A53A',
+        'A86B',
+        'B31B',
+        'B43C',
+        'CRZN',
+        'SB01',
+        '- #EI',
         // Delta 239 reports, Southwest engine snapshots (8X201, 7X773) and
         // CRJ MDC pages numbered `2-115`.
         ...'0123456789'.split(''),
@@ -78,7 +90,11 @@ export class Label_H1_Maintenance extends DecoderPlugin {
       this.swaEngine(result, text) ||
       this.lruConfig(result, text) ||
       this.apuStart(result, text) ||
-      this.engineReport701(result, text);
+      this.engineReport701(result, text) ||
+      this.boeingAhm(result, text) ||
+      this.cruiseReport(result, text) ||
+      this.sb01(result, text) ||
+      this.eiCommand(result, text);
     if (!decoded) {
       return this.failUnknown(result, text, options);
     }
@@ -300,6 +316,101 @@ export class Label_H1_Maintenance extends DecoderPlugin {
       ',',
     );
     if (acms.rest) ResultFormatter.unknown(result, acms.rest, ',');
+    return true;
+  }
+
+  private boeingAhm(result: DecodeResult, text: string): boolean {
+    if (!/^(A53A|A86B|B31B|B43C)/.test(text)) return false;
+    const r = parseBoeingAhm(text);
+    if (!r) return false;
+    result.formatted.description = 'ACMS Report';
+    if (r.tail) ResultFormatter.tail(result, r.tail);
+    if (r.flight) ResultFormatter.flightNumber(result, r.flight);
+    ResultFormatter.departureAirport(result, r.departure);
+    ResultFormatter.arrivalAirport(result, r.arrival);
+    if (r.timestamp !== undefined) {
+      ResultFormatter.timestamp(result, r.timestamp);
+    }
+    dayAndTime(result, r);
+    const phase = ACMS_PHASES[r.phase];
+    reportItems(result, {
+      family: 'boeing_ahm',
+      report: r.report,
+      name: phase ? `ACMS ${r.report} ${phase}` : `ACMS ${r.report}`,
+      phase: r.phase,
+    });
+    if (r.software) {
+      ResultFormatter.raw(
+        result,
+        'software_version',
+        'SWVER',
+        'Software Version',
+        r.software,
+      );
+    }
+    // The counter and the digits beside the flight are not named yet.
+    if (r.unread.length) ResultFormatter.unknown(result, r.unread.join(','));
+    if (r.rest.trim()) ResultFormatter.unknown(result, r.rest, ',');
+    return true;
+  }
+
+  private cruiseReport(result: DecodeResult, text: string): boolean {
+    if (!text.startsWith('CRZN')) return false;
+    const r = parseCruiseReport(text);
+    if (!r) return false;
+    result.formatted.description = 'Cruise Report';
+    ResultFormatter.tail(result, r.tail);
+    if (r.flight) ResultFormatter.flightNumber(result, r.flight);
+    ResultFormatter.departureAirport(result, r.departure, r.airport_type);
+    ResultFormatter.arrivalAirport(result, r.arrival, r.airport_type);
+    dayAndTime(result, r);
+    reportItems(result, {
+      family: 'cruise_report',
+      report: 'CRZN',
+      name: 'Cruise Report',
+    });
+    if (r.unread.length) ResultFormatter.unknown(result, r.unread.join(','));
+    if (r.rest.trim()) ResultFormatter.unknown(result, r.rest, ',');
+    return true;
+  }
+
+  private sb01(result: DecodeResult, text: string): boolean {
+    if (!text.startsWith('SB01')) return false;
+    const r = parseSb01(text);
+    if (!r) return false;
+    result.formatted.description = 'ACMS Report';
+    ResultFormatter.timestamp(result, DateTimeUtils.convertHHMMSSToTod(r.time));
+    const phase = ACMS_PHASES[r.phase];
+    reportItems(result, {
+      family: 'acms_snapshot',
+      report: 'SB01',
+      name: phase ? `ACMS SB01 ${phase}` : 'ACMS SB01',
+      phase: r.phase,
+    });
+    // The variant (`6BA`) and the engine values are not read yet.
+    ResultFormatter.unknown(result, r.variant, ',');
+    if (r.rest) ResultFormatter.unknown(result, r.rest, ',');
+    return true;
+  }
+
+  /**
+   * Boeing 787 `#EI` uplinks: `- #EIEM07R0`, `- #EIEM26A1`, `- #EIEM10S`.
+   * The command (`EM`) and its number are shown; the code after them is not
+   * known yet.
+   */
+  private eiCommand(result: DecodeResult, text: string): boolean {
+    const m = /^- #EI([A-Z]{2})(\d\d)([A-Z][A-Z0-9]?)\s*$/.exec(text);
+    if (!m) return false;
+    result.formatted.description = 'Maintenance Uplink';
+    ResultFormatter.raw(
+      result,
+      'maintenance_command',
+      'CMD',
+      'Command',
+      `${m[1]} ${m[2]}`,
+      { sublabel: 'EI', command: m[1], number: Number(m[2]) },
+    );
+    ResultFormatter.unknown(result, m[3], ',');
     return true;
   }
 
@@ -549,6 +660,21 @@ const SWA_PHASES: Record<string, string> = {
   TO: 'Takeoff',
   CR: 'Cruise',
 };
+
+/**
+ * Day, month and time of day (seconds since midnight) for reports whose
+ * header has no year.
+ */
+function dayAndTime(
+  result: DecodeResult,
+  r: { day?: number; month?: number; time?: string },
+) {
+  if (r.day !== undefined) ResultFormatter.day(result, r.day);
+  if (r.month !== undefined) ResultFormatter.month(result, r.month);
+  if (r.time) {
+    ResultFormatter.timestamp(result, DateTimeUtils.convertHHMMSSToTod(r.time));
+  }
+}
 
 export function reportItems(result: DecodeResult, report: MaintenanceReport) {
   ResultFormatter.raw(
