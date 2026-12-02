@@ -91,4 +91,34 @@ describe('Label 33 ', () => {
     expect(decodeResult.raw.arrival_runway).toBe('36');
     expect(decodeResult.raw.alternate_runway).toBe('1R');
   });
+
+  test('decodes a system configuration report', () => {
+    const decoder = new MessageDecoder();
+    const result = decoder.decode({
+      label: '33',
+      text:
+        '/33 SYS CONF RPT   / KIAD EHAM 30 000221\r\nAC TYPE B767\r\nACARS 2.5\r\n' +
+        'MU HW CPN 822-1239-151\r\nMU SER NO 4K2C3C\r\nCORE CPCI 832-9548-016\r\n' +
+        'AOC CPCI  832-4023-16H\r\nVM CPCI   815-4546-013\r\n/TRIGGER STATUS\r\nINITIAL EON ',
+    });
+
+    expect(result.decoder.name).toBe('label-33');
+    expect(result.decoder.decodeLevel).toBe('partial');
+    expect(result.formatted.description).toBe('System Configuration Report');
+    expect(result.raw.departure_icao).toBe('KIAD');
+    expect(result.raw.arrival_icao).toBe('EHAM');
+    expect(result.raw.day).toBe(30);
+    expect(result.raw.message_timestamp).toBe(141);
+    expect(result.raw.maintenance).toEqual({
+      family: 'lru_config',
+      report: 'SYS CONF',
+      name: 'System Configuration Report',
+      aircraft_type: 'B767',
+      lru: {
+        name: 'Management Unit',
+        hardware_part_number: '822-1239-151',
+        hardware_serial_number: '4K2C3C',
+      },
+    });
+  });
 });
