@@ -94,6 +94,7 @@ export * from './Label_H2_02E';
 export * from './Label_HX';
 export * from './Label_MA';
 export * from './Label_SQ';
+export * from './Label_SA';
 export * from './Label_QR';
 export * from './Label_QE_Report';
 export * from './Label_QE_Station';
