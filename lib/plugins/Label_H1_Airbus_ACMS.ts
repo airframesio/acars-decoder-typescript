@@ -20,6 +20,21 @@ import { reportItems } from './Label_H1_Maintenance';
 // multi-part report carry no REP block. A350 reports end the REP block with
 // `;` and carry H01/H02 blocks instead of CC:
 //   A350,000354,1,1,TB000000/REP035,01,02;H01,035,01,02,4000,00066,.F-HREV,3,0,08,12,19,06,58,42,071/H02,KSFO LFPO,FBU711  ,...
+// A380 reports put the serial right after the type and separate blocks with
+// `;`, the header blocks in fixed width:
+//   A380000064,1,1,TB000000;REP520,44;H0152044500300014.D-AIMK10301126152938080;
+//   H02KSFO EDDMDLH459    S0586S0685A1ACC11C02;H03OIQ Consumption Exceedance Engine 3   ;...
+// H01: report, counter, 9 digits, `.`, the tail, 2 digits, DDMMYYhhmmss and
+// 3 digits. H02: route and flight (19 dashes before they are entered), then
+// the ACMS software. H03: what triggered the report, often blank.
+// REP511 (takeoff path) has no H blocks: `02P010346OMDB GMMNN25262E055355...`.
+// Parameter (`PRM`) and mode (`MODA`) messages carry no REP block.
+const A380_HEADER =
+  /^(A38\d)(\d{6}),(\d),(\d),([A-Z0-9]{8});(?:REP(\d{3}),(\d\d);)?/;
+const A380_H01 =
+  /^H01(\d{3})(\d\d)(\d{9})\.(.+?)(\d\d)(\d\d)(\d\d)(\d\d)(\d\d)(\d\d)(\d\d)(\d{3})$/;
+const A380_H02 = /^H02(?:([A-Z]{4}) ([A-Z]{4})([A-Z0-9]+)\s*|-{19})(.*)$/;
+
 const HEADER =
   /^(A3[0-9A-Z]{2}),(\d{6}),(\d),(\d),([A-Z0-9]{8})\/(?:REP(\d{3}),(\d\d),(\d\d)(?:,(\d)\/|;))?/;
 
@@ -93,6 +108,8 @@ export class Label_H1_Airbus_ACMS extends DecoderPlugin {
       labels: ['H1'],
       preambles: [
         ...TYPES.map((t) => `${t},`),
+        // A380 serials follow the type without a comma (`A380000064,`).
+        'A3800',
         // the wrapped form starts with its digit line
         ...'0123456789'.split(''),
         '#DFB',
@@ -107,6 +124,8 @@ export class Label_H1_Airbus_ACMS extends DecoderPlugin {
 
   decode(message: Message, options: Options = {}): DecodeResult {
     const result = this.initResult(message, 'Airbus ACMS Report');
+    const a380 = A380_HEADER.exec(message.text);
+    if (a380) return this.decodeA380(result, message.text, a380);
     let h: (string | undefined)[] | null = HEADER.exec(message.text);
     let inner_plugins = INNER_PLUGINS;
     const s = h ? null : SLASHED.exec(message.text);
@@ -222,6 +241,94 @@ export class Label_H1_Airbus_ACMS extends DecoderPlugin {
     reportItems(result, report);
     ResultFormatter.unknown(result, headerRest, '/');
     if (body) ResultFormatter.unknown(result, body, '/');
+    this.setDecodeLevel(result, true, 'partial');
+    return result;
+  }
+
+  private decodeA380(
+    result: DecodeResult,
+    text: string,
+    h: RegExpExecArray,
+  ): DecodeResult {
+    const report: MaintenanceReport = {
+      family: 'airbus_acms',
+      ...(h[6] ? { report: `REP${h[6]}` } : {}),
+      serial: h[2],
+      aircraft_type: h[1],
+      part: Number(h[3]),
+      parts: Number(h[4]),
+    };
+    // The TB field and the REP counter are not named fields yet.
+    const unread = [h[5], ...(h[7] ? [h[7]] : [])];
+    const blocks = text.substring(h[0].length).split(';');
+    const rest: string[] = [];
+    let trigger = '';
+    for (const block of blocks) {
+      const h01 = A380_H01.exec(block);
+      if (h01) {
+        const ts = utcEpoch(
+          Number(h01[8]),
+          Number(h01[7]),
+          Number(h01[6]),
+          Number(h01[9]),
+          Number(h01[10]),
+          Number(h01[11]),
+        );
+        const tail = h01[4].trim();
+        if (/^[A-Z0-9-]{3,8}$/.test(tail)) ResultFormatter.tail(result, tail);
+        else unread.push(tail);
+        if (!isNaN(ts)) ResultFormatter.timestamp(result, ts);
+        // The REP number and counter again, then digits not read.
+        unread.push(h01[3], h01[5], h01[12]);
+        continue;
+      }
+      const h02 = A380_H02.exec(block);
+      if (h02) {
+        if (h02[1]) {
+          ResultFormatter.departureAirport(result, h02[1]);
+          ResultFormatter.arrivalAirport(result, h02[2]);
+          ResultFormatter.flightNumber(result, h02[3]);
+        }
+        if (h02[4].trim()) {
+          ResultFormatter.raw(
+            result,
+            'software_version',
+            'SWVER',
+            'Software Version',
+            h02[4].trim(),
+          );
+        }
+        continue;
+      }
+      if (block.startsWith('H03')) {
+        trigger = block.substring(3).trim();
+        continue;
+      }
+      const path = /^\d\d[A-Z]\d\d\d{4}([A-Z]{4}) ([A-Z]{4})/.exec(block);
+      if (path && report.report === 'REP511') {
+        ResultFormatter.departureAirport(result, path[1]);
+        ResultFormatter.arrivalAirport(result, path[2]);
+        rest.push(block.substring(path[0].length));
+        continue;
+      }
+      if (block.trim() && block !== ':') rest.push(block.trim());
+    }
+    if (trigger) {
+      report.name = trigger;
+    } else if (h[6]) {
+      report.name = `Airbus ACMS Report ${h[6]}`;
+    } else {
+      const kind = /^(PRM|MODA);/.exec(text.substring(h[0].length));
+      report.name =
+        kind?.[1] === 'PRM'
+          ? 'Airbus ACMS Parameters'
+          : kind?.[1] === 'MODA'
+            ? 'Airbus ACMS Modes'
+            : `Airbus ACMS Report (part ${h[3]} of ${h[4]})`;
+    }
+    reportItems(result, report);
+    ResultFormatter.unknown(result, unread.join(','), '/');
+    if (rest.length) ResultFormatter.unknown(result, rest.join(';'), '/');
     this.setDecodeLevel(result, true, 'partial');
     return result;
   }

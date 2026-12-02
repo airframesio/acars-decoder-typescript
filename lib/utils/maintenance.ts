@@ -65,7 +65,10 @@ export type MaintenanceFamily =
   | 'engine_run'
   | 'cmc_parameters'
   | 'fault_list'
-  | 'engine_report';
+  | 'engine_report'
+  | 'boeing_ahm'
+  | 'cruise_report'
+  | 'acms_snapshot';
 
 export interface MaintenanceReport {
   family: MaintenanceFamily;
@@ -843,6 +846,216 @@ export function parseBoeingAcms(text: string): {
     },
     rest: text.substring(h[0].length),
   };
+}
+
+// ---------------------------------------------------------------------------
+// Boeing 737 ACMS reports (Southwest, American, United, WestJet, flydubai
+// and others). The header is fixed width; the data rows after it are not
+// read yet.
+//
+//   B31BN1801U  306868 KBURKLASCL301126151801 7593...BCG3C-L200-0004 ...
+//   B43C\r\nN8906K  4053138KMSYKAUSER301126233252\r\n...BCG3C-L200-0004
+// B31B (climb) and B43C (cruise): report, 11 characters holding the tail and
+// a counter, the flight (4, left aligned), route, phase, DDMMYY and HHMMSS.
+//
+//   A53A\r\nN8969S 01120018  65 264\r\n1  17KMCOKMCOESBSM23-H200-0005
+//   A86BBSM25-H200-0003\r\nN37368 3011152626112253\r\n10942CLKORDKTPA...
+// A53A and A86B: tail (7, either aligned), DDMMhhmm and 8 characters not read; then
+// the flight (4), one digit, route and phase (A53A) or phase and route
+// (A86B). The ACMS software part (`BSM25-H200-0003`) follows the route on
+// A53A and the report on A86B.
+// ---------------------------------------------------------------------------
+
+export interface BoeingAhmReport {
+  report: string;
+  /** Registration as sent; absent when the field is blank or cut short. */
+  tail?: string;
+  flight?: string;
+  departure: string;
+  arrival: string;
+  phase: string;
+  day: number;
+  month: number;
+  /** Two digits; only B31B/B43C send the year. */
+  year?: number;
+  /** HHMMSS (A53A/A86B send minutes only; seconds are 00). */
+  time: string;
+  /** ACMS software part (`BCG3C-L200-0004`, `BSM25-H200-0003`). */
+  software?: string;
+  /** Header fields not read (counter, digits), comma separated. */
+  unread: string[];
+  rest: string;
+}
+
+const AHM_CLIMB_CRUISE =
+  /^(B31B|B43C)(?:\r?\n)?(.{11})(.{4})([A-Z0-9]{4})([A-Z0-9]{4})([A-Z]{2})(\d\d)(\d\d)(\d\d)(\d{6})/;
+const AHM_A53A =
+  /^A53A\r?\n(.{7})(\d\d)(\d\d)(\d{4})(.{8})\r?\n(.{4})(\d)([A-Z0-9]{4})([A-Z0-9]{4})([A-Z]{2})([A-Z]{3}[0-9A-Z]{2}-[A-Z]\d{3}-\d{4})/;
+const AHM_A86B =
+  /^A86B([A-Z]{3}[0-9A-Z]{2}-[A-Z]\d{3}-\d{4})\r?\n(.{7})(\d\d)(\d\d)(\d{4})(.{8})\r?\n(.{4})(\d)([A-Z]{2})([A-Z0-9]{4})([A-Z0-9]{4})/;
+const SOFTWARE_PART = /([A-Z]{3}[0-9A-Z]{2}-[A-Z]\d{3}-\d{4})/;
+
+/** A registration field, or undefined when blank or cut short (`C   KZ`). */
+function ahmTail(field: string): string | undefined {
+  const t = field.trim();
+  return /^[A-Z0-9]{1,2}-?[A-Z0-9]{2,5}$/.test(t) && t.length >= 4
+    ? t
+    : undefined;
+}
+
+function ahmFlight(field: string): string | undefined {
+  const f = field.trim();
+  return /^[A-Z0-9]{1,4}$/.test(f) && !/^0+$/.test(f) ? f : undefined;
+}
+
+export function parseBoeingAhm(text: string): BoeingAhmReport | null {
+  const c = AHM_CLIMB_CRUISE.exec(text);
+  if (c) {
+    // Tail and counter share 11 characters: `N8906K  405`, ` N8848Q 438`,
+    // `N9001F 1068`.
+    const words = c[2].trim().split(/\s+/);
+    const counter = words.length > 1 ? words.pop()! : '';
+    const r: BoeingAhmReport = {
+      report: c[1],
+      departure: c[4],
+      arrival: c[5],
+      phase: c[6],
+      day: Number(c[7]),
+      month: Number(c[8]),
+      year: Number(c[9]),
+      time: c[10],
+      unread: counter ? [counter] : [],
+      rest: text.substring(c[0].length),
+    };
+    const tailField = words.join(' ');
+    const tail = ahmTail(tailField);
+    if (tail) r.tail = tail;
+    else if (tailField) r.unread.push(tailField);
+    const flight = ahmFlight(c[3]);
+    if (flight) r.flight = flight;
+    const sw = SOFTWARE_PART.exec(r.rest);
+    if (sw) {
+      r.software = sw[1];
+      r.rest = r.rest.replace(sw[1], ',');
+    }
+    return r;
+  }
+  const a = AHM_A53A.exec(text);
+  const b = a ? null : AHM_A86B.exec(text);
+  if (!a && !b) return null;
+  // Same order for both: tail, DD, MM, hhmm, unread, flight, digit, dep,
+  // arr, phase, software.
+  const m = (a ?? b)!;
+  const order = a
+    ? [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+    : [2, 3, 4, 5, 6, 7, 8, 10, 11, 9, 1];
+  const g = order.map((i) => m[i]);
+  const r: BoeingAhmReport = {
+    report: a ? 'A53A' : 'A86B',
+    departure: g[7],
+    arrival: g[8],
+    phase: g[9],
+    day: Number(g[1]),
+    month: Number(g[2]),
+    time: `${g[3]}00`,
+    software: g[10],
+    unread: [g[4].trim(), g[6]],
+    rest: text.substring(m[0].length),
+  };
+  const tail = ahmTail(g[0]);
+  if (tail) r.tail = tail;
+  else if (g[0].trim()) r.unread.push(g[0].trim());
+  const flight = ahmFlight(g[5]);
+  if (flight) r.flight = flight;
+  return r;
+}
+
+// ---------------------------------------------------------------------------
+// Cruise reports (CRZN), United and American 737s:
+//   CRZN69885KEWRKFLL011200013861-1975-470 34001077515768016421SCR24G3
+//   CRZN357PV1736MCI DFW 0112000835581732 -267-530 3599807681301200562
+// The tail without its leading N, then the route (ICAO, or IATA with a
+// space after each on American) and DDMMhhmm. United's first line ends
+// with the flight, a digit and `SCR` (stable cruise) and a code; American's
+// ends with the flight. American puts 4 characters between tail and route.
+// ---------------------------------------------------------------------------
+
+export interface CruiseReport {
+  tail: string;
+  departure: string;
+  arrival: string;
+  airport_type: 'ICAO' | 'IATA';
+  day: number;
+  month: number;
+  /** HHMM00 */
+  time: string;
+  flight?: string;
+  unread: string[];
+  rest: string;
+}
+
+export function parseCruiseReport(text: string): CruiseReport | null {
+  const line = reportLines(text)[0] ?? '';
+  const ua = /^CRZN([0-9A-Z]{5})([A-Z]{4})([A-Z]{4})(\d\d)(\d\d)(\d{4})/.exec(
+    line,
+  );
+  const AA =
+    /^CRZN([0-9A-Z]{5})(.{4})([A-Z]{3}) ([A-Z]{3}) (\d\d)(\d\d)(\d{4})/;
+  const aa = ua ? null : AA.exec(line);
+  const m = ua ?? aa;
+  if (!m) return null;
+  const r: CruiseReport = {
+    tail: `N${m[1]}`,
+    departure: ua ? m[2] : m[3],
+    arrival: ua ? m[3] : m[4],
+    airport_type: ua ? 'ICAO' : 'IATA',
+    day: Number(ua ? m[4] : m[5]),
+    month: Number(ua ? m[5] : m[6]),
+    time: `${ua ? m[6] : m[7]}00`,
+    unread: aa ? [aa[2].trim()] : [],
+    rest: text.substring(m[0].length),
+  };
+  const lineRest = line.substring(m[0].length);
+  const flight = ua
+    ? /(\d{4})\dSCR[0-9A-Z]*\s*$/.exec(lineRest)
+    : /(\d{4})\s*$/.exec(lineRest);
+  if (flight && !/^0+$/.test(flight[1])) {
+    r.flight = flight[1].replace(/^0+/, '');
+  }
+  return r;
+}
+
+// ---------------------------------------------------------------------------
+// SB01 engine snapshots (Air France, British Airways, Emirates, FedEx and
+// other 777 operators):
+//   SB016BA_ 23030-193  3112   30001\r\n030-193  3137   50001\r\n
+//   ER001620  02  26 12-19237001837000M07\r\n 800 600 200  20    5 70 ...
+// The third line starts with the phase (ER cruise, DC descent) and the
+// HHMMSS time. The engine values are not read yet. AMDAR weather reports
+// (`SB0122BA_` with a tail) are read by the weather plugin.
+// ---------------------------------------------------------------------------
+
+export function parseSb01(text: string): {
+  variant: string;
+  phase: string;
+  time: string;
+  rest: string;
+} | null {
+  const head = /^SB01(\d)([A-Z]{2})_/.exec(text);
+  if (!head) return null;
+  const lines = reportLines(text);
+  const l3 = /^([A-Z]{2})(\d{6})(.*)$/.exec(lines[2] ?? '');
+  if (!l3 || !isHhmmss(l3[2])) return null;
+  const rest = [
+    lines[0].substring(head[0].length),
+    lines[1],
+    l3[3],
+    ...lines.slice(3),
+  ]
+    .map((l) => l.trim())
+    .filter((l) => l)
+    .join('\n');
+  return { variant: `${head[1]}${head[2]}`, phase: l3[1], time: l3[2], rest };
 }
 
 // ---------------------------------------------------------------------------

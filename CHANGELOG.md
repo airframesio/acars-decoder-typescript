@@ -2,6 +2,23 @@
 
 All notable changes to this project will be documented in this file.
 
+## Unreleased
+
+### Added
+
+- `Label_H1_Maintenance` reads the headers of more ACMS reports: Boeing 737
+  `B31B` climb and `B43C` cruise reports, `A53A` and `A86B` reports (tail,
+  flight, route, date and time, phase, ACMS software part), United and
+  American `CRZN` cruise reports, 777 `SB01` snapshots (phase and time) and
+  787 `- #EIEMnnR0` uplinks (command and number). Report data rows stay in
+  `remaining`. New `MaintenanceFamily` values `boeing_ahm`, `cruise_report`
+  and `acms_snapshot`.
+- `Label_H1_Airbus_ACMS` reads A380 reports, whose serial follows the type
+  without a comma and whose blocks end with `;`: tail, date and time from
+  H01, route, flight and ACMS software from H02, and the H03 trigger
+  (`PARK BRAKE DEACTIVATED LEFT BLG`, `OOOI Out`) as the report name. REP511
+  takeoff path reports give the route; `PRM` and `MODA` messages are named.
+
 ## 1.14.0
 
 ### Changed
