@@ -8,3 +8,17 @@ export type {
   LoadsheetKind,
   LoadsheetStatus,
 } from './lib/utils/loadsheet';
+export type {
+  MaintenanceApu,
+  MaintenanceFault,
+  MaintenanceFamily,
+  MaintenanceParameter,
+  MaintenanceReport,
+} from './lib/utils/maintenance';
+export type {
+  AdscMessage,
+  AdscTag,
+  AdscBasicReport,
+  AdscRequestGroup,
+  AdscNoncomplianceGroup,
+} from './lib/utils/adsc';

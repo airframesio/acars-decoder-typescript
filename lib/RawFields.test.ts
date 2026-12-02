@@ -33,6 +33,21 @@ describe('RawFields type', () => {
     expect(raw.fuel_remaining).toBe(30000);
   });
 
+  test('ARINC 622 character application fields are typed', () => {
+    const raw: RawFields = {};
+    raw.atis_type = 'arrival';
+    raw.atis_available = true;
+    raw.atis_code = '024';
+    raw.afn_message_type = 'contact';
+    raw.afn_applications = [{ name: 'ATC', value: '01' }];
+    raw.nat_track = 'C';
+    raw.clearance_end_of_message = false;
+    raw.squawk = '1000';
+    expect(raw.atis_type).toBe('arrival');
+    expect(raw.afn_applications[0].name).toBe('ATC');
+    expect(raw.clearance_end_of_message).toBe(false);
+  });
+
   test('military mission and weather fields are typed', () => {
     const raw: RawFields = {};
 

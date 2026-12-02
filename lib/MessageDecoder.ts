@@ -67,13 +67,16 @@ const pluginClasses = [
   Plugins.Label_4A_DOOR,
   Plugins.Label_4A_Slash_01,
   Plugins.Label_49,
+  Plugins.Label_4L_EngineRun,
   Plugins.Label_4N,
   Plugins.Label_4T_AGFSR,
   Plugins.Label_4T_ETA,
   Plugins.Label_4T_PSHBK,
   Plugins.Label_4T_ATD_ARV,
+  Plugins.ADSC,
   Plugins.Label_B6_Forwardslash,
   Plugins.Arinc622Cpdlc,
+  Plugins.Arinc622_Text,
   Plugins.Label_H1_76401,
   Plugins.Label_H1_A02,
   Plugins.Label_H1_ATIS,
@@ -86,6 +89,9 @@ const pluginClasses = [
   Plugins.Label_H1_WRN,
   Plugins.Label_H1_StarPOS,
   Plugins.Label_H1_SWA_Track,
+  Plugins.Label_H1_Maintenance,
+  Plugins.Label_H1_Airbus_ACMS,
+  Plugins.Label_H1_Maintenance_Link,
   Plugins.Label_H2_02E,
   Plugins.Label_HX,
   Plugins.Label_58,
@@ -115,6 +121,10 @@ const pluginClasses = [
   // 33, 48): richer plugins first.
   Plugins.Label_B3_PDC,
   Plugins.Label_Gate_Report,
+  // Last on H1: the sublabel unwrap decodes the text again with every
+  // plugin, and headerless MDC pages have no preamble.
+  Plugins.Label_H1_DFB,
+  Plugins.Label_H1_MDC_Continuation,
 ];
 
 /**
