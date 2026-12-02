@@ -56,6 +56,43 @@ describe('parseArinc622', () => {
     expect(msg?.crcOk).toBe(true);
   });
 
+  test.each([
+    // [text, prefix, mfi]
+    ['- #MD/A6 OAKODYA.ADS.50005B0807140A283050', '- #MD', 'A6'],
+    [
+      '#M1B/B6 OAKODYA.ADS.N933AK1421B1ED4833C0D851D40F0D21A66D482F0145003721A3ED477741FB80E384',
+      '#M1B',
+      'B6',
+    ],
+    // The message number and flight ID left in front of the sublabel.
+    [
+      'F44AUP0024#M1B/B6 LHWE1YA.ADS.N633UP0714BC125507498BD9481D0E37A10240005485',
+      'F44AUP0024#M1B',
+      'B6',
+    ],
+  ])('H1 sublabel with MFI: %s', (text, prefix, mfi) => {
+    const msg = parseArinc622(text);
+    expect(msg?.prefix).toBe(prefix);
+    expect(msg?.mfi).toBe(mfi);
+    expect(msg?.imi).toBe('ADS');
+    expect(msg?.crcOk).toBe(true);
+  });
+
+  test('message number and flight ID before an uplink sublabel', () => {
+    const msg = parseArinc622(
+      'F44AUP0024- #MD/A6 OAKODYA.ADS.50005B0807140A283050',
+    );
+    expect(msg?.prefix).toBe('F44AUP0024- #MD');
+    expect(msg?.mfi).toBe('A6');
+    expect(msg?.crcOk).toBe(true);
+  });
+
+  test('no MFI without a sublabel', () => {
+    expect(
+      parseArinc622('/B6 OAKODYA.ADS.50005B0807140A283050'),
+    ).toBeUndefined();
+  });
+
   test('4-character ground address (the CRC starts at the IMI)', () => {
     const msg = parseArinc622('/EDYY' + AFN.substring(7));
     expect(msg?.groundAddress).toBe('EDYY');
