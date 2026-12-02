@@ -101,6 +101,7 @@ export * from './Label_81_TRAKK';
 export * from './Label_FPR';
 export * from './Label_C1_Part117';
 export * from './Label_C1_LoadInfo';
+export * from './Arinc622_Text';
 export * from './Label_4L_EngineRun';
 export * from './Label_H1_DFB';
 export * from './Label_H1_Maintenance_Link';
