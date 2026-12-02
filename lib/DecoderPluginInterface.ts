@@ -190,6 +190,63 @@ export interface RawFields {
   // (ZFW, PAX, FLT STATUS, ...), which has no `kind`.
   loadsheet?: Loadsheet | Record<string, string>;
 
+  // ARINC 622 character applications (Arinc622_Text; atis_airport and
+  // atis_code also Label_H1_ATIS)
+  arinc622_imi?: string;
+  arinc622_crc_ok?: boolean;
+  atis_airport?: string;
+  atis_type?: 'arrival' | 'departure' | 'enroute' | 'combined';
+  /** Information letter. */
+  atis_letter?: string;
+  /** `hhmm` UTC. */
+  atis_time?: string;
+  atis_available?: boolean;
+  /** ARINC 623 avionics indicator (`024`): display line width, not a sequence. */
+  atis_code?: string;
+  afn_message_type?:
+    | 'contact'
+    | 'acknowledgement'
+    | 'contact_advisory'
+    | 'response'
+    | 'complete'
+    | 'unknown';
+  /** ICAO 24-bit address, 6 hex digits. */
+  icao_address?: string;
+  /** `hhmmss` UTC. */
+  afn_time?: string;
+  /** ICAO code of an ATC center or the issuing facility. */
+  atc_facility?: string;
+  afn_ack_code?: string;
+  afn_next_address?: string;
+  afn_code?: string;
+  afn_applications?: { name: string; value: string; address?: string }[];
+  /** RCD, CLD, CDA, RCL, CLX, CLA or FSM. */
+  clearance_type?: string;
+  /** ISO 8601 UTC. */
+  clearance_time?: string;
+  clearance_number?: string;
+  /** SID or oceanic entry point. */
+  clearance_via?: string;
+  /** `hhmm` UTC. */
+  clearance_entry_time?: string;
+  clearance_altitude?: string;
+  clearance_route?: string;
+  clearance_reclearance?: string;
+  /** False when an oceanic clearance lacks its END OF MESSAGE trailer. */
+  clearance_end_of_message?: boolean;
+  /** North Atlantic track letter or word (raw.track is an angle). */
+  nat_track?: string;
+  /** Four octal digits. */
+  squawk?: string;
+  /** MHz, as sent. */
+  next_frequency?: string;
+  /** `hhmm` UTC. */
+  ctot?: string;
+  /** `hhmm` UTC. */
+  tsat?: string;
+  fsm_subject?: string;
+  fsm_status?: string;
+  remarks?: string;
   /** Maintenance or engine monitoring report (Label_H1_Maintenance, Label_H1_Airbus_ACMS). */
   maintenance?: MaintenanceReport;
   /** File name of a maintenance report (MDC `.ETD`, ACMF `.CSV`). */
