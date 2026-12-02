@@ -175,4 +175,15 @@ describe('Label 32 CSV position report', () => {
     expect(result.decoder.decodeLevel).toBe('partial');
     expect(result.remaining.text).toBe('KJFK');
   });
+
+  test('does not count blank wind and speed fields as unknown', () => {
+    const message = {
+      label: '32',
+      text: 'P,E,2026-11-30 16:07:42,9650,74815,N 39.295 W 120.526,33998,,,-52,,,731,1722,',
+    };
+    const result = plugin.decode(message);
+    expect(result.decoded).toBe(true);
+    expect(result.remaining.text ?? '').toBe('');
+    expect(result.decoder.decodeLevel).toBe('full');
+  });
 });

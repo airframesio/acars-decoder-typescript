@@ -122,7 +122,9 @@ export class Label_32_CSV_POS extends DecoderPlugin {
     if (windDirection >= 0 && windDirection <= 360 && windSpeed >= 0) {
       ResultFormatter.wind(decodeResult, windDirection, windSpeed);
     } else {
-      unknownIf(`${fields[7]},${fields[8]}`);
+      if (fields[7].trim() !== '' || fields[8].trim() !== '') {
+        ResultFormatter.unknown(decodeResult, `${fields[7]},${fields[8]}`);
+      }
     }
     const temperature = fields[9].replace(/\s+/g, '');
     if (/^[-+]?\d+$/.test(temperature)) {
@@ -138,7 +140,9 @@ export class Label_32_CSV_POS extends DecoderPlugin {
       ResultFormatter.airspeed(decodeResult, Number(fields[11]));
     } else {
       // One aircraft family sends other values in these two columns.
-      ResultFormatter.unknown(decodeResult, `${fields[10]},${fields[11]}`);
+      if (fields[10].trim() !== '' || fields[11].trim() !== '') {
+        ResultFormatter.unknown(decodeResult, `${fields[10]},${fields[11]}`);
+      }
     }
     // Mach in thousandths, an integer.
     if (/^\s*\d{1,4}\s*$/.test(fields[12])) {

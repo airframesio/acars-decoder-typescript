@@ -220,4 +220,12 @@ describe('Label 16 Time of Day', () => {
       );
     }
   });
+
+  test('decodes a standard report with an HHMM clock', () => {
+    message.text = '1655,34983,1809, 216,N 49.465 W 1.919';
+    const decodeResult = plugin.decode(message);
+    expect(decodeResult.decoded).toBe(true);
+    expect(decodeResult.formatted.items[0].label).toBe('Message Timestamp');
+    expect(decodeResult.formatted.items[0].value).toBe('16:55:00');
+  });
 });

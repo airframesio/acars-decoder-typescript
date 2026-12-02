@@ -108,7 +108,7 @@ export class Label_16_TOD extends DecoderPlugin {
       }
     }
     const time =
-      /^\d{6}$/.test(fields[0]) && isClock(fields[0])
+      /^(\d{4}|\d{6})$/.test(fields[0]) && isClock(fields[0])
         ? DateTimeUtils.convertHHMMSSToTod(fields[0])
         : NaN;
     if (fields.length !== 5 || Number.isNaN(time)) {
