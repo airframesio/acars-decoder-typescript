@@ -267,6 +267,12 @@ export interface RawFields {
   remarks?: string;
   /** Maintenance or engine monitoring report (Label_H1_Maintenance, Label_H1_Airbus_ACMS). */
   maintenance?: MaintenanceReport;
+  /** Boeing 787 `#EI` uplink (`- #EIEM07R0`). */
+  maintenance_command?: {
+    sublabel: string;
+    command: string;
+    number: number;
+  };
   /** File name of a maintenance report (MDC `.ETD`, ACMF `.CSV`). */
   report_file?: string;
   /** MDC leg counter. */
