@@ -2,10 +2,22 @@
 
 All notable changes to this project will be documented in this file.
 
-## Unreleased
+## 1.17.0
 
 ### Added
 
+- `Arinc622Cpdlc` (`arinc622-cpdlc`): FANS-1/A CPDLC in the ARINC 622
+  envelope, `AT1` messages, `CR1` connect requests, `CC1` connect confirms
+  and `DR1` disconnects, on labels AA (uplink), BA (downlink) and H1 (both
+  ways). Every FANS element and argument decodes from a schema generated
+  from libacars (`scripts/gen_fans_cpdlc_schema.py`), including position
+  reports, holds and route clearances, which are also given in the
+  route-plans shape.
+- `Label_SA` (`label-sa`): ARINC 620 media advisories, sent each time a
+  datalink is established or lost. `raw` gets `version`, `link_state`
+  (`established`/`lost`), `link_type`, `link_time` (seconds since midnight),
+  `available_links` and `text`; the C-Band wrapper decodes them behind its
+  header too.
 - Weather observations on H1 (`raw.weather_observations`, one `WeatherObservation` per
   point: position, time, pressure altitude, static air temperature, wind, true airspeed,
   phase): Boeing ACMS AMDAR-style reports (`ABS`/`SB0`/`EB0`, readable and compact lines,
@@ -13,6 +25,15 @@ All notable changes to this project will be documented in this file.
   weather track reports (`TRP`, `A38`/`A39` `C1TRP`, `Label_H1_TRP`). `WeatherObservation`
   is exported from the package; `RawFields` declares `aircraft_type` and `report_date`
   (#605).
+
+### Changed
+
+- `parseArinc622` accepts an H1 sublabel followed by an optional MFI
+  (`#M1B/BA`, `- #MD/A6`, `F44AUP0024#M1B/B6`) and returns `mfi`, so ADS-C,
+  CPDLC and the ARINC 622 text applications decode behind those headers.
+  The ADS-C plugin takes the direction from the label, then the MFI (B6
+  downlink, A6 uplink), then the sublabel form, and only guesses when none
+  of them says.
 
 ## 1.16.0
 
