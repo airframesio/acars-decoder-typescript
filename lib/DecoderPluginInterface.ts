@@ -126,6 +126,8 @@ export interface RawFields {
   day?: number | string;
   month?: number;
   departure_day?: number;
+  /** Four-digit year of the flight date, when the message sends one (Label_32_APR). */
+  departure_year?: number;
   arrival_day?: number;
 
   // Fuel
@@ -271,6 +273,10 @@ export interface RawFields {
   leg?: string;
   /** ACMF application, version and software version. */
   software_version?: string;
+  /** Unaccompanied minors at arrival (Label_5Z_IR); left out when the field is blank, 0 when sent as 00. */
+  unaccompanied_minors?: number;
+  /** Wheelchairs wanted at arrival (Label_5Z_IR); left out when the field is blank, 0 when sent as 00. */
+  wheelchairs?: number;
   /** Engine position a GE engine report is for. */
   engine_position?: number;
   // ADS-C
