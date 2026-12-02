@@ -32,14 +32,14 @@ describe('Label H1 Preamble FLR', () => {
     expect(decodeResult.formatted.description).toBe('Fault Log Report');
     expect(decodeResult.message).toBe(message);
     expect(decodeResult.raw.message_timestamp).toBe(1709551380);
-    expect(decodeResult.formatted.items.length).toBe(1);
+    expect(decodeResult.formatted.items.length).toBe(3);
     expect(decodeResult.formatted.items[0].type).toBe('fault');
     expect(decodeResult.formatted.items[0].code).toBe('FR');
     expect(decodeResult.formatted.items[0].label).toBe('Fault Report');
     expect(decodeResult.formatted.items[0].value).toBe(
       'FWC2 :NO DATA FROM GPS1 /IDECAM 2 ,ECAM 1 ',
     );
-    expect(decodeResult.remaining.text).toBe('34583106');
+    expect(decodeResult.remaining.text).toBe('06');
   });
 
   test('decodes Label H1 Preamble FLR CDSU', () => {
@@ -54,14 +54,14 @@ describe('Label H1 Preamble FLR', () => {
     expect(decodeResult.formatted.description).toBe('Fault Log Report');
     expect(decodeResult.message).toBe(message);
     expect(decodeResult.raw.message_timestamp).toBe(1709550240);
-    expect(decodeResult.formatted.items.length).toBe(1);
+    expect(decodeResult.formatted.items.length).toBe(3);
     expect(decodeResult.formatted.items[0].type).toBe('fault');
     expect(decodeResult.formatted.items[0].code).toBe('FR');
     expect(decodeResult.formatted.items[0].label).toBe('Fault Report');
     expect(decodeResult.formatted.items[0].value).toBe(
       'CDSU(9RA)/DU SD(4WT2) /IDEIS 1 ',
     );
-    expect(decodeResult.remaining.text).toBe('PNRC12860AA07/23723406');
+    expect(decodeResult.remaining.text).toBe('PNRC12860AA07/06');
   });
 
   test('decodes Label H1 Preamble FLR RA1', () => {
@@ -75,12 +75,12 @@ describe('Label H1 Preamble FLR', () => {
     expect(decodeResult.formatted.description).toBe('Fault Log Report');
     expect(decodeResult.message).toBe(message);
     expect(decodeResult.raw.message_timestamp).toBe(1709546160);
-    expect(decodeResult.formatted.items.length).toBe(1);
+    expect(decodeResult.formatted.items.length).toBe(3);
     expect(decodeResult.formatted.items[0].type).toBe('fault');
     expect(decodeResult.formatted.items[0].code).toBe('FR');
     expect(decodeResult.formatted.items[0].label).toBe('Fault Report');
     expect(decodeResult.formatted.items[0].value).toBe('RA1/IDEFCS 1 ,EFCS 2 ');
-    expect(decodeResult.remaining.text).toBe('34423306');
+    expect(decodeResult.remaining.text).toBe('06');
   });
 
   test('decodes Label H1 Preamble FLR LQD', () => {
@@ -94,14 +94,14 @@ describe('Label H1 Preamble FLR', () => {
     expect(decodeResult.formatted.description).toBe('Fault Log Report');
     expect(decodeResult.message).toBe(message);
     expect(decodeResult.raw.message_timestamp).toBe(1709546580);
-    expect(decodeResult.formatted.items.length).toBe(1);
+    expect(decodeResult.formatted.items.length).toBe(3);
     expect(decodeResult.formatted.items[0].type).toBe('fault');
     expect(decodeResult.formatted.items[0].code).toBe('FR');
     expect(decodeResult.formatted.items[0].label).toBe('Fault Report');
     expect(decodeResult.formatted.items[0].value).toBe(
       'LIQD LVL XMTR (40MG)/IDTOILET ',
     );
-    expect(decodeResult.remaining.text).toBe('38316206');
+    expect(decodeResult.remaining.text).toBe('06');
   });
 
   test('decodes Label H1 Preamble #CFB', () => {
@@ -116,14 +116,14 @@ describe('Label H1 Preamble FLR', () => {
     expect(decodeResult.formatted.description).toBe('Fault Log Report');
     expect(decodeResult.message).toBe(message);
     expect(decodeResult.raw.message_timestamp).toBe(1709556000);
-    expect(decodeResult.formatted.items.length).toBe(1);
+    expect(decodeResult.formatted.items.length).toBe(3);
     expect(decodeResult.formatted.items[0].type).toBe('fault');
     expect(decodeResult.formatted.items[0].code).toBe('FR');
     expect(decodeResult.formatted.items[0].label).toBe('Fault Report');
     expect(decodeResult.formatted.items[0].value).toBe(
       'ATC1(1SH1)/TCAS(1000SG) /IDTCAS ',
     );
-    expect(decodeResult.remaining.text).toBe('34723406');
+    expect(decodeResult.remaining.text).toBe('06');
   });
 
   test('decodes Label H1 Preamble FLR invalid', () => {
@@ -136,5 +136,29 @@ describe('Label H1 Preamble FLR', () => {
     expect(decodeResult.formatted.description).toBe('Fault Log Report');
     expect(decodeResult.message).toBe(message);
     expect(decodeResult.remaining.text).toBe(message.text);
+  });
+
+  test('decodes the ATA reference and reporting systems', () => {
+    message.text = 'FLR/FR26113023590034510006DME1(2SD1)\r/IDDME 1\r  ';
+    const decodeResult = plugin.decode(message);
+
+    expect(decodeResult.decoded).toBe(true);
+    expect(decodeResult.decoder.decodeLevel).toBe('partial');
+    expect(decodeResult.raw.ata).toBe('34-51-00');
+    expect(decodeResult.raw.reported_by).toEqual(['DME 1']);
+    expect(decodeResult.formatted.items[1].value).toBe('34-51-00 (Navigation)');
+    expect(decodeResult.formatted.items[2]).toEqual({
+      type: 'reported_by',
+      code: 'ID',
+      label: 'Reported By',
+      value: 'DME 1',
+    });
+    expect(decodeResult.remaining.text).toBe('06');
+  });
+
+  test('keeps several reporting systems', () => {
+    message.text = 'FLR/FR24030409560034423306RA1/IDEFCS 1 ,EFCS 2 ';
+    const decodeResult = plugin.decode(message);
+    expect(decodeResult.raw.reported_by).toEqual(['EFCS 1', 'EFCS 2']);
   });
 });

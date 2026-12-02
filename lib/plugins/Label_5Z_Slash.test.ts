@@ -87,6 +87,78 @@ describe('Label 5Z', () => {
     expect(decodeResult.formatted.items[4].value).toBe('27C');
   });
 
+  test('/B6 landing data request', () => {
+    message.text =
+      '/B6 LDG DATA REQ   / KEWR KORD 30 223441 KORD R27C/---- F30 G1481';
+    const decodeResult = plugin.decode(message);
+
+    expect(decodeResult.decoded).toBe(true);
+    expect(decodeResult.decoder.decodeLevel).toBe('partial');
+    expect(decodeResult.raw.message_type).toBe('B6');
+    expect(decodeResult.raw.departure_icao).toBe('KEWR');
+    expect(decodeResult.raw.arrival_icao).toBe('KORD');
+    expect(decodeResult.raw.day).toBe(30);
+    expect(decodeResult.raw.message_timestamp).toBe(22 * 3600 + 34 * 60 + 41);
+    expect(decodeResult.raw.landing_icao).toBe('KORD');
+    expect(decodeResult.raw.arrival_runway).toBe('27C');
+    expect(decodeResult.formatted.items[1].value).toBe(
+      'Request Landing Data (B6)',
+    );
+    expect(decodeResult.remaining.text).toBe('---- F30 G1481');
+  });
+
+  test('/B6 landing data request with a short runway', () => {
+    message.text =
+      '/B6 LDG DATA REQ   / KAUS KIAD 30 205219 KIAD R1L /---- G1590';
+    const decodeResult = plugin.decode(message);
+    expect(decodeResult.raw.arrival_runway).toBe('1L');
+    expect(decodeResult.raw.landing_icao).toBe('KIAD');
+  });
+
+  test('/B6 short landing data request', () => {
+    message.text = '/B6 ORDIAD IAD R01R F3';
+    const decodeResult = plugin.decode(message);
+    expect(decodeResult.decoded).toBe(true);
+    expect(decodeResult.decoder.decodeLevel).toBe('partial');
+    expect(decodeResult.raw.departure_iata).toBe('ORD');
+    expect(decodeResult.raw.arrival_iata).toBe('IAD');
+    expect(decodeResult.raw.arrival_runway).toBe('01R');
+    expect(decodeResult.remaining.text).toBe('F3');
+
+    message.text = '/B6 MEXSFO SFO R28L';
+    const full = plugin.decode(message);
+    expect(full.decoder.decodeLevel).toBe('full');
+    expect(full.raw.arrival_runway).toBe('28L');
+  });
+
+  test('/B6 other than a landing data request is not decoded', () => {
+    message.text = '/B6 OTHER / KEWR';
+    const decodeResult = plugin.decode(message);
+    expect(decodeResult.decoded).toBe(false);
+    expect(decodeResult.decoder.decodeLevel).toBe('none');
+  });
+
+  test('/B6 landing data request without its fields is not decoded', () => {
+    message.text = '/B6 LDG DATA REQ';
+    const decodeResult = plugin.decode(message);
+    expect(decodeResult.decoded).toBe(false);
+  });
+
+  test('/B6 landing data request with an invalid day keeps the fields', () => {
+    message.text =
+      '/B6 LDG DATA REQ   / KEWR KORD 45 223441 KORD R27C/---- F30 G1481';
+    const decodeResult = plugin.decode(message);
+    expect(decodeResult.decoder.decodeLevel).toBe('partial');
+    expect(decodeResult.raw.day).toBeUndefined();
+    expect(decodeResult.raw.departure_icao).toBeUndefined();
+  });
+
+  test('/B3 request without its fields is not decoded', () => {
+    message.text = '/B3 TO DATA REQ    ';
+    const decodeResult = plugin.decode(message);
+    expect(decodeResult.decoded).toBe(false);
+  });
+
   test('/B3 request', () => {
     message.text =
       '/B3 TO DATA REQ    / KIAH KBOS 14 152532 R4R /---- BOPT/OFF C0.000/1 LNO  G1600';
@@ -203,5 +275,33 @@ describe('Label 5Z', () => {
     expect(decodeResult.decoded).toBe(false);
     expect(decodeResult.decoder.decodeLevel).toBe('none');
     expect(decodeResult.remaining.text).toBe(message.text);
+  });
+
+  test('decodes an APU stop report', () => {
+    message.text = '/APU\r\n/DA KDCA/DS KBOS/OO OFF  /EV STOP /TM 1559/DU 0056';
+    const decodeResult = plugin.decode(message);
+
+    expect(decodeResult.decoded).toBe(true);
+    expect(decodeResult.decoder.decodeLevel).toBe('full');
+    expect(decodeResult.formatted.description).toBe('APU Report');
+    expect(decodeResult.raw.departure_icao).toBe('KDCA');
+    expect(decodeResult.raw.arrival_icao).toBe('KBOS');
+    expect(decodeResult.raw.message_timestamp).toBe(15 * 3600 + 59 * 60);
+    expect(decodeResult.raw.maintenance).toEqual({
+      family: 'apu_event',
+      report: 'APU',
+      name: 'APU Stop',
+      apu: { stop: '155900', phase: 'OFF', run_minutes: 56 },
+    });
+  });
+
+  test('decodes an APU report with IATA airports', () => {
+    message.text = '/APU\r\n/DA DFW/DS BTR/OO OUT  /EV STOP /TM 1543/DU 0045';
+    const decodeResult = plugin.decode(message);
+
+    expect(decodeResult.decoded).toBe(true);
+    expect(decodeResult.raw.departure_iata).toBe('DFW');
+    expect(decodeResult.raw.arrival_iata).toBe('BTR');
+    expect(decodeResult.raw.maintenance.apu.run_minutes).toBe(45);
   });
 });

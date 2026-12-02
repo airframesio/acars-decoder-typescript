@@ -9,6 +9,7 @@ import { TrackPoint } from '../types/track_point';
 import { Wind } from '../types/wind';
 import { WeatherObservation } from '../types/weather_observation';
 import { Loadsheet } from './loadsheet';
+import { CpdlcRaw } from './fans_cpdlc';
 
 /**
  * Class to format the results of common fields
@@ -1140,6 +1141,65 @@ export class ResultFormatter {
         code,
         label,
         value,
+      });
+    }
+  }
+
+  static cpdlc(decodeResult: DecodeResult, cpdlc: CpdlcRaw) {
+    decodeResult.raw.cpdlc = cpdlc;
+    const items = decodeResult.formatted.items;
+    items.push({
+      type: 'cpdlc_kind',
+      code: 'CPDLC',
+      label: 'CPDLC',
+      value: `FANS-1/A ${cpdlc.application} (${cpdlc.direction})`,
+    });
+    if (!cpdlc.crc_ok) {
+      items.push({
+        type: 'cpdlc_crc',
+        code: 'CRC',
+        label: 'CRC',
+        value: 'Mismatch: the message may be damaged',
+      });
+    }
+    if (cpdlc.min !== undefined) {
+      items.push({
+        type: 'cpdlc_min',
+        code: 'MIN',
+        label: 'Message ID',
+        value: `${cpdlc.min}`,
+      });
+    }
+    if (cpdlc.mrn !== undefined) {
+      items.push({
+        type: 'cpdlc_mrn',
+        code: 'MRN',
+        label: 'Reference',
+        value: `${cpdlc.mrn}`,
+      });
+    }
+    if (cpdlc.timestamp) {
+      items.push({
+        type: 'cpdlc_timestamp',
+        code: 'TIME',
+        label: 'Timestamp',
+        value: cpdlc.timestamp,
+      });
+    }
+    for (const e of cpdlc.elements) {
+      items.push({
+        type: 'cpdlc_element',
+        code: e.id,
+        label: e.id,
+        value: e.text,
+      });
+    }
+    if (cpdlc.alternative) {
+      items.push({
+        type: 'cpdlc_alternative',
+        code: 'ALT',
+        label: 'Alternative reading',
+        value: `${cpdlc.alternative.direction}: ${cpdlc.alternative.text}`,
       });
     }
   }

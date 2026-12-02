@@ -55,7 +55,9 @@ export class Label_MA extends DecoderPlugin {
         );
 
         if (decoded.decoded) {
-          // decodeResult.decoder.decodeLevel = decoded.decoder.decodeLevel;
+          // The envelope is fully read; the result is only as complete as
+          // the message inside it.
+          decodeResult.decoder.decodeLevel = decoded.decoder.decodeLevel;
           decodeResult.raw = { ...decodeResult.raw, ...decoded.raw };
           decodeResult.formatted.items.push(...decoded.formatted.items);
           decodeResult.remaining = decoded.remaining;
