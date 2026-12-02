@@ -20,6 +20,15 @@ import { ResultFormatter } from '../utils/result_formatter';
 // The lines after that (FHP and the numbered SIN/SOU/SRE/FEX/FRE table) are
 // not known and kept as unknown. Long reports come in several blocks; the
 // first one still decodes on its own.
+//
+// `82740` (737 MAX 8) has the same layout. `74302` (sent around takeoff and
+// climb) has the same two first lines, then lines of engine figures not
+// known:
+//
+//   74302,0948,B737-700,261201,WN0320,KDAL,KMCO,1406,SW2501
+//   00.01.01,TO,0500,02240,190.7,.299,009.3,014.3,N3248.9,W09649.2,126040
+//   1959,021.6
+//   087.06,095.3,769.0,07194,066.6,12.0,60,078,154,09.19,126.1,000.6
 // Same phase codes as the track report; keep in step with PHASES in
 // Label_H1_SWA_Track.
 const PHASES: Record<string, string> = {
@@ -49,7 +58,7 @@ export class Label_H1_SWA_Snapshot extends DecoderPlugin {
   qualifiers() {
     return {
       labels: ['H1'],
-      preambles: ['72740,'],
+      preambles: ['72740,', '82740,', '74302,'],
     };
   }
 
@@ -176,7 +185,12 @@ export class Label_H1_SWA_Snapshot extends DecoderPlugin {
     } else {
       unknown.push(body[5]);
     }
-    if (/^-?\d{1,3}\.\d$/.test(body[6]) && /^-?\d{1,3}\.\d$/.test(body[7])) {
+    if (
+      /^[-+]?\d{1,4}\.\d$/.test(body[6]) &&
+      /^[-+]?\d{1,4}\.\d$/.test(body[7]) &&
+      Math.abs(Number(body[6])) <= 99 &&
+      Math.abs(Number(body[7])) <= 99
+    ) {
       ResultFormatter.temperature(decodeResult, String(Number(body[6])));
       ResultFormatter.totalAirTemp(decodeResult, String(Number(body[7])));
     } else {
