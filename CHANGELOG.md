@@ -2,10 +2,20 @@
 
 All notable changes to this project will be documented in this file.
 
-## Unreleased
+## 1.15.0
 
 ### Added
 
+- `Arinc622_Text` (`arinc-622-text`): character-oriented ATS applications in
+  the ARINC 622 envelope: D-ATIS (`TI2`), AFN logon, acknowledgment, contact
+  advisory, response and contact complete (`AFN`), departure clearances
+  (`DC1`), oceanic clearance requests, clearances and acknowledgments
+  (`OC1`) and flight system messages (`FS1`). The ARINC 702 wrapper records
+  `/HDQDLUA.POSN...` style headers as the ground address.
+- Position and report formats: British Airways `FST01` short-haul reports,
+  American 5Z `OS` reports, United landing data requests and `REQPOS` on
+  label 15, short 5Z `/B6`, and Southwest H1 `72740` engine snapshots
+  (`Label_H1_SWA_Snapshot`).
 - `MessageReassembler` and `reassembleMessages`: join the blocks of multi-block
   messages (acarsdec part letters, dumpvdl2/dumphfdl `msg_num_seq`, or the block
   id stepping 0-9 when the letter is missing) so long H1 reports decode whole.
