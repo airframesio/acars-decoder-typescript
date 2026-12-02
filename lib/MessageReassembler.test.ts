@@ -519,3 +519,61 @@ describe('reassembleMessages', () => {
     expect(messages.map((m) => m.text)).toEqual([PWI]);
   });
 });
+
+describe('MessageReassembler second review', () => {
+  const base = { label: 'H1', tail: 'N1' };
+
+  test('a later block arriving before the first keeps the first block header', () => {
+    const r = new MessageReassembler();
+    const b = {
+      ...base,
+      text: '#M2BTAIL',
+      message_number: 'M01B',
+      block_id: '3',
+      block_end: true,
+    };
+    const a = {
+      ...base,
+      text: '#M1BHEAD,',
+      message_number: 'M01A',
+      block_id: '2',
+      block_end: false,
+    };
+    expect(r.add(b, T0)).toEqual([]);
+    const [whole] = r.add(a, T0 + 1000);
+    expect(whole.text).toBe('#M1BHEAD,TAIL');
+    expect(whole.complete).toBe(true);
+    expect(whole.head).toBe(a);
+  });
+
+  test('a copy that says it is the last block completes the message', () => {
+    const [a, b] = acarsdecBlocks(PWI);
+    const r = new MessageReassembler();
+    r.add(a);
+    r.add(b);
+    // Station one heard B without block_end; station two's copy says it ends.
+    const [whole] = r.add({ ...b, id: 9, block_end: true });
+    expect(whole.complete).toBe(true);
+    expect(whole.text).toBe(PWI.slice(0, 440));
+  });
+
+  test('a continuation after the quiet time starts over', () => {
+    const v = vdl2Blocks(PWI);
+    const r = new MessageReassembler({ quietMs: 20_000 });
+    r.add(v[0], T0);
+    const out = r.add(v[1], T0 + 60_000);
+    expect(out).toHaveLength(1);
+    expect(out[0].parts).toBe(1);
+    expect(out[0].complete).toBe(false);
+    expect(r.size).toBe(1);
+  });
+
+  test('maxParts 1 hands every block on alone', () => {
+    const [a] = acarsdecBlocks(PWI);
+    const r = new MessageReassembler({ maxParts: 1 });
+    const out = r.add(a);
+    expect(out).toHaveLength(1);
+    expect(out[0].complete).toBe(false);
+    expect(r.size).toBe(0);
+  });
+});

@@ -186,7 +186,11 @@ export class MessageReassembler {
     };
 
     let held = this.open.get(k.key);
-    if (held && at - held.started >= this.opts.maxAgeMs) {
+    if (
+      held &&
+      (at - held.started >= this.opts.maxAgeMs ||
+        at - held.last > this.opts.quietMs)
+    ) {
       this.open.delete(k.key);
       out.push(build(held));
       held = undefined;
@@ -207,15 +211,17 @@ export class MessageReassembler {
         return out;
       }
       const verdict = continues(held, part);
-      if (verdict === 'duplicate') {
-        held.last = at;
-        return out;
-      }
       if (verdict !== 'other') {
-        part.text = stripMarker(held, text);
+        // Parts keep their text as received; headers of later blocks are
+        // dropped when the message is built, once the order is known.
         if (verdict === 'next') held.parts.push(part);
-        else insertByLetter(held.parts, part);
+        else if (verdict === 'insert') {
+          insertByLetter(held.parts, part);
+          if (held.parts[0] === part) held.head = block;
+        }
         held.last = at;
+        // A copy of a block adds no text but may be the one that says it
+        // is the last.
         if (last === true) {
           if (part.letter) held.endLetter = part.letter;
           else held.done = true;
@@ -265,6 +271,10 @@ export class MessageReassembler {
       started: at,
       last: at,
     };
+    if (this.opts.maxParts <= 1) {
+      out.push(build(fresh));
+      return out;
+    }
     this.open.set(k.key, fresh);
     return out;
   }
@@ -326,7 +336,7 @@ function continues(
       return 'other';
     }
     if (same) {
-      keepLonger(held, same, part);
+      keepLonger(same, part);
       return 'duplicate';
     }
     const lastLetter = held.parts[held.parts.length - 1].letter;
@@ -337,17 +347,15 @@ function continues(
   if (nextBlockId(lastBlock) === part.block) return 'next';
   const same = held.parts.find((p) => p.block === part.block);
   if (same) {
-    keepLonger(held, same, part);
+    keepLonger(same, part);
     return 'duplicate';
   }
   return 'other';
 }
 
 /** Of two copies of a block, keeps the longer text (the one with its header). */
-function keepLonger(held: Held, kept: Part, copy: Part): void {
-  const text =
-    kept === held.parts[0] ? copy.text : stripMarker(held, copy.text);
-  if (text.length > kept.text.length) kept.text = text;
+function keepLonger(kept: Part, copy: Part): void {
+  if (copy.text.length > kept.text.length) kept.text = copy.text;
 }
 
 function insertByLetter(parts: Part[], part: Part): void {
@@ -470,13 +478,22 @@ function isLastBlock(block: MessageBlock, letter: string): boolean | undefined {
 function isWholeOf(held: Held, text: string): boolean {
   if (text.length <= MAX_BLOCK_TEXT) return false;
   let from = 0;
-  for (const p of held.parts) {
-    if (!p.text) continue;
-    const i = text.indexOf(p.text, from);
-    if (i < 0 || (from === 0 && p === held.parts[0] && i !== 0)) return false;
-    from = i + p.text.length;
+  const texts = partTexts(held);
+  for (let n = 0; n < texts.length; n++) {
+    const t = texts[n];
+    if (!t) continue;
+    const i = text.indexOf(t, from);
+    if (i < 0 || (n === 0 && i !== 0)) return false;
+    from = i + t.length;
   }
   return from > 0;
+}
+
+/** The parts' texts in message order: the first as received, later ones without their header. */
+function partTexts(held: Held): string[] {
+  return held.parts.map((p, i) =>
+    i === 0 ? p.text : stripMarker(held, p.text),
+  );
 }
 
 // The sublabel header a later block may start with: `- #M2B`, `#M2B`,
@@ -513,7 +530,7 @@ function build(held: Held): ReassembledMessage {
   return {
     label: head.label,
     sublabel: head.sublabel,
-    text: parts.map((p) => p.text).join(''),
+    text: partTexts(held).join(''),
     head,
     parts: parts.length,
     message_ids: all.filter((p) => p.id !== undefined).map((p) => p.id!),
