@@ -25,6 +25,9 @@ export interface Options {
   debug?: boolean;
 }
 
+/** Datalink codes in a label SA media advisory. */
+export type MediaAdvisoryLink = 'V' | '2' | 'S' | 'H' | 'X' | 'I' | 'G' | 'C';
+
 /**
  * Known fields that can appear on DecodeResult.raw.
  * The index signature allows plugin-specific fields without losing type safety
@@ -109,6 +112,16 @@ export interface RawFields {
   ops_frequency?: number;
   ground_power?: string;
   planned_ground_time?: string;
+
+  // Datalink media advisory (label SA). Link codes: V VHF ACARS, 2 VDL2,
+  // S SATCOM, H HF, X Inmarsat, I Iridium, G Globalstar, C ICO.
+  link_state?: 'established' | 'lost';
+  /** Link that was established or lost. */
+  link_type?: MediaAdvisoryLink;
+  /** When it changed, seconds since midnight UTC. */
+  link_time?: number;
+  /** Links available after the change, in the order sent. */
+  available_links?: MediaAdvisoryLink[];
 
   // Times (seconds since midnight or epoch)
   message_timestamp?: number;
