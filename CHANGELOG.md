@@ -2,10 +2,21 @@
 
 All notable changes to this project will be documented in this file.
 
-## Unreleased
+## 1.16.0
 
 ### Added
 
+- More airline position formats: Jetstar 3L (`Label_3L_POS`), Cathay 32
+  `APR,V03`/`APR,V04` (`Label_32_APR`, with `raw.departure_year`), JetBlue 36
+  (`Label_36_JBU_POS`), label 16 `POS02` and label 12 `ETR01`
+  (`Label_16_POS02`, `Label_12_ETR`), and Southwest H1 `82740` and `74302`
+  snapshots.
+- PSA/Republic 5Z `/IR` in range reports (`Label_5Z_IR`: arrival, ETA,
+  `raw.unaccompanied_minors`, `raw.wheelchairs`, free text), Southwest 31
+  `WXR04` weather requests (`Label_31_WXR`) and PSA label 22 door reports
+  (`Label_4A_DOOR`, which now requires a valid `hhmm` time).
+- `Arinc622_Text` decodes B9 `TI2/` D-ATIS requests sent without a ground
+  address when their CRC is good.
 - `Label_H1_Maintenance` reads the headers of more ACMS reports: Boeing 737
   `B31B` climb and `B43C` cruise reports, `A53A` and `A86B` reports (tail,
   flight, route, date and time, phase, ACMS software part), United and
