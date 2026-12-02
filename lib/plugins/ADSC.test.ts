@@ -282,4 +282,79 @@ describe('ADS-C', () => {
       result.formatted.items.find((i) => i.code === 'ADSC_TIME')?.value,
     ).toBe('25:06.875 past the hour');
   });
+
+  test.each([
+    [
+      '- #MD/A6 OAKODYA.ADS.50005B0807140A283050',
+      false,
+      'ADS-C Contract Request',
+    ],
+    [
+      '#M1B/B6 OAKODYA.ADS.N933AK1421B1ED4833C0D851D40F0D21A66D482F0145003721A3ED477741FB80E384',
+      true,
+      'ADS-C Report',
+    ],
+  ])(
+    'reads the direction from the H1 MFI: %s',
+    (text, downlink, description) => {
+      const result = decoder.decode({ label: 'H1', text: text as string });
+      expect(result.decoder.name).toBe('adsc');
+      expect(result.decoder.decodeLevel).toBe('full');
+      expect(result.raw.adsc?.downlink).toBe(downlink);
+      expect(result.formatted.description).toBe(description);
+    },
+  );
+
+  const CONTRACT = 'OAKODYA.ADS.50005B0807140A283050';
+  const REPORT =
+    'OAKODYA.ADS.N933AK1421B1ED4833C0D851D40F0D21A66D482F0145003721A3ED477741FB80E384';
+
+  test.each([
+    // The MFI wins over the sublabel when the bytes agree with it.
+    ['#M1B/A6 ' + CONTRACT, false],
+    // A header naming the wrong direction does not hide a clean decode.
+    ['#M1B/' + CONTRACT, false],
+    ['#M1B/A6 ' + REPORT, true],
+    ['- #MD/B6 ' + CONTRACT, false],
+  ])('header against the bytes: %s', (text, downlink) => {
+    const result = decoder.decode({ label: 'H1', text });
+    expect(result.decoder.name).toBe('adsc');
+    expect(result.decoder.decodeLevel).toBe('full');
+    expect(result.raw.adsc?.downlink).toBe(downlink);
+  });
+
+  test('label A6 with a downlink report behind #M1B/B6 still decodes', () => {
+    const result = plugin.decode({ label: 'A6', text: '#M1B/B6 ' + REPORT });
+    expect(result.decoded).toBe(true);
+    expect(result.raw.adsc?.downlink).toBe(true);
+  });
+
+  test('a #M1B sublabel makes an 11-byte tag 7 payload a basic report', () => {
+    // Both directions read all 11 bytes; without a header this is a periodic
+    // contract, with a downlink sublabel it is a (here nonsensical) report.
+    const result = decoder.decode({
+      label: 'H1',
+      text: '#M1B/MELCAYA.ADS.VH-ABC07010B4113232822C40D010000',
+    });
+    expect(result.raw.adsc?.downlink).toBe(true);
+    expect(result.raw.altitude).toBe(-97748);
+    expect(result.decoder.decodeLevel).toBe('partial');
+  });
+
+  test('C-Band header in front of the sublabel', () => {
+    const result = decoder.decode({
+      label: 'H1',
+      text: 'F44AUP0024#M1B/B6 LHWE1YA.ADS.N633UP0714BC125507498BD9481D0E37A10240005485',
+    });
+    expect(result.decoder.name).toBe('c-band-adsc');
+    expect(result.raw.flight_number).toBe('UP0024');
+    expect(result.raw.adsc?.downlink).toBe(true);
+    expect(result.decoder.decodeLevel).toBe('full');
+  });
+
+  test('uplink sublabel without an MFI goes through Libacars', () => {
+    const result = decoder.decode({ label: 'H1', text: '- #MD/' + CONTRACT });
+    expect(result.decoder.name).toBe('libacars-adsc');
+    expect(result.raw.adsc?.downlink).toBe(false);
+  });
 });

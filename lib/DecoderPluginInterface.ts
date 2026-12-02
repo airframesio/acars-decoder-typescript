@@ -5,6 +5,7 @@ import { Wind } from './types/wind';
 import type { WeatherReport } from './types/weather_report';
 import type { MissionNumber } from './utils/mission_number';
 import type { Loadsheet } from './utils/loadsheet';
+import type { CpdlcRaw } from './utils/fans_cpdlc';
 import type { MaintenanceReport } from './utils/maintenance';
 import type { AdscMessage } from './utils/adsc';
 
@@ -23,6 +24,9 @@ export interface Message {
 export interface Options {
   debug?: boolean;
 }
+
+/** Datalink codes in a label SA media advisory. */
+export type MediaAdvisoryLink = 'V' | '2' | 'S' | 'H' | 'X' | 'I' | 'G' | 'C';
 
 /**
  * Known fields that can appear on DecodeResult.raw.
@@ -108,6 +112,16 @@ export interface RawFields {
   ops_frequency?: number;
   ground_power?: string;
   planned_ground_time?: string;
+
+  // Datalink media advisory (label SA). Link codes: V VHF ACARS, 2 VDL2,
+  // S SATCOM, H HF, X Inmarsat, I Iridium, G Globalstar, C ICO.
+  link_state?: 'established' | 'lost';
+  /** Link that was established or lost. */
+  link_type?: MediaAdvisoryLink;
+  /** When it changed, seconds since midnight UTC. */
+  link_time?: number;
+  /** Links available after the change, in the order sent. */
+  available_links?: MediaAdvisoryLink[];
 
   // Times (seconds since midnight or epoch)
   message_timestamp?: number;
@@ -208,6 +222,8 @@ export interface RawFields {
   // (ZFW, PAX, FLT STATUS, ...), which has no `kind`.
   loadsheet?: Loadsheet | Record<string, string>;
 
+  /** FANS-1/A CPDLC message (ARINC 622 AT1/CR1/CC1/DR1). */
+  cpdlc?: CpdlcRaw;
   // ARINC 622 character applications (Arinc622_Text; atis_airport and
   // atis_code also Label_H1_ATIS)
   arinc622_imi?: string;
