@@ -33,6 +33,21 @@ describe('RawFields type', () => {
     expect(raw.fuel_remaining).toBe(30000);
   });
 
+  test('ARINC 622 character application fields are typed', () => {
+    const raw: RawFields = {};
+    raw.atis_type = 'arrival';
+    raw.atis_available = true;
+    raw.atis_code = '024';
+    raw.afn_message_type = 'contact';
+    raw.afn_applications = [{ name: 'ATC', value: '01' }];
+    raw.nat_track = 'C';
+    raw.clearance_end_of_message = false;
+    raw.squawk = '1000';
+    expect(raw.atis_type).toBe('arrival');
+    expect(raw.afn_applications[0].name).toBe('ATC');
+    expect(raw.clearance_end_of_message).toBe(false);
+  });
+
   test('military mission and weather fields are typed', () => {
     const raw: RawFields = {};
 
@@ -55,6 +70,20 @@ describe('RawFields type', () => {
     expect(raw.mission.day_of_year).toBe(271);
     expect(raw.weather_report.station).toBe('KADW');
     expect(raw.weather_report.type).toBe('METAR');
+  });
+
+  test('types weather observations and the report fields that go with them', () => {
+    const raw: RawFields = {};
+    raw.weather_observations = [
+      { latitude: 38.932, altitude: 35000, temperature: -56.3, windSpeed: 50 },
+    ];
+    raw.aircraft_type = 'B738';
+    raw.report_date = '2026-11-30';
+
+    expect(raw.weather_observations[0].temperature).toBe(-56.3);
+    expect(raw.weather_observations[0].windSpeed).toBe(50);
+    expect(raw.aircraft_type).toBe('B738');
+    expect(raw.report_date).toBe('2026-11-30');
   });
 
   test('allows plugin-specific fields via index signature', () => {

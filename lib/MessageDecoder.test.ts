@@ -98,7 +98,8 @@ describe('MessageDecoder', () => {
     expect(decodeResult.message.label).toBe('MA');
     expect(decodeResult.message.sublabel).toBeUndefined();
     expect(decodeResult.message.text).toContain('T02!<<,');
-    expect(decodeResult.raw.text).toContain('A350,000354');
+    expect(decodeResult.raw.maintenance?.aircraft_type).toBe('A350');
+    expect(decodeResult.remaining.text).toContain('H01,035,01,02');
   });
 
   test('C-band core seamless decode', () => {
