@@ -227,7 +227,7 @@ function candidates(header: LidoHeader, label: string): Candidate[] {
   if (label === '4L') return [{ fleet: 'EN_DOL' }];
   if (header.kind === 'uplink') {
     if (A350_SUBCODES.has(header.subcode))
-      return [{ fleet: 'LH_A350' }, { fleet: 'GAF_350' }];
+      return [{ fleet: 'LH_A350' }, { fleet: 'GAF_350' }, { fleet: 'LH_MAIN' }];
     // Air Dolomiti uplinks come on 4L, but its aircraft also take some 3L.
     return [...all('EN_DOL'), { fleet: 'EN_DOL' }];
   }
@@ -304,25 +304,37 @@ const BIGRAMS = new Set([
 
 const POS_STD_RE = /^([NS])(\d{2})(\d{3})([EW])([\d ]{3})(\d{3})/;
 const POS_DEC_RE = /^([NS]) +(\d{0,2})\.\d{3}([EW]) +(\d{0,3})\.\d{3}/;
-const POS_TIME_RE = /,(\d{2})(\d{2})(\d{2})/;
+const POS_TIME_RE = /^[^,]*,(\d{2})(\d{2})(\d{2})/;
 const ROUTE_207_RE = /^[A-Z]{4},[A-Z]{4},(\d{2})(\d{2}),(\d{2})(\d{2}),[NS]/;
 const PROGRESS_RE =
   /^\s*(?:LH|EW|4Y|VL|EN|OS|GAF)[A-Z0-9]{2,5},[CDEMABF],(?:[A-Z]{4}|----),(?:(\d{2})(\d{2}))?,/;
 const PROGRESS_ALT_RE =
   /^\s*[A-Z0-9]{4,7},[CDEMABF],(?:[A-Z]{4}|----),(?:(\d{2})(\d{2}))?,/;
 const STAND_RE = /^(?:(?:EW|4Y|LH|EWG)[A-Z0-9]{1,5},|-*,\.[A-Z0-9-]{4,7},)/;
-const FLIGHT_RE = /^\s*(?:LH|EW|4Y|VL|EN|OS|GAF)[A-Z0-9]{2,5},/;
+// Fuel and weight reports: flight, then fields checked far enough to pass the first repeat.
+const FLIGHT_LAYOUTS: Record<string, RegExp> = {
+  '221':
+    /^\s*[A-Z][A-Z0-9]\d{1,4}[A-Z]?,[A-Z]{4},\d+,[A-Z]{3},\d{3,4},\d+,[A-Z]{1,3},/,
+  '237': /^\s*[A-Z][A-Z0-9]\d{1,4}[A-Z]?,[A-Z]{4},\d+,\d+,/,
+  '295': /^\s*[A-Z][A-Z0-9]\d{1,4}[A-Z]?,\d{1,2},[A-Z]{4},[A-Z]{3},\d*,\d+,/,
+  '296': /^\s*[A-Z][A-Z0-9]\d{1,4}[A-Z]?,[A-Z]{4},\d+(?:,\d+){4}/,
+  '248': /^\d+,[A-Z]{1,3},\d{3,4},[A-Z]{3},/,
+};
 // flight, airport, HHMM or HHMMSS: ETA updates and the out/off/on/in event types
 // (some aircraft send the time alone)
 const FLIGHT_TIME_RE =
   /^\s*(?:[A-Z][A-Z0-9]\d{1,4}[A-Z]? *,[A-Z]{4},)?(\d{2})(\d{2})(\d{2})?\s*$/;
 // flight, airport, operator, ... : the long form of 228
 const FLIGHT_LEG_RE = /^\s*[A-Z][A-Z0-9]\d{1,4}[A-Z]?,[A-Z]{4},[A-Z]{3},/;
-const FLIGHT_COUNT_RE = /^\s*[A-Z0-9]{3,7} *,\d{0,3}\s*$/;
+const FLIGHT_COUNT_RE =
+  /^\s*(?:[A-Z][A-Z0-9]\d{1,4}[A-Z]?|[A-Z]{3}\d[A-Z0-9]{0,3}|D[A-Z]{4}|OE[A-Z]{3}|I[A-Z]{4}|9H[A-Z]{3}|HB[A-Z]{3}|\d{4}) *,\d{0,3}\s*$/;
 const AIRPORT_LIST_RE =
   /^(?=[\s\S]*[A-Z]{4})(?:[A-Z]{4})?(?:,(?:[A-Z]{4})?)*\s*$/;
 const ADDRESS_RE =
   /^(?:[COSTM][A-Z]{4}|OM[A-Z]{4}|TAIR2AIR|CC[A-Z]{3,5}|OPS[A-Z]{2,4}),/;
+// flight / day, or part n of m, at the start of an uplink: `LH 773 /30 BKK`, `PART 2 OF 7`
+const UPLINK_FLIGHT_DAY_RE =
+  /^\s*(?:[A-Z][A-Z0-9] ?\d{1,4}[A-Z]? ?\/\d{2}(?:\b|-R)|PART \d+ OF \d+\b)/;
 const UPLINK_RE_STRONG =
   /LAST UPDATE:|ARRIVAL PIL|STATUS CLOSED|DEPGATE |ARRGATE |\bLS01 |NEWTOBT|NEWTSAT|\bCI \d|SNOWTAM|NOTAMN|ZFCG:|ETA:\d{4}|ARR GATE |ARR POS |FLTNBR |OFP \d+:|TAXI-IN:|TAXI-DIN:|WEIGHTS IN KILOGRAMS|LATEST ZFW:|WATER PRESELECT|SIGNATURE REPORT|TOBT\d{4}|TSAT\d{4}|MINTOF \d|PAX \d+\/\d+|MCD \d+\/\d+|LOADSHEET|FLIGHT PLAN|METAR |TAF /i;
 const KEYWORDS_RE =
@@ -350,7 +362,6 @@ const STRICT_TYPES = new Set([
   '259',
   '267',
 ]);
-const FLIGHT_TYPES = new Set(['221', '295', '248', '237', '296']);
 const TIME_TYPES = new Set([
   '203',
   '204',
@@ -370,7 +381,11 @@ const TEXT_TYPES = new Set(['201', '220', '281', '284']);
 
 const hhmm = (h: string, m: string) => Number(h) <= 23 && Number(m) <= 59;
 
+// A position, then the time it was taken. Stepping and fixed tables give the same text up to the
+// first repeated character, so the check reaches past the position into the time.
 function validPosition(d: string): boolean {
+  const t = POS_TIME_RE.exec(d);
+  if (!t || !hhmm(t[1], t[2]) || Number(t[3]) > 59) return false;
   const s = POS_STD_RE.exec(d);
   if (s) {
     const lonDeg = Number(s[5].trim());
@@ -381,8 +396,7 @@ function validPosition(d: string): boolean {
       lonDeg <= 180 &&
       Number(s[6]) < 600
     ) {
-      const t = POS_TIME_RE.exec(d);
-      if (!t || (hhmm(t[1], t[2]) && Number(t[3]) <= 59)) return true;
+      return true;
     }
   }
   const dec = POS_DEC_RE.exec(d);
@@ -438,6 +452,8 @@ function score(res: LidoDecoded): Score {
   const readable = (letters + digits + spaces + punct) / visible;
   const bigram = pairs > 0 ? hits / pairs : 0;
   const keywords = (d.match(KEYWORDS_RE) ?? []).length;
+  // Text bodies must also read as text: a keyword or an address can turn up in a wrong reading.
+  const readsAsText = pairs < 8 || bigram >= 0.25;
 
   let s = -res.unread * 18;
   s += Math.round(readable * 35);
@@ -486,8 +502,8 @@ function score(res: LidoDecoded): Score {
         strong = true;
         s += 200;
       }
-    } else if (FLIGHT_TYPES.has(t)) {
-      if (FLIGHT_RE.test(d) && badRatio < 0.1) {
+    } else if (FLIGHT_LAYOUTS[t]) {
+      if (FLIGHT_LAYOUTS[t].test(d) && badRatio < 0.1) {
         strong = true;
         s += 170;
       }
@@ -497,13 +513,17 @@ function score(res: LidoDecoded): Score {
         s += 160;
       }
     } else if (TEXT_TYPES.has(t)) {
-      if (ADDRESS_RE.test(d) && badRatio < 0.12) {
+      if (ADDRESS_RE.test(d) && badRatio < 0.12 && readsAsText) {
         strong = true;
         s += 140;
       }
     }
     strict = STRICT_TYPES.has(t);
-  } else if (UPLINK_RE_STRONG.test(d) && badRatio < 0.04) {
+  } else if (
+    (UPLINK_RE_STRONG.test(d) || UPLINK_FLIGHT_DAY_RE.test(d)) &&
+    badRatio < 0.04 &&
+    readsAsText
+  ) {
     strong = true;
     s += 170;
   }
