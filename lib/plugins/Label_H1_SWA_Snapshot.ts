@@ -187,7 +187,9 @@ export class Label_H1_SWA_Snapshot extends DecoderPlugin {
     }
     if (
       /^[-+]?\d{1,4}\.\d$/.test(body[6]) &&
-      /^[-+]?\d{1,4}\.\d$/.test(body[7])
+      /^[-+]?\d{1,4}\.\d$/.test(body[7]) &&
+      Math.abs(Number(body[6])) <= 99 &&
+      Math.abs(Number(body[7])) <= 99
     ) {
       ResultFormatter.temperature(decodeResult, String(Number(body[6])));
       ResultFormatter.totalAirTemp(decodeResult, String(Number(body[7])));

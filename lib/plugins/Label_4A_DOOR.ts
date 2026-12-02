@@ -17,23 +17,18 @@ export class Label_4A_DOOR extends DecoderPlugin {
   decode(message: Message, options: Options = {}): DecodeResult {
     const decodeResult = this.initResult(message, 'Latest New Format');
 
-    decodeResult.decoded = true;
-    const fields = message.text.split(' ');
-    if (fields.length === 3) {
-      ResultFormatter.door_event(
-        decodeResult,
-        fields[0].split('/')[1],
-        fields[1],
-      );
-      ResultFormatter.timestamp(
-        decodeResult,
-        DateTimeUtils.convertHHMMSSToTod(fields[2] + '00'),
-      );
-    } else {
-      decodeResult.decoded = false;
-      ResultFormatter.unknown(decodeResult, message.text);
+    const m = message.text
+      .trim()
+      .match(/^DOOR\/([A-Z]+) ([A-Z]+) ((?:[01]\d|2[0-3])[0-5]\d)$/);
+    if (!m) {
+      return this.failUnknown(decodeResult, message.text, options);
     }
-    this.setDecodeLevel(decodeResult, decodeResult.decoded);
+    ResultFormatter.door_event(decodeResult, m[1], m[2]);
+    ResultFormatter.timestamp(
+      decodeResult,
+      DateTimeUtils.convertHHMMSSToTod(m[3] + '00'),
+    );
+    this.setDecodeLevel(decodeResult, true);
 
     return decodeResult;
   }
