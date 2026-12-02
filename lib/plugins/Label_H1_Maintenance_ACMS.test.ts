@@ -249,4 +249,16 @@ describe('Label H1 ACMS reports', () => {
     expect(result.raw.message_timestamp).toBeUndefined();
     expect(result.remaining.text).toContain('H0121281601101077.VH-OQI');
   });
+
+  test('reads an A388 header and keeps a zero A380 flight unread', () => {
+    const result = decode(
+      'A388000282,1,1,TB000000;REP212,81;H0121281602200303.VH-OQG10011226013752020;H02YSSY WSSS0000000000S0586S0785T900200101;H03;:',
+    );
+    expect(result.decoded).toBe(true);
+    expect(result.decoder.name).toBe('label-h1-airbus-acms');
+    expect(result.raw.maintenance.aircraft_type).toBe('A388');
+    expect(result.raw.departure_icao).toBe('YSSY');
+    expect(result.raw.flight_number).toBeUndefined();
+    expect(result.remaining.text).toContain('0000000000');
+  });
 });

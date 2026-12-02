@@ -108,7 +108,7 @@ export class Label_H1_Airbus_ACMS extends DecoderPlugin {
       preambles: [
         ...TYPES.map((t) => `${t},`),
         // A380 serials follow the type without a comma (`A380000064,`).
-        'A3800',
+        ...'0123456789'.split('').map((d) => `A38${d}`),
         // the wrapped form starts with its digit line
         ...'0123456789'.split(''),
         '#DFB',
@@ -290,7 +290,8 @@ export class Label_H1_Airbus_ACMS extends DecoderPlugin {
         if (route && /^[A-Z0-9]*$/.test(flight)) {
           ResultFormatter.departureAirport(result, route[1]);
           ResultFormatter.arrivalAirport(result, route[2]);
-          if (flight) ResultFormatter.flightNumber(result, flight);
+          if (/^0+$/.test(flight)) unread.push(flight);
+          else if (flight) ResultFormatter.flightNumber(result, flight);
         } else if (!/^-{19}$/.test(field)) {
           unread.push(field);
         }

@@ -17,8 +17,9 @@ All notable changes to this project will be documented in this file.
   (`{ sublabel, command, number }`).
 - `raw.message_timestamp` of these reports is seconds since the epoch where
   the header sends a year (B31B, B43C, A380 H01) and seconds since midnight
-  UTC, with `raw.day` and `raw.month`, where it does not (A53A, A86B, CRZN,
-  SB01).
+  UTC, with `raw.day` and `raw.month`, where it sends only the day and month
+  (A53A, A86B, CRZN). SB01 sends only the time, so it gives seconds since
+  midnight without a day or month.
 - `Label_H1_Airbus_ACMS` reads A380 reports, whose serial follows the type
   without a comma and whose blocks end with `;`: tail, date and time from
   H01, route, flight and ACMS software from H02, and the H03 trigger
