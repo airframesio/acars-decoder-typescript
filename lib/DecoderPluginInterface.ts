@@ -5,6 +5,8 @@ import { Wind } from './types/wind';
 import type { WeatherReport } from './types/weather_report';
 import type { MissionNumber } from './utils/mission_number';
 import type { Loadsheet } from './utils/loadsheet';
+import type { MaintenanceReport } from './utils/maintenance';
+import type { AdscMessage } from './utils/adsc';
 
 /**
  * Representation of a Message
@@ -36,6 +38,10 @@ export interface RawFields {
   airspeed?: number;
   indicated_airspeed?: number;
   mach?: number;
+  /** Calibrated airspeed, knots. */
+  calibrated_airspeed?: number;
+  /** Flight phase code as sent (`CR`, `TO`, ...). */
+  flight_phase?: string;
   track?: number;
   /** Direction the wind comes from (meteorological convention), degrees. */
   wind_direction?: number;
@@ -61,6 +67,18 @@ export interface RawFields {
   weather_station?: string;
   callsign?: string;
   tail?: string;
+  /** Airline fleet (ship) number, as sent. */
+  ship_number?: string;
+  /** Aircraft type as sent (`B737-800`). */
+  aircraft_type?: string;
+  /** ACMS leg counter (one more each leg). */
+  leg_counter?: number;
+  /** Operations station a downlink is addressed to (label 5Z `OS <station>`). */
+  ops_station?: string;
+  /** Message number an acknowledgement refers to. */
+  acknowledged_message?: string;
+  /** Runways named in a landing data request (`35`, `1L`). */
+  requested_runways?: string[];
 
   // Airports
   departure_icao?: string;
@@ -108,6 +126,8 @@ export interface RawFields {
   day?: number | string;
   month?: number;
   departure_day?: number;
+  /** Four-digit year of the flight date, when the message sends one (Label_32_APR). */
+  departure_year?: number;
   arrival_day?: number;
 
   // Fuel
@@ -187,6 +207,93 @@ export interface RawFields {
   // has `kind`); Label_H1_EZF stores its older map of the sent tokens
   // (ZFW, PAX, FLT STATUS, ...), which has no `kind`.
   loadsheet?: Loadsheet | Record<string, string>;
+
+  // ARINC 622 character applications (Arinc622_Text; atis_airport and
+  // atis_code also Label_H1_ATIS)
+  arinc622_imi?: string;
+  arinc622_crc_ok?: boolean;
+  atis_airport?: string;
+  atis_type?: 'arrival' | 'departure' | 'enroute' | 'combined';
+  /** Information letter. */
+  atis_letter?: string;
+  /** `hhmm` UTC. */
+  atis_time?: string;
+  atis_available?: boolean;
+  /** ARINC 623 avionics indicator (`024`): display line width, not a sequence. */
+  atis_code?: string;
+  afn_message_type?:
+    | 'contact'
+    | 'acknowledgement'
+    | 'contact_advisory'
+    | 'response'
+    | 'complete'
+    | 'unknown';
+  /** ICAO 24-bit address, 6 hex digits. */
+  icao_address?: string;
+  /** `hhmmss` UTC. */
+  afn_time?: string;
+  /** ICAO code of an ATC center or the issuing facility. */
+  atc_facility?: string;
+  afn_ack_code?: string;
+  afn_next_address?: string;
+  afn_code?: string;
+  afn_applications?: { name: string; value: string; address?: string }[];
+  /** RCD, CLD, CDA, RCL, CLX, CLA or FSM. */
+  clearance_type?: string;
+  /** ISO 8601 UTC. */
+  clearance_time?: string;
+  clearance_number?: string;
+  /** SID or oceanic entry point. */
+  clearance_via?: string;
+  /** `hhmm` UTC. */
+  clearance_entry_time?: string;
+  clearance_altitude?: string;
+  clearance_route?: string;
+  clearance_reclearance?: string;
+  /** False when an oceanic clearance lacks its END OF MESSAGE trailer. */
+  clearance_end_of_message?: boolean;
+  /** North Atlantic track letter or word (raw.track is an angle). */
+  nat_track?: string;
+  /** Four octal digits. */
+  squawk?: string;
+  /** MHz, as sent. */
+  next_frequency?: string;
+  /** `hhmm` UTC. */
+  ctot?: string;
+  /** `hhmm` UTC. */
+  tsat?: string;
+  fsm_subject?: string;
+  fsm_status?: string;
+  remarks?: string;
+  /** Maintenance or engine monitoring report (Label_H1_Maintenance, Label_H1_Airbus_ACMS). */
+  maintenance?: MaintenanceReport;
+  /** Boeing 787 `#EI` uplink (`- #EIEM07R0`). */
+  maintenance_command?: {
+    sublabel: string;
+    command: string;
+    number: number;
+  };
+  /** File name of a maintenance report (MDC `.ETD`, ACMF `.CSV`). */
+  report_file?: string;
+  /** MDC leg counter. */
+  leg?: string;
+  /** ACMF application, version and software version. */
+  software_version?: string;
+  /** Unaccompanied minors at arrival (Label_5Z_IR); left out when the field is blank, 0 when sent as 00. */
+  unaccompanied_minors?: number;
+  /** Wheelchairs wanted at arrival (Label_5Z_IR); left out when the field is blank, 0 when sent as 00. */
+  wheelchairs?: number;
+  /** Engine position a GE engine report is for. */
+  engine_position?: number;
+  // ADS-C
+  /** The decoded ADS-C message: groups as decoded, the direction (null when an H1 disconnect leaves it unknown) and the CRC result. */
+  adsc?: AdscMessage & { downlink: boolean | null; crc_ok: boolean };
+  /** ADS-C report time, seconds past the hour (0.125 s steps), not seconds since midnight. */
+  adsc_report_time?: number;
+  /** Vertical rate, feet per minute (ADS-C earth reference, else air reference). */
+  vertical_speed?: number;
+  /** 24-bit ICAO aircraft address, six upper case hex digits. */
+  icao_hex?: string;
 
   // Allow plugin-specific fields
   [key: string]: unknown;
