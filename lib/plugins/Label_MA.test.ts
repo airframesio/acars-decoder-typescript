@@ -85,4 +85,38 @@ describe('Label_MA', () => {
     expect(decodeResult.raw.day).toBe(2);
     expect(decodeResult.formatted.items.length).toBe(7); // Tail twice
   });
+
+  test('decodes a v1 ack PDU', () => {
+    message.text = 'T.0&HDeF/kSD`2HWSQz[N>qp|';
+    const decodeResult = plugin.decode(message);
+
+    expect(decodeResult.decoded).toBe(true);
+    expect(decodeResult.decoder.decodeLevel).toBe('full');
+    expect(decodeResult.formatted.description).toBe('MIAM Acknowledgement');
+    expect(decodeResult.raw.tail).toBe('JA06XJ');
+    expect(decodeResult.raw.sequence_response).toBe(86);
+  });
+
+  test('decodes a v1 ack PDU with a dashed registration', () => {
+    message.text = 'T.0&HDeF/jVEJ5tjckz\'O"1T|';
+    const decodeResult = plugin.decode(message);
+
+    expect(decodeResult.decoded).toBe(true);
+    expect(decodeResult.raw.tail).toBe('A7-ALG');
+  });
+  test('decodes a v1 nack as partial', () => {
+    message.text = 'T.0&HDeF/kSD`2HWSQ&-)\\1[N>qp|';
+    const decodeResult = plugin.decode(message);
+    expect(decodeResult.decoded).toBe(true);
+    expect(decodeResult.decoder.decodeLevel).toBe('partial');
+    expect(decodeResult.raw.tail).toBe('JA06XJ');
+    expect(decodeResult.remaining.text).toBe('result=nack');
+  });
+
+  test('ignores the spare bit after the acknowledged message number', () => {
+    message.text = 'T.0&HDeF/kSD`2HWSRz[N>qp|';
+    const decodeResult = plugin.decode(message);
+    expect(decodeResult.decoder.decodeLevel).toBe('full');
+    expect(decodeResult.raw.sequence_response).toBe(86);
+  });
 });

@@ -227,6 +227,11 @@ export interface RawFields {
   // (ZFW, PAX, FLT STATUS, ...), which has no `kind`.
   loadsheet?: Loadsheet | Record<string, string>;
 
+  // Crew weather request (report kind as sent, requested stations).
+  weather_request?: { kind: string; stations: string[] };
+
+  // Aircraft family letter of the label 32/17 CSV report (`P,E,...`).
+  aircraft_family?: string;
   /** FANS-1/A CPDLC message (ARINC 622 AT1/CR1/CC1/DR1). */
   cpdlc?: CpdlcRaw;
   // ARINC 622 character applications (Arinc622_Text; atis_airport and

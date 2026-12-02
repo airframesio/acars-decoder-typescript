@@ -2,6 +2,7 @@ import { DateTimeUtils } from '../DateTimeUtils';
 import { DecoderPlugin } from '../DecoderPlugin';
 import { DecodeResult, Message, Options } from '../DecoderPluginInterface';
 import { CoordinateUtils } from '../utils/coordinate_utils';
+import { isClock, isDayMonth, isValidPosition } from '../utils/report_checks';
 import { ResultFormatter } from '../utils/result_formatter';
 
 export class Label_H1_StarPOS extends DecoderPlugin {
@@ -20,8 +21,19 @@ export class Label_H1_StarPOS extends DecoderPlugin {
     decodeResult.message = message;
 
     const msg = message.text;
-    // assuming fixed length until other variants found
-    if (msg.length !== 43 || !msg.startsWith('*POS')) {
+    // `*POS` then MMDDHHMM, position, five-digit altitude and 15 characters
+    // not decoded yet. The position is degrees and minutes (N3954W07759) or
+    // with tenths of a minute (N38066W086248); some senders put a line break
+    // after `*POS`.
+    const match =
+      /^\*POS(?:\r\n|\n|\r)?(\d{2})(\d{2})(\d{4})(?:([NS])(\d{2})(\d{2})([EW])(\d{3})(\d{2})|([NS])(\d{2})(\d{3})([EW])(\d{3})(\d{3}))(\d{5})(\S{15})\s*$/.exec(
+        msg,
+      );
+    if (
+      !match ||
+      !isDayMonth(Number(match[2]), Number(match[1])) ||
+      !isClock(match[3])
+    ) {
       if (options.debug) {
         console.log(`Decoder: Unknown H1 message: ${msg}`);
       }
@@ -31,25 +43,37 @@ export class Label_H1_StarPOS extends DecoderPlugin {
       return decodeResult;
     }
 
-    ResultFormatter.month(decodeResult, Number(msg.substring(4, 6)));
-    ResultFormatter.day(decodeResult, Number(msg.substring(6, 8)));
+    ResultFormatter.month(decodeResult, Number(match[1]));
+    ResultFormatter.day(decodeResult, Number(match[2]));
     ResultFormatter.timestamp(
       decodeResult,
-      DateTimeUtils.convertHHMMSSToTod(msg.substring(8, 12)),
+      DateTimeUtils.convertHHMMSSToTod(match[3]),
     );
-    ResultFormatter.position(decodeResult, {
-      // Deg Min, no sec
-      latitude:
-        CoordinateUtils.getDirection(msg.substring(12, 13)) *
-        (Number(msg.substring(13, 15)) + Number(msg.substring(15, 17)) / 60),
-      longitude:
-        CoordinateUtils.getDirection(msg.substring(17, 18)) *
-        (Number(msg.substring(18, 21)) + Number(msg.substring(21, 23)) / 60),
-    });
-    ResultFormatter.altitude(decodeResult, Number(msg.substring(23, 28)));
-    ResultFormatter.unknown(decodeResult, msg.substring(28));
-    decodeResult.decoded = true;
-    decodeResult.decoder.decodeLevel = 'partial';
+    const latitude = match[4]
+      ? CoordinateUtils.getDirection(match[4]) *
+        (Number(match[5]) + Number(match[6]) / 60)
+      : CoordinateUtils.getDirection(match[10]) *
+        (Number(match[11]) + Number(match[12]) / 600);
+    const longitude = match[4]
+      ? CoordinateUtils.getDirection(match[7]) *
+        (Number(match[8]) + Number(match[9]) / 60)
+      : CoordinateUtils.getDirection(match[13]) *
+        (Number(match[14]) + Number(match[15]) / 600);
+    // Minutes 0-59, tenths of a minute 0-599.
+    const minutesOk = match[4]
+      ? Number(match[6]) < 60 && Number(match[9]) < 60
+      : Number(match[12]) < 600 && Number(match[15]) < 600;
+    if (minutesOk && isValidPosition(latitude, longitude)) {
+      ResultFormatter.position(decodeResult, { latitude, longitude });
+    } else {
+      const coordinates = match[4]
+        ? match.slice(4, 10).join('')
+        : match.slice(10, 16).join('');
+      ResultFormatter.unknown(decodeResult, coordinates);
+    }
+    ResultFormatter.altitude(decodeResult, Number(match[16]));
+    ResultFormatter.unknown(decodeResult, match[17]);
+    this.setDecodeLevel(decodeResult, true);
     return decodeResult;
   }
 }

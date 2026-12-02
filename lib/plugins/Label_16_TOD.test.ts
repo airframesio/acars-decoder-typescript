@@ -125,4 +125,99 @@ describe('Label 16 Time of Day', () => {
     expect(decodeResult.formatted.description).toBe('Position Report');
     expect(decodeResult.message).toBe(message);
   });
+
+  test('decodes latitude and longitude split by a comma', () => {
+    message.text = '152936,37988,1738, 157,N 28.363,W 82.087';
+    const decodeResult = plugin.decode(message);
+
+    expect(decodeResult.decoded).toBe(true);
+    expect(decodeResult.decoder.decodeLevel).toBe('partial');
+    expect(decodeResult.raw.message_timestamp).toBe(15 * 3600 + 29 * 60 + 36);
+    expect(decodeResult.raw.altitude).toBe(37988);
+    expect(decodeResult.raw.position).toEqual({
+      latitude: 28.363,
+      longitude: -82.087,
+    });
+  });
+
+  test('decodes the flight and date lead', () => {
+    message.text = 'PC25ZE/30NOV26 15:32:30,35033,1809, 216,N 50.691 E  7.582';
+    const decodeResult = plugin.decode(message);
+
+    expect(decodeResult.decoded).toBe(true);
+    expect(decodeResult.raw.flight_number).toBe('PC25ZE');
+    expect(decodeResult.raw.message_timestamp).toBe(
+      Date.UTC(2026, 10, 30, 15, 32, 30) / 1000,
+    );
+    expect(decodeResult.raw.position).toEqual({
+      latitude: 50.691,
+      longitude: 7.582,
+    });
+  });
+
+  test('decodes double spaces in the position', () => {
+    message.text = '000448,15990,0017,  74,N 52.926 W  2.447';
+    const decodeResult = plugin.decode(message);
+
+    expect(decodeResult.decoded).toBe(true);
+    expect(decodeResult.raw.position).toEqual({
+      latitude: 52.926,
+      longitude: -2.447,
+    });
+  });
+
+  test('decodes degrees, minutes and seconds', () => {
+    message.text = '1655,34983,6880,N 492754,W  15508';
+    const decodeResult = plugin.decode(message);
+
+    expect(decodeResult.decoded).toBe(true);
+    expect(decodeResult.decoder.decodeLevel).toBe('partial');
+    expect(decodeResult.raw.message_timestamp).toBe(16 * 3600 + 55 * 60);
+    expect(decodeResult.raw.altitude).toBe(34983);
+    expect(decodeResult.raw.position?.latitude).toBeCloseTo(49.465, 3);
+    expect(decodeResult.raw.position?.longitude).toBeCloseTo(-1.919, 3);
+    expect(decodeResult.remaining.text).toBe('6880');
+  });
+  test('rejects out of range values instead of publishing them', () => {
+    for (const text of [
+      // 60 minutes, longitude over 180.
+      '1655,34983,6880,N 456000,W 1810000',
+      // Minute 60 in the clock.
+      '0160,34983,6880,N 492754,W  15508',
+      // Not a month, minute 61.
+      'PC25ZE/30XXX26 15:32:30,35033,1809, 216,N 50.691 E  7.582',
+      'PC25ZE/30NOV26 15:61:30,35033,1809, 216,N 50.691 E  7.582',
+    ]) {
+      message.text = text;
+      expect(plugin.decode(message).decoded).toBe(false);
+    }
+  });
+
+  test('reads the comma form as decimal degrees without spaces too', () => {
+    message.text = '152936,37988,1738, 157,N28.363,W82.087';
+    expect(plugin.decode(message).raw.position).toEqual({
+      latitude: 28.363,
+      longitude: -82.087,
+    });
+  });
+
+  test('keeps an ETA that is not a clock out of the result', () => {
+    message.text = '005236,36787,1860,  97,N 38.364 W 75.226';
+    const decodeResult = plugin.decode(message);
+    expect(decodeResult.raw.eta_time).toBeUndefined();
+    expect(decodeResult.remaining.text).toContain('1860');
+  });
+
+  test('routes the new layouts to this plugin', () => {
+    const decoder = new MessageDecoder();
+    for (const text of [
+      '1655,34983,6880,N 492754,W  15508',
+      '152936,37988,1738, 157,N 28.363,W 82.087',
+      'PC25ZE/30NOV26 15:32:30,35033,1809, 216,N 50.691 E  7.582',
+    ]) {
+      expect(decoder.decode({ label: '16', text }).decoder.name).toBe(
+        'label-16-tod',
+      );
+    }
+  });
 });

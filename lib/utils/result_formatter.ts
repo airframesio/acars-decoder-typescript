@@ -848,6 +848,24 @@ export class ResultFormatter {
     });
   }
 
+  /**
+   * Weather requested by the crew: the report kind as sent (METAR, TAF, SA,
+   * FT, a numeric type...) and the stations asked for.
+   */
+  static weatherRequest(
+    decodeResult: DecodeResult,
+    kind: string,
+    stations: string[],
+  ) {
+    decodeResult.raw.weather_request = { kind, stations };
+    decodeResult.formatted.items.push({
+      type: 'weather_request',
+      code: 'WXRQ',
+      label: 'Weather Request',
+      value: `${kind}${stations.length > 0 ? ' for ' + stations.join(', ') : ''}`,
+    });
+  }
+
   static text(decodeResult: DecodeResult, text: string) {
     decodeResult.raw.text = text;
     decodeResult.formatted.items.push({
