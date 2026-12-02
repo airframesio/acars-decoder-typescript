@@ -44,6 +44,54 @@ npm install @airframes/acars-decoder
 
 Documentation coming soon.
 
+## Multi-block messages
+
+Long downlinks (maintenance pages, weather reports, flight plans) are sent in
+several blocks, and only the first block carries the report's header. Join the
+blocks with `MessageReassembler` before decoding:
+
+```ts
+import { MessageDecoder, MessageReassembler } from '@airframes/acars-decoder';
+
+const decoder = new MessageDecoder();
+const reassembler = new MessageReassembler();
+
+function onBlock(block) {
+  // block: { label, text, tail and/or airframe_id, message_number,
+  //          message_number_seq, block_id, block_end or more, timestamp, id }
+  for (const message of reassembler.add(block)) decoder.decode(message);
+}
+// Every few seconds, on the same clock as the blocks' timestamps:
+const tick = setInterval(() => {
+  reassembler.flush(Date.now()).forEach((m) => decoder.decode(m));
+}, 5000);
+// At shutdown, hand on what is still held:
+function stop() {
+  clearInterval(tick);
+  reassembler.drain().forEach((m) => decoder.decode(m));
+}
+```
+
+- `add` returns what is ready: a block that can't be matched (no message
+  number, tail or block id) at once, and a joined message when every block up
+  to the last has arrived (in any order when the feed sends part letters).
+- When replaying a log, pass the log's time to `flush` (and to `add` if the
+  blocks have no `timestamp`), not the machine clock.
+- A feed that can't say which block is last (no part letter and no `more`,
+  like dumpvdl2 stored before aggregation-server 0.44.2) has every block held
+  until no block has arrived for `quietMs` (20 s), including single-block
+  messages. Feeds with part letters or `more` hand single blocks on at once.
+- The same block heard by a second station is dropped (the longer copy is
+  kept). The aircraft is the registration (case and leading dots ignored),
+  else `airframe_id`.
+- libacars-based decoders and xng send the last block again with the whole
+  text; it replaces the blocks held so far. A message longer than one block
+  (220 characters) is passed straight through.
+- For a stored list (a flight's messages), `reassembleMessages(blocks)` returns
+  the joined messages in time order.
+
+Each result has `parts`, `message_ids`, `block_ids` and `complete`.
+
 # Contributions
 
 Contributions are welcome! Please follow the [ACARS Message Documentation](https://github.com/airframesio/acars-message-documentation) when implementing. Most find that this makes things a lot easier. Submit a Pull Request and we will gratefully review and merge.
