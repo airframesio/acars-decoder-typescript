@@ -203,7 +203,7 @@ describe('Label H1 MDC continuation', () => {
 
   test('reads a block of only diagnostic data', () => {
     const text =
-      '#CFB             000000\r\n\n' +
+      '       LRU NAME              DATA\r\n' +
       '  271B  ACSC 1               000001\r\n\n' +
       '  350A  ACSC 1               100000\r\n\n' +
       '  350B  ACSC 1               100001\r\n\n' +
@@ -211,12 +211,18 @@ describe('Label H1 MDC continuation', () => {
       '  351B  ACSC 1               000';
     const result = decoder.decode({ label: 'H1', text });
 
-    expect(result.decoded).toBe(true);
+    expect(result.decoder.name).toBe('label-h1-mdc-continuation');
     expect(result.decoder.decodeLevel).toBe('partial');
     expect(result.raw.maintenance).toEqual({
       family: 'mdc',
       name: 'MDC Report (continued)',
     });
+    expect(result.remaining.text).toBe(
+      // The column titles carry no value and are dropped.
+      '271B  ACSC 1               000001\n' +
+        '350A  ACSC 1               100000\n350B  ACSC 1               100001\n' +
+        '351A  ACSC 1               0E0000\n351B  ACSC 1               000',
+    );
   });
 
   test('leaves CMC status pages with numbered rows alone', () => {
@@ -228,8 +234,105 @@ describe('Label H1 MDC continuation', () => {
     );
   });
 
-  test('leaves two side-named lines without units alone', () => {
-    const text = 'L GEAR   DOWN\r\nR GEAR   DOWN\r\n';
-    expect(decoder.decode({ label: 'H1', text }).decoded).toBe(false);
+  test('leaves two side-named rows alone, with or without units', () => {
+    for (const text of [
+      'L GEAR   12 MIN\r\nR GEAR   14 MIN\r\n',
+      'L GEAR   12\r\nR GEAR   14\r\n',
+    ]) {
+      expect(decoder.decode({ label: 'H1', text }).decoded).toBe(false);
+    }
+  });
+
+  test('still reads a page whose complete first row is not side-named', () => {
+    const text =
+      'TOTAL AIR TEMP           -16.8 C\r\n' +
+      'CABIN TEMP                21.0 C\r\n' +
+      'DUCT TEMP                  5.0 C\r\n' +
+      'VALVE STATE              NEAR\r\n' +
+      'MODE STATE               NEAR\r\n';
+    const result = decoder.decode({ label: 'H1', text });
+
+    expect(result.decoder.name).toBe('label-h1-mdc-continuation');
+    // The first row counts towards the layout but may be a cut name, so it
+    // is not published.
+    expect(result.raw.maintenance.parameters).toEqual([
+      { name: 'CABIN TEMP', value: 21, unit: 'C' },
+      { name: 'DUCT TEMP', value: 5, unit: 'C' },
+    ]);
+    expect(result.remaining.text).toBe(
+      'TOTAL AIR TEMP           -16.8 C\nVALVE STATE              NEAR\n' +
+        'MODE STATE               NEAR',
+    );
+  });
+
+  test('keeps the ATA reference of a cut ATA line that still has it', () => {
+    const text =
+      '21-61 TEMPERATURE CONTROL       \r\n' +
+      ' LAVATORY FAN       B04    \r\n' +
+      '  FAILED/WIRING       07974  23:50\r\n' +
+      '  LOW FAN SPEED                     \r\n' +
+      'Equation ID: B1-007306   \r\n\n' +
+      '        LRU DIAGNOSTIC DATA\r\n';
+    const result = decoder.decode({ label: 'H1', text });
+
+    expect(result.decoder.decodeLevel).toBe('partial');
+    expect(result.raw.maintenance.faults).toEqual([
+      {
+        kind: 'fault',
+        ata_chapter: '21',
+        ata: '21-61',
+        system: 'TEMPERATURE CONTROL',
+        lru: 'LAVATORY FAN',
+        status: 'FAILED/WIRING',
+        time: '23:50',
+        description: 'LOW FAN SPEED',
+        code: 'B1-007306',
+      },
+    ]);
+  });
+
+  test('does not take a status line for the LRU after a cut ATA line', () => {
+    const text =
+      '1-61 TEMPERATURE CONTROL\r\n' +
+      '  FAILED/WIRING       07974  23:50\r\n' +
+      '  LOW FAN SPEED\r\n' +
+      'Equation ID: B1-007306\r\n' +
+      '        LRU DIAGNOSTIC DATA\r\n';
+    const result = decoder.decode({ label: 'H1', text });
+
+    expect(result.decoder.decodeLevel).toBe('partial');
+    expect(result.raw.maintenance.faults).toEqual([
+      {
+        kind: 'fault',
+        system: 'TEMPERATURE CONTROL',
+        status: 'FAILED/WIRING',
+        time: '23:50',
+        description: 'LOW FAN SPEED',
+        code: 'B1-007306',
+      },
+    ]);
+  });
+
+  test('publishes no empty fault for a block starting at INTERMITNT', () => {
+    const text =
+      '  INTERMITNT: 0   FN5647     AIR\r\n' +
+      '        LRU DIAGNOSTIC DATA\r\n' +
+      '       LRU NAME              DATA\r\n';
+    const result = decoder.decode({ label: 'H1', text });
+
+    expect(result.decoder.name).toBe('label-h1-mdc-continuation');
+    expect(result.raw.maintenance.faults).toBeUndefined();
+    expect(
+      result.formatted.items.filter((i) => i.code === 'FAULT'),
+    ).toHaveLength(0);
+  });
+
+  test('does not read 99:99 as a time or a dispatch message as a cut ATA line', () => {
+    expect(
+      decoder.decode({
+        label: 'H1',
+        text: '-61 PLEASE CALL DISPATCH NOW\r\n PLEASE CALL\r\n  NOW       07974  99:99\r\n',
+      }).decoded,
+    ).toBe(false);
   });
 });

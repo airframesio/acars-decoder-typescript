@@ -42,7 +42,9 @@ export class Label_H1_MDC_Continuation extends DecoderPlugin {
     if (r.unparsed.length > 0) {
       ResultFormatter.unknown(result, r.unparsed.join('\n'), '\n');
     }
-    this.setDecodeLevel(result, true);
+    // A block of a fault page never holds a whole fault entry for certain,
+    // so it is never full.
+    this.setDecodeLevel(result, true, params ? undefined : 'partial');
     return result;
   }
 }

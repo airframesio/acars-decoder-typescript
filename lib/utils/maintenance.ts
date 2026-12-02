@@ -1594,12 +1594,11 @@ export function parseApuStartReport(text: string): {
  * blocks of a long SYSTEM PARAMETERS or ENGINE TREND page, sent as messages
  * of their own. Read when at least 80% of the lines are laid out as
  * `NAME   value` (numeric or not: `NEAR`, `-------`) and either
- *  - four or more such lines after the first, three of them numeric with a
- *    unit, or
+ *  - five or more such lines, three of them numeric with a unit, or
  *  - three or more numeric lines named for an engine or wheel side (`L N1`,
- *    `RA FLEX DELTA 4`, `RB HI-POWER`), two of them with a unit; or two with units when
- *    every line is a parameter; or four such lines without units (the FLEX
- *    DELTA counters give none).
+ *    `RA FLEX DELTA 4`, `RB HI-POWER`), two of them with a unit; or two with
+ *    units in a block of three or more rows that are all laid out; or four
+ *    such lines without units (the FLEX DELTA counters give none).
  * Free text with a few numbers in it, and Airbus ACMS pages (no units, no
  * sides), are left alone. A `LEG:05651  DATE:01DEC26 TIME:00:00` line and the
  * dashes under it count as part of the page.
@@ -1617,16 +1616,16 @@ export function parseMdcContinuation(text: string): {
   const legLine = /^LEG:\s*(\d+)\s*(.*?)\s*$/;
   // A block boundary rarely falls on a line start, so a first row that
   // looks complete is often the tail of a longer name (`AL AIR TEMP` from
-  // `TOTAL AIR TEMP`, `TA 3` from `LA FLEX DELTA 3`). It counts only when it
-  // starts the way MDC names do: an engine or wheel side, or APU.
+  // `TOTAL AIR TEMP`, `TA 3` from `LA FLEX DELTA 3`). Such a row counts
+  // towards the layout as before, but it is only published when it starts
+  // the way MDC names do: an engine or wheel side, or APU.
   const nameStart = /^\s*(L|R|LA|RA|LB|RB|LOB|LIB|ROB|RIB|APU) /;
+  // A first row that is not laid out at all is the end of a cut line.
   let start = 0;
   if (
     !legLine.test(lines[0]) &&
-    !(
-      (MDC_PARAMETER.test(lines[0]) || column.test(lines[0])) &&
-      nameStart.test(lines[0])
-    )
+    !MDC_PARAMETER.test(lines[0]) &&
+    !column.test(lines[0])
   ) {
     start = 1;
   }
@@ -1638,6 +1637,7 @@ export function parseMdcContinuation(text: string): {
   let leg: string | undefined;
   let count = 0;
   let columns = 0;
+  let withUnit = 0;
   for (let i = start; i < end; i++) {
     const line = lines[i];
     if (line.trim().length === 0 || /^-{3,}\s*$/.test(line)) continue;
@@ -1651,7 +1651,8 @@ export function parseMdcContinuation(text: string): {
     count++;
     if (column.test(line)) columns++;
     const param = MDC_PARAMETER.exec(line);
-    if (param) {
+    if (param && param[3]) withUnit++;
+    if (param && (i > 0 || nameStart.test(line))) {
       parameters.push({
         name: param[1].replace(/\s+/g, ' '),
         value: Number(param[2]),
@@ -1663,18 +1664,16 @@ export function parseMdcContinuation(text: string): {
   }
   // MDC pages give a unit on nearly every value; Airbus ACMS pages, which
   // look alike, give none.
-  const withUnit = parameters.filter((p) => p.unit).length;
   const sided = parameters.filter(
     (p) => nameStart.test(p.name) && !/^APU /.test(p.name),
   );
   const sidedWithUnit = sided.filter((p) => p.unit).length;
   const laidOut = columns > 0 && columns * 10 >= count * 8;
-  // Four rows: the first, usually cut, row no longer counts towards them.
-  const general = withUnit >= 3 && columns >= 4;
+  const general = withUnit >= 3 && columns >= 5;
   const engineSides =
     (sided.length >= 3 && sidedWithUnit >= 2) ||
-    // A short block: every line a parameter, the sided ones with units.
-    (sidedWithUnit >= 2 && columns === count) ||
+    // A short block: three rows or more, all laid out, two sided with units.
+    (sidedWithUnit >= 2 && count >= 3 && columns === count) ||
     sided.length >= 4;
   if (!laidOut || !(general || engineSides)) {
     return null;
@@ -1693,15 +1692,22 @@ export function parseMdcContinuation(text: string): {
 
 const MDC_FAULT_LRU =
   /^\s+(\S.*?)\s{2,}([A-Z0-9-]+)\s+(\d\d[A-Za-z]{3}\d{4})\s*$/;
-const MDC_FAULT_STATUS = /^\s+(\S.*?)\s{2,}(\d{4,5})\s+(\d\d:\d\d)\s*$/;
+const MDC_FAULT_STATUS =
+  /^\s+(\S.*?)\s{2,}(\d{4,5})\s+((?:[01]\d|2[0-3]):[0-5]\d)\s*$/;
+// Without a component id or date: `LAVATORY FAN       B04`.
+const MDC_FAULT_LRU_SHORT = /^\s(\S.*?)\s{2,}([A-Z0-9-]+)\s*$/;
+// Without a leg and time: `FAILED/WIRING`, `LRU OK/INFO`.
+const MDC_FAULT_STATUS_SHORT = /^\s+([A-Z][A-Z0-9 ]*\/[A-Z0-9 ]*?)\s*$/;
 const MDC_INTERMITTENT = /^\s*INTERMITNT:\s*\d+/;
 const MDC_EQUATION = /^\s*Equation ID:\s*(\S+)\s*$/;
 const MDC_DIAG_TITLE =
   /^\s*(LRU DIAGNOSTIC DATA|LRU NAME\s+DATA|DATA USED TO DETERMINE MESSAGE|ATA\/LRU\/STATUS\/.*|FAULT MESSAGE\/STORAGE.*)\s*$/;
 // `  350A  ACSC 1               100000`: label, LRU and the raw word.
 const MDC_DIAG_ROW = /^\s+\d{3}[A-Z]?\s+\S.*?\s{2,}[0-9A-F]{6}\s*$/;
-// The end of an ATA line cut at the block start: `1-61 TEMPERATURE CONTROL`.
-const MDC_CUT_ATA = /^(?:A?TA ?)?\d{0,2}-\d{2}\s+([A-Z][A-Z0-9 /().,&-]*?)\s*$/;
+// The end of an ATA line cut at the block start: `21-61 TEMPERATURE
+// CONTROL` (chapter kept) or `1-61 TEMPERATURE CONTROL` (chapter lost).
+const MDC_CUT_ATA =
+  /^(?:A?TA ?)?(\d{1,2})-(\d{2})\s+([A-Z][A-Z0-9 /().,&-]*?)\s*$/;
 
 /**
  * Later ACARS blocks of a Bombardier MDC fault page (fault history, current
@@ -1740,11 +1746,16 @@ export function parseMdcFaultContinuation(text: string): {
   let fault: MaintenanceFault | undefined;
   // Next line expected after the ATA line: 1 LRU, 2 status, 3 message.
   let faultLine = 0;
-  // An ATA line cut at the boundary (`1-61 TEMPERATURE CONTROL`) still names
-  // the system; its chapter is lost. It does not count as a telling line.
+  // An ATA line cut at the boundary still names the system, and the ATA
+  // reference when both chapter digits survived (`21-61`, not `1-61`). It
+  // does not count as a telling line.
   const cutAta = start === 1 ? MDC_CUT_ATA.exec(lines[0]) : null;
   if (cutAta) {
-    fault = { kind: 'fault', system: cutAta[1] };
+    fault = { kind: 'fault', system: cutAta[3] };
+    if (cutAta[1].length === 2) {
+      fault.ata_chapter = cutAta[1];
+      fault.ata = `${cutAta[1]}-${cutAta[2]}`;
+    }
     faults.push(fault);
     faultLine = 1;
   } else if (start === 1 && lines[0].trim()) {
@@ -1798,8 +1809,8 @@ export function parseMdcFaultContinuation(text: string): {
       continue;
     }
     if (MDC_INTERMITTENT.test(line)) {
-      // Count, flight number and phase are kept unread, as in parseMdc.
-      orphan();
+      // Count, flight number and phase are kept unread, as in parseMdc. The
+      // line names nothing, so it starts no fault.
       unparsed.push(line.trim());
       faultLine = 0;
       known++;
@@ -1817,10 +1828,14 @@ export function parseMdcFaultContinuation(text: string): {
       unparsed.push(line.trim());
       continue;
     }
-    // Right after the ATA line the component id and date may be missing, as
-    // in parseMdc; elsewhere the date must be there.
+    // Right after the ATA line the date may be missing (the component id
+    // must be there); elsewhere the date must be there too. A line laid out
+    // as a status is not taken as the LRU.
+    const timedStatus = MDC_FAULT_STATUS.exec(line);
     const datedLru = MDC_FAULT_LRU.exec(line);
-    const lru = datedLru ?? (faultLine === 1 ? MDC_LRU.exec(line) : null);
+    const lru =
+      datedLru ??
+      (faultLine === 1 && !timedStatus ? MDC_FAULT_LRU_SHORT.exec(line) : null);
     if (lru && (faultLine === 1 || !fault)) {
       const f = orphan();
       f.lru = lru[1];
@@ -1832,9 +1847,11 @@ export function parseMdcFaultContinuation(text: string): {
       if (datedLru) marks++;
       continue;
     }
-    const timedStatus = MDC_FAULT_STATUS.exec(line);
     const status =
-      timedStatus ?? (faultLine === 2 ? MDC_STATUS.exec(line) : null);
+      timedStatus ??
+      (faultLine === 1 || faultLine === 2
+        ? MDC_FAULT_STATUS_SHORT.exec(line)
+        : null);
     if (status && faultLine <= 2) {
       const f = orphan();
       f.status = status[1];
@@ -1869,7 +1886,8 @@ export function parseMdcFaultContinuation(text: string): {
     return null;
   }
   if (cut && lines[end]?.trim()) unparsed.push(lines[end].trim());
-  // A block of only diagnostic data names no fault.
+  // A block of only diagnostic data names no fault. The page around these
+  // faults is in other blocks, so the caller should not call this full.
   return {
     report: {
       family: 'mdc',
