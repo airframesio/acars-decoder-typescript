@@ -7,6 +7,7 @@ import { Route } from '../types/route';
 import { RunwayLandingData } from '../types/runway_landing_data';
 import { TrackPoint } from '../types/track_point';
 import { Wind } from '../types/wind';
+import { WeatherObservation } from '../types/weather_observation';
 import { Loadsheet } from './loadsheet';
 import { CpdlcRaw } from './fans_cpdlc';
 
@@ -549,6 +550,49 @@ export class ResultFormatter {
         (point.waterVapor === undefined
           ? ''
           : `, water vapor ${point.waterVapor} ppmv`),
+    });
+  }
+
+  static weatherObservation(
+    decodeResult: DecodeResult,
+    obs: WeatherObservation,
+  ) {
+    decodeResult.raw.weather_observations = [
+      ...(decodeResult.raw.weather_observations ?? []),
+      obs,
+    ];
+    const parts: string[] = [];
+    if (obs.latitude !== undefined && obs.longitude !== undefined) {
+      parts.push(
+        CoordinateUtils.coordinateString({
+          latitude: obs.latitude,
+          longitude: obs.longitude,
+        }),
+      );
+    }
+    if (obs.time !== undefined) {
+      parts.push(
+        (obs.day === undefined ? '' : `day ${obs.day} `) +
+          DateTimeUtils.timestampToString(obs.time),
+      );
+    }
+    parts.push(`${obs.altitude} feet`);
+    if (obs.temperature !== undefined) parts.push(`${obs.temperature} C`);
+    if (obs.windDirection !== undefined && obs.windSpeed !== undefined) {
+      parts.push(`wind ${obs.windDirection} degrees at ${obs.windSpeed} knots`);
+    }
+    if (obs.trueAirspeed !== undefined) {
+      parts.push(`true airspeed ${obs.trueAirspeed} knots`);
+    }
+    if (obs.phase !== undefined) parts.push(obs.phase);
+    if (obs.waterVapor !== undefined) {
+      parts.push(`water vapor ${obs.waterVapor} ppmv`);
+    }
+    decodeResult.formatted.items.push({
+      type: 'weather_observation',
+      code: 'WXOBS',
+      label: 'Weather Observation',
+      value: parts.join(', '),
     });
   }
 
