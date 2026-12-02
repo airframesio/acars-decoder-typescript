@@ -860,10 +860,13 @@ export function parseBoeingAcms(text: string): {
 //
 //   A53A\r\nN8969S 01120018  65 264\r\n1  17KMCOKMCOESBSM23-H200-0005
 //   A86BBSM25-H200-0003\r\nN37368 3011152626112253\r\n10942CLKORDKTPA...
-// A53A and A86B: tail (7, either aligned), DDMMhhmm and 8 characters not read; then
-// the flight (4), one digit, route and phase (A53A) or phase and route
-// (A86B). The ACMS software part (`BSM25-H200-0003`) follows the route on
-// A53A and the report on A86B.
+// A53A and A86B: tail (7, either aligned), DDMMhhmm and 8 characters not
+// read; then the flight (4), one digit, route and phase (A53A) or phase and
+// route (A86B). The ACMS software part (`BSM25-H200-0003`) follows the route
+// on A53A and the report on A86B.
+//
+// Phase codes are kept as sent; only those in ACMS_PHASES get a name.
+// Header fields that are blank or out of range are kept in `unread` as sent.
 // ---------------------------------------------------------------------------
 
 export interface BoeingAhmReport {
@@ -874,26 +877,33 @@ export interface BoeingAhmReport {
   departure: string;
   arrival: string;
   phase: string;
-  day: number;
-  month: number;
-  /** Two digits; only B31B/B43C send the year. */
-  year?: number;
-  /** HHMMSS (A53A/A86B send minutes only; seconds are 00). */
-  time: string;
+  /** Present only for a real calendar day. */
+  day?: number;
+  month?: number;
+  /** B31B/B43C send the full date and time: seconds since the epoch. */
+  timestamp?: number;
+  /** A53A/A86B send minutes only: HHMM00. Present only when valid. */
+  time?: string;
   /** ACMS software part (`BCG3C-L200-0004`, `BSM25-H200-0003`). */
   software?: string;
-  /** Header fields not read (counter, digits), comma separated. */
+  /** Header fields not read, as sent. */
   unread: string[];
   rest: string;
 }
 
-const AHM_CLIMB_CRUISE =
-  /^(B31B|B43C)(?:\r?\n)?(.{11})(.{4})([A-Z0-9]{4})([A-Z0-9]{4})([A-Z]{2})(\d\d)(\d\d)(\d\d)(\d{6})/;
-const AHM_A53A =
-  /^A53A\r?\n(.{7})(\d\d)(\d\d)(\d{4})(.{8})\r?\n(.{4})(\d)([A-Z0-9]{4})([A-Z0-9]{4})([A-Z]{2})([A-Z]{3}[0-9A-Z]{2}-[A-Z]\d{3}-\d{4})/;
-const AHM_A86B =
-  /^A86B([A-Z]{3}[0-9A-Z]{2}-[A-Z]\d{3}-\d{4})\r?\n(.{7})(\d\d)(\d\d)(\d{4})(.{8})\r?\n(.{4})(\d)([A-Z]{2})([A-Z0-9]{4})([A-Z0-9]{4})/;
-const SOFTWARE_PART = /([A-Z]{3}[0-9A-Z]{2}-[A-Z]\d{3}-\d{4})/;
+/** A line break: CRLF, LF or a bare CR. */
+const NL = '(?:\\r\\n|\\n|\\r)';
+const SW = '[A-Z]{3}[0-9A-Z]{2}-[A-Z]\\d{3}-\\d{4}';
+const AHM_CLIMB_CRUISE = new RegExp(
+  `^(B31B|B43C)${NL}?(.{11})(.{4})([A-Z0-9]{4})([A-Z0-9]{4})([A-Z]{2})(\\d{6})(\\d{6})`,
+);
+const AHM_A53A = new RegExp(
+  `^A53A${NL}(.{7})(\\d{4})(\\d{4})(.{8})${NL}(.{4})(\\d)([A-Z0-9]{4})([A-Z0-9]{4})([A-Z]{2})(${SW})`,
+);
+const AHM_A86B = new RegExp(
+  `^A86B(${SW})${NL}(.{7})(\\d{4})(\\d{4})(.{8})${NL}(.{4})(\\d)([A-Z]{2})([A-Z0-9]{4})([A-Z0-9]{4})`,
+);
+const SOFTWARE_PART = new RegExp(`(${SW})`);
 
 /** A registration field, or undefined when blank or cut short (`C   KZ`). */
 function ahmTail(field: string): string | undefined {
@@ -903,9 +913,39 @@ function ahmTail(field: string): string | undefined {
     : undefined;
 }
 
-function ahmFlight(field: string): string | undefined {
-  const f = field.trim();
-  return /^[A-Z0-9]{1,4}$/.test(f) && !/^0+$/.test(f) ? f : undefined;
+/** A flight field without leading zeros; undefined when blank or zero. */
+function reportFlight(field: string): string | undefined {
+  const f = field.trim().replace(/^0+/, '');
+  return /^[A-Z0-9]{1,4}$/.test(f) ? f : undefined;
+}
+
+/**
+ * Day and month from DDMM when they are a real calendar day. The year is
+ * not sent, so 29 February is allowed.
+ */
+export function dayMonth(ddmm: string): { day: number; month: number } | null {
+  const day = Number(ddmm.substring(0, 2));
+  const month = Number(ddmm.substring(2, 4));
+  if (!/^\d{4}$/.test(ddmm) || month < 1 || month > 12 || day < 1) return null;
+  const max = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
+  return day <= max ? { day, month } : null;
+}
+
+/** Day, month and HHMM00 of a DDMMhhmm field; bad parts go to unread. */
+function ddmmHhmm(
+  r: { day?: number; month?: number; time?: string; unread: string[] },
+  ddmm: string,
+  hhmm: string,
+) {
+  const dm = dayMonth(ddmm);
+  if (dm) {
+    r.day = dm.day;
+    r.month = dm.month;
+  } else {
+    r.unread.push(ddmm);
+  }
+  if (isHhmmss(`${hhmm}00`)) r.time = `${hhmm}00`;
+  else r.unread.push(hhmm);
 }
 
 export function parseBoeingAhm(text: string): BoeingAhmReport | null {
@@ -920,53 +960,59 @@ export function parseBoeingAhm(text: string): BoeingAhmReport | null {
       departure: c[4],
       arrival: c[5],
       phase: c[6],
-      day: Number(c[7]),
-      month: Number(c[8]),
-      year: Number(c[9]),
-      time: c[10],
       unread: counter ? [counter] : [],
+      // The software part stays in place so the rows keep their width.
       rest: text.substring(c[0].length),
     };
     const tailField = words.join(' ');
     const tail = ahmTail(tailField);
     if (tail) r.tail = tail;
     else if (tailField) r.unread.push(tailField);
-    const flight = ahmFlight(c[3]);
+    const flight = reportFlight(c[3]);
     if (flight) r.flight = flight;
+    else if (c[3].trim()) r.unread.push(c[3].trim());
+    const [d, t] = [c[7], c[8]];
+    const ts = utcEpoch(
+      Number(d.substring(4, 6)),
+      Number(d.substring(2, 4)),
+      Number(d.substring(0, 2)),
+      Number(t.substring(0, 2)),
+      Number(t.substring(2, 4)),
+      Number(t.substring(4, 6)),
+    );
+    if (!isNaN(ts)) r.timestamp = ts;
+    else r.unread.push(d + t);
     const sw = SOFTWARE_PART.exec(r.rest);
-    if (sw) {
-      r.software = sw[1];
-      r.rest = r.rest.replace(sw[1], ',');
-    }
+    if (sw) r.software = sw[1];
     return r;
   }
   const a = AHM_A53A.exec(text);
   const b = a ? null : AHM_A86B.exec(text);
-  if (!a && !b) return null;
-  // Same order for both: tail, DD, MM, hhmm, unread, flight, digit, dep,
-  // arr, phase, software.
-  const m = (a ?? b)!;
+  const m = a ?? b;
+  if (!m) return null;
+  // Same order for both: tail, DDMM, hhmm, unread, flight, digit, dep, arr,
+  // phase, software.
   const order = a
-    ? [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
-    : [2, 3, 4, 5, 6, 7, 8, 10, 11, 9, 1];
+    ? [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+    : [2, 3, 4, 5, 6, 7, 9, 10, 8, 1];
   const g = order.map((i) => m[i]);
   const r: BoeingAhmReport = {
     report: a ? 'A53A' : 'A86B',
-    departure: g[7],
-    arrival: g[8],
-    phase: g[9],
-    day: Number(g[1]),
-    month: Number(g[2]),
-    time: `${g[3]}00`,
-    software: g[10],
-    unread: [g[4].trim(), g[6]],
+    departure: g[6],
+    arrival: g[7],
+    phase: g[8],
+    software: g[9],
+    unread: [],
     rest: text.substring(m[0].length),
   };
   const tail = ahmTail(g[0]);
   if (tail) r.tail = tail;
   else if (g[0].trim()) r.unread.push(g[0].trim());
-  const flight = ahmFlight(g[5]);
+  ddmmHhmm(r, g[1], g[2]);
+  r.unread.push(g[3].trim(), g[5]);
+  const flight = reportFlight(g[4]);
   if (flight) r.flight = flight;
+  else if (g[4].trim()) r.unread.push(g[4].trim());
   return r;
 }
 
@@ -976,8 +1022,8 @@ export function parseBoeingAhm(text: string): BoeingAhmReport | null {
 //   CRZN357PV1736MCI DFW 0112000835581732 -267-530 3599807681301200562
 // The tail without its leading N, then the route (ICAO, or IATA with a
 // space after each on American) and DDMMhhmm. United's first line ends
-// with the flight, a digit and `SCR` (stable cruise) and a code; American's
-// ends with the flight. American puts 4 characters between tail and route.
+// with the flight, a digit, `SCR` and a code; American's ends with the
+// flight. American puts 4 characters between tail and route.
 // ---------------------------------------------------------------------------
 
 export interface CruiseReport {
@@ -985,23 +1031,28 @@ export interface CruiseReport {
   departure: string;
   arrival: string;
   airport_type: 'ICAO' | 'IATA';
-  day: number;
-  month: number;
+  day?: number;
+  month?: number;
   /** HHMM00 */
-  time: string;
+  time?: string;
   flight?: string;
   unread: string[];
   rest: string;
 }
 
+/** An N-number without the N: 5 digits, 4 and a letter, or 3 and 2 letters. */
+const N_SUFFIX = '[1-9](?:\\d{4}|\\d{3}[A-HJ-NP-Z]|\\d{2}[A-HJ-NP-Z]{2})';
+const CRZN_UA = new RegExp(
+  `^CRZN(${N_SUFFIX})([A-Z]{4})([A-Z]{4})(\\d{4})(\\d{4})`,
+);
+const CRZN_AA = new RegExp(
+  `^CRZN(${N_SUFFIX})(.{4})([A-Z]{3}) ([A-Z]{3}) (\\d{4})(\\d{4})`,
+);
+
 export function parseCruiseReport(text: string): CruiseReport | null {
   const line = reportLines(text)[0] ?? '';
-  const ua = /^CRZN([0-9A-Z]{5})([A-Z]{4})([A-Z]{4})(\d\d)(\d\d)(\d{4})/.exec(
-    line,
-  );
-  const AA =
-    /^CRZN([0-9A-Z]{5})(.{4})([A-Z]{3}) ([A-Z]{3}) (\d\d)(\d\d)(\d{4})/;
-  const aa = ua ? null : AA.exec(line);
+  const ua = CRZN_UA.exec(line);
+  const aa = ua ? null : CRZN_AA.exec(line);
   const m = ua ?? aa;
   if (!m) return null;
   const r: CruiseReport = {
@@ -1009,19 +1060,16 @@ export function parseCruiseReport(text: string): CruiseReport | null {
     departure: ua ? m[2] : m[3],
     arrival: ua ? m[3] : m[4],
     airport_type: ua ? 'ICAO' : 'IATA',
-    day: Number(ua ? m[4] : m[5]),
-    month: Number(ua ? m[5] : m[6]),
-    time: `${ua ? m[6] : m[7]}00`,
     unread: aa ? [aa[2].trim()] : [],
     rest: text.substring(m[0].length),
   };
+  ddmmHhmm(r, ua ? m[4] : m[5], ua ? m[5] : m[6]);
   const lineRest = line.substring(m[0].length);
   const flight = ua
     ? /(\d{4})\dSCR[0-9A-Z]*\s*$/.exec(lineRest)
     : /(\d{4})\s*$/.exec(lineRest);
-  if (flight && !/^0+$/.test(flight[1])) {
-    r.flight = flight[1].replace(/^0+/, '');
-  }
+  const f = flight && reportFlight(flight[1]);
+  if (f) r.flight = f;
   return r;
 }
 
@@ -1030,9 +1078,9 @@ export function parseCruiseReport(text: string): CruiseReport | null {
 // other 777 operators):
 //   SB016BA_ 23030-193  3112   30001\r\n030-193  3137   50001\r\n
 //   ER001620  02  26 12-19237001837000M07\r\n 800 600 200  20    5 70 ...
-// The third line starts with the phase (ER cruise, DC descent) and the
-// HHMMSS time. The engine values are not read yet. AMDAR weather reports
-// (`SB0122BA_` with a tail) are read by the weather plugin.
+// The third line starts with a phase code (ER, DC, ...) and the HHMMSS time.
+// The engine values are not read yet. AMDAR weather reports (`SB0122BA_`
+// with a tail) do not match.
 // ---------------------------------------------------------------------------
 
 export function parseSb01(text: string): {

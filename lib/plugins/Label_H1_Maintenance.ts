@@ -4,7 +4,6 @@ import { DecodeResult, Message, Options } from '../DecoderPluginInterface';
 import {
   ACMS_PHASES,
   GE_REPORTS,
-  isHhmmss,
   MaintenanceReport,
   faultSummary,
   monthNumber,
@@ -329,34 +328,17 @@ export class Label_H1_Maintenance extends DecoderPlugin {
     if (r.flight) ResultFormatter.flightNumber(result, r.flight);
     ResultFormatter.departureAirport(result, r.departure);
     ResultFormatter.arrivalAirport(result, r.arrival);
-    if (r.year !== undefined) {
-      const ts = utcEpoch(
-        r.year,
-        r.month,
-        r.day,
-        Number(r.time.substring(0, 2)),
-        Number(r.time.substring(2, 4)),
-        Number(r.time.substring(4, 6)),
-      );
-      if (!isNaN(ts)) ResultFormatter.timestamp(result, ts);
-    } else {
-      ResultFormatter.day(result, r.day);
-      ResultFormatter.month(result, r.month);
-      if (isHhmmss(r.time)) {
-        ResultFormatter.timestamp(
-          result,
-          DateTimeUtils.convertHHMMSSToTod(r.time),
-        );
-      }
+    if (r.timestamp !== undefined) {
+      ResultFormatter.timestamp(result, r.timestamp);
     }
+    dayAndTime(result, r);
     const phase = ACMS_PHASES[r.phase];
-    const report: MaintenanceReport = {
+    reportItems(result, {
       family: 'boeing_ahm',
       report: r.report,
       name: phase ? `ACMS ${r.report} ${phase}` : `ACMS ${r.report}`,
       phase: r.phase,
-    };
-    reportItems(result, report);
+    });
     if (r.software) {
       ResultFormatter.raw(
         result,
@@ -367,7 +349,7 @@ export class Label_H1_Maintenance extends DecoderPlugin {
       );
     }
     // The counter and the digits beside the flight are not named yet.
-    ResultFormatter.unknown(result, r.unread.join(','), ',');
+    if (r.unread.length) ResultFormatter.unknown(result, r.unread.join(','));
     if (r.rest.trim()) ResultFormatter.unknown(result, r.rest, ',');
     return true;
   }
@@ -381,19 +363,11 @@ export class Label_H1_Maintenance extends DecoderPlugin {
     if (r.flight) ResultFormatter.flightNumber(result, r.flight);
     ResultFormatter.departureAirport(result, r.departure, r.airport_type);
     ResultFormatter.arrivalAirport(result, r.arrival, r.airport_type);
-    ResultFormatter.day(result, r.day);
-    ResultFormatter.month(result, r.month);
-    if (isHhmmss(r.time)) {
-      ResultFormatter.timestamp(
-        result,
-        DateTimeUtils.convertHHMMSSToTod(r.time),
-      );
-    }
+    dayAndTime(result, r);
     reportItems(result, {
       family: 'cruise_report',
       report: 'CRZN',
       name: 'Cruise Report',
-      phase: 'ER',
     });
     if (r.unread.length) ResultFormatter.unknown(result, r.unread.join(','));
     if (r.rest.trim()) ResultFormatter.unknown(result, r.rest, ',');
@@ -686,6 +660,21 @@ const SWA_PHASES: Record<string, string> = {
   TO: 'Takeoff',
   CR: 'Cruise',
 };
+
+/**
+ * Day, month and time of day (seconds since midnight) for reports whose
+ * header has no year.
+ */
+function dayAndTime(
+  result: DecodeResult,
+  r: { day?: number; month?: number; time?: string },
+) {
+  if (r.day !== undefined) ResultFormatter.day(result, r.day);
+  if (r.month !== undefined) ResultFormatter.month(result, r.month);
+  if (r.time) {
+    ResultFormatter.timestamp(result, DateTimeUtils.convertHHMMSSToTod(r.time));
+  }
+}
 
 export function reportItems(result: DecodeResult, report: MaintenanceReport) {
   ResultFormatter.raw(

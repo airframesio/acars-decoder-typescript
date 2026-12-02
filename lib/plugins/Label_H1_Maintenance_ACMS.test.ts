@@ -184,6 +184,7 @@ describe('Label H1 ACMS reports', () => {
     expect(result.raw.departure_icao).toBe('OMDB');
     expect(result.raw.arrival_icao).toBe('GMMN');
     expect(result.raw.maintenance.name).toBe('Airbus ACMS Report 511');
+    expect(result.remaining.text).toContain('02P010346');
   });
 
   test('names an A380 parameter message', () => {
@@ -193,5 +194,59 @@ describe('Label H1 ACMS reports', () => {
     expect(result.decoded).toBe(true);
     expect(result.raw.maintenance.name).toBe('Airbus ACMS Parameters');
     expect(result.raw.maintenance.serial).toBe('000176');
+  });
+
+  test('keeps a bad date and a zero flight of a B31B header unread', () => {
+    const result = decode('B31BN1801U     0000KBURKLASCL310226151801');
+    expect(result.decoded).toBe(true);
+    expect(result.decoder.decodeLevel).toBe('partial');
+    expect(result.raw.flight_number).toBeUndefined();
+    expect(result.raw.message_timestamp).toBeUndefined();
+    expect(result.remaining.text).toBe('0000,310226151801');
+  });
+
+  test('reads an A53A report whose lines end in a bare CR', () => {
+    const result = decode(
+      'A53A\rN77578 3011223636942492\r563 1KBOSKORDESBSM25-H200-0003\r60B558\r',
+    );
+    expect(result.decoded).toBe(true);
+    expect(result.raw.tail).toBe('N77578');
+    expect(result.raw.flight_number).toBe('563');
+    expect(result.raw.message_timestamp).toBe(22 * 3600 + 36 * 60);
+  });
+
+  test('keeps an impossible CRZN day unread', () => {
+    const result = decode(
+      'CRZN69885KEWRKFLL311100013861-1975-470 34001077515768016421SCR24G3',
+    );
+    expect(result.decoded).toBe(true);
+    expect(result.raw.day).toBeUndefined();
+    expect(result.raw.month).toBeUndefined();
+    expect(result.raw.maintenance.phase).toBeUndefined();
+    expect(result.remaining.text?.startsWith('3111')).toBe(true);
+  });
+
+  test('reads A380 H02 blocks by column', () => {
+    const blank = decode(
+      'A380000282,1,1,TB000000;REP212,81;H0121281602200303.VH-OQG10011226013752020;H02YSSY WSSS          S0586S0785T900200101;H03;:',
+    );
+    expect(blank.raw.departure_icao).toBe('YSSY');
+    expect(blank.raw.arrival_icao).toBe('WSSS');
+    expect(blank.raw.flight_number).toBeUndefined();
+    expect(blank.raw.software_version).toBe('S0586S0785T900200101');
+    const full = decode(
+      'A380000282,1,1,TB000000;REP212,81;H0121281602200303.VH-OQG10011226013752020;H02YSSY WSSSUAE1234AB1S0586S0785T900200101;H03;:',
+    );
+    expect(full.raw.flight_number).toBe('UAE1234AB1');
+    expect(full.raw.software_version).toBe('S0586S0785T900200101');
+  });
+
+  test('keeps an A380 H01 clock that is not a time unread', () => {
+    const result = decode(
+      'A380000005,1,1,TB000000;REP212,81;H0121281601101077.VH-OQI10301126XXXXXX010;H03PARK BRAKE ACTIVATED LEFT BLG;:',
+    );
+    expect(result.decoded).toBe(true);
+    expect(result.raw.message_timestamp).toBeUndefined();
+    expect(result.remaining.text).toContain('H0121281601101077.VH-OQI');
   });
 });

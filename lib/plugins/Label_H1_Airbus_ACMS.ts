@@ -25,15 +25,14 @@ import { reportItems } from './Label_H1_Maintenance';
 //   A380000064,1,1,TB000000;REP520,44;H0152044500300014.D-AIMK10301126152938080;
 //   H02KSFO EDDMDLH459    S0586S0685A1ACC11C02;H03OIQ Consumption Exceedance Engine 3   ;...
 // H01: report, counter, 9 digits, `.`, the tail, 2 digits, DDMMYYhhmmss and
-// 3 digits. H02: route and flight (19 dashes before they are entered), then
-// the ACMS software. H03: what triggered the report, often blank.
+// 3 digits. H02: 19 columns of route (`DEPT ARRV`) and flight (10, padded),
+// or 19 dashes before they are entered, then the ACMS software. H03: what triggered the report, often blank.
 // REP511 (takeoff path) has no H blocks: `02P010346OMDB GMMNN25262E055355...`.
 // Parameter (`PRM`) and mode (`MODA`) messages carry no REP block.
 const A380_HEADER =
   /^(A38\d)(\d{6}),(\d),(\d),([A-Z0-9]{8});(?:REP(\d{3}),(\d\d);)?/;
 const A380_H01 =
   /^H01(\d{3})(\d\d)(\d{9})\.(.+?)(\d\d)(\d\d)(\d\d)(\d\d)(\d\d)(\d\d)(\d\d)(\d{3})$/;
-const A380_H02 = /^H02(?:([A-Z]{4}) ([A-Z]{4})([A-Z0-9]+)\s*|-{19})(.*)$/;
 
 const HEADER =
   /^(A3[0-9A-Z]{2}),(\d{6}),(\d),(\d),([A-Z0-9]{8})\/(?:REP(\d{3}),(\d\d),(\d\d)(?:,(\d)\/|;))?/;
@@ -277,25 +276,32 @@ export class Label_H1_Airbus_ACMS extends DecoderPlugin {
         const tail = h01[4].trim();
         if (/^[A-Z0-9-]{3,8}$/.test(tail)) ResultFormatter.tail(result, tail);
         else unread.push(tail);
-        if (!isNaN(ts)) ResultFormatter.timestamp(result, ts);
         // The REP number and counter again, then digits not read.
-        unread.push(h01[3], h01[5], h01[12]);
+        unread.push(h01[1], h01[2], h01[3], h01[5]);
+        if (!isNaN(ts)) ResultFormatter.timestamp(result, ts);
+        else unread.push(h01.slice(6, 12).join(''));
+        unread.push(h01[12]);
         continue;
       }
-      const h02 = A380_H02.exec(block);
-      if (h02) {
-        if (h02[1]) {
-          ResultFormatter.departureAirport(result, h02[1]);
-          ResultFormatter.arrivalAirport(result, h02[2]);
-          ResultFormatter.flightNumber(result, h02[3]);
+      if (block.startsWith('H02') && block.length >= 22) {
+        const field = block.substring(3, 22);
+        const route = /^([A-Z]{4}) ([A-Z]{4})$/.exec(field.substring(0, 9));
+        const flight = field.substring(9).trim();
+        if (route && /^[A-Z0-9]*$/.test(flight)) {
+          ResultFormatter.departureAirport(result, route[1]);
+          ResultFormatter.arrivalAirport(result, route[2]);
+          if (flight) ResultFormatter.flightNumber(result, flight);
+        } else if (!/^-{19}$/.test(field)) {
+          unread.push(field);
         }
-        if (h02[4].trim()) {
+        const software = block.substring(22).trim();
+        if (software) {
           ResultFormatter.raw(
             result,
             'software_version',
             'SWVER',
             'Software Version',
-            h02[4].trim(),
+            software,
           );
         }
         continue;
@@ -304,11 +310,12 @@ export class Label_H1_Airbus_ACMS extends DecoderPlugin {
         trigger = block.substring(3).trim();
         continue;
       }
-      const path = /^\d\d[A-Z]\d\d\d{4}([A-Z]{4}) ([A-Z]{4})/.exec(block);
+      const path = /^(\d\d[A-Z]\d\d\d{4})([A-Z]{4}) ([A-Z]{4})/.exec(block);
       if (path && report.report === 'REP511') {
-        ResultFormatter.departureAirport(result, path[1]);
-        ResultFormatter.arrivalAirport(result, path[2]);
-        rest.push(block.substring(path[0].length));
+        ResultFormatter.departureAirport(result, path[2]);
+        ResultFormatter.arrivalAirport(result, path[3]);
+        // The prefix (`02P010346`) is not read yet.
+        rest.push(path[1] + block.substring(path[0].length));
         continue;
       }
       if (block.trim() && block !== ':') rest.push(block.trim());
