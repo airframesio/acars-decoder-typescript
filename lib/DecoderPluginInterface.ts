@@ -184,8 +184,6 @@ export interface RawFields {
   route?: Route;
   /** Weather observations (temperature, wind) the aircraft measured along its track */
   weather_observations?: WeatherObservation[];
-  /** Aircraft type as the report names it (B737, B7378MAX, A320) */
-  aircraft_type?: string;
   /** Date the report names, YYYY-MM-DD */
   report_date?: string;
   wind_data?: Wind[];
