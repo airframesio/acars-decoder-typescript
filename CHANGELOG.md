@@ -2,6 +2,85 @@
 
 All notable changes to this project will be documented in this file.
 
+## 1.13.0
+
+### Added
+
+- `ADSC` plugin (labels A6, B6 and H1): FANS-1/A ADS-C reports, contract
+  requests, acks, nacks, noncompliance, cancels and disconnects (`.ADS`,
+  `.DIS`), ported from xng (libacars). Reports set the position, altitude,
+  callsign, ICAO address, track, ground speed, vertical speed, heading, Mach,
+  wind, temperature and the predicted route (waypoints named `NEXT` and
+  `NEXT+1`: coordinates and an altitude, not flight-plan names). Only the
+  first report group sets `position`, `altitude` and the report time; later
+  report groups are extra formatted rows. On H1 the direction is read from the
+  groups (a disconnect's stays unknown). A failed CRC still decodes as
+  `partial` when at least one group parsed. On 1,500 production ADS-C
+  messages: 1,497 full and 3 partial (CRC failed), from 0 full before. Tested
+  against fixtures shared with xng and microservice-event-digger (#604).
+- Maintenance and engine monitoring reports (#608). New plugins, by class and
+  `decoder.name`:
+  - `Label_H1_Maintenance` (`label-h1-maintenance`): Bombardier CRJ MDC
+    pages, Boeing PLF present leg faults, flight deck effect lists, Boeing
+    APM snapshots, ACMF snapshot files, 747/777 ACMS headers, GE engine
+    reports, United HYD/PNM, Delta 239, Southwest 737 engine snapshots, 787
+    LRU configuration, APU start reports and `<701>` engine reports.
+  - `Label_H1_Airbus_ACMS` (`label-h1-airbus-acms`): Airbus ACMS `REPnnn`
+    reports (including APU usage/start tables, the `A01/A32001,1,1/` header
+    and wrapped A330 reports).
+  - `Label_H1_Maintenance_Link` (`label-h1-maintenance-link`): maintenance
+    data link uplinks (`CFD`/`DFD` requests) and downlinks (747-8 CMC pages,
+    717 fault lists, acknowledgements); the request is in
+    `raw.maintenance_request`.
+  - `Label_4L_EngineRun` (`label-4l-engine-run`): label 4L `ENG n RUN` reports.
+  - `Label_H1_DFB`, registered last on H1: strips a `#DFB`/`#CFB` left in the
+    text and decodes the body again; its name is `label-h1-dfb-` plus the
+    inner plugin's name, so a check for `label-h1-airbus-acms` will not match
+    `label-h1-dfb-label-h1-airbus-acms`.
+  - `Label_H1_MDC_Continuation` (`label-h1-mdc-continuation`), also last on
+    H1: a headerless MDC parameter page.
+    Existing plugins also read label 33 `SYS CONF RPT` and label 5Z `/APU`
+    start/stop reports. The reports are stored in `raw.maintenance`
+    (`MaintenanceReport`; exported types `MaintenanceReport`,
+    `MaintenanceFault`, `MaintenanceParameter`, `MaintenanceApu`,
+    `MaintenanceFamily`). New declared raw fields: `report_file`, `leg`,
+    `software_version`, `engine_position`. Also written but not declared on
+    `RawFields` (typed `unknown`): `ata`, `ata_chapter`, `reported_by`,
+    `maintenance_request`, `msn`, `acknowledged_command`. Values a parser
+    does not name yet stay in `remaining`, so a report is `partial` when unread
+    text remains and `full` when none does. On 1,500 production maintenance
+    messages: 0% full, 77.7% partial, 22.3% none (100% none before); most of
+    the rest are later blocks that arrived without their header.
+- New raw fields: `raw.adsc` (the groups, plus `downlink` true/false/null and
+  `crc_ok`), `raw.adsc_report_time` (seconds past the hour in 0.125 s steps,
+  not seconds since midnight like `out_time` and the other times),
+  `raw.vertical_speed` (feet per minute) and `raw.icao_hex` (six upper-case
+  hex digits). The types `AdscMessage`, `AdscTag`, `AdscBasicReport`,
+  `AdscRequestGroup` and `AdscNoncomplianceGroup` are exported.
+- Internal ARINC 622 envelope parser (`lib/utils/arinc_622.ts`, used by the
+  ADS-C plugin; not exported from the package): ground address, IMI,
+  registration, payload or text and the CRC check (CRC-16/GENIBUS), with H1
+  sublabels accepted (#601).
+
+### Fixed (output values change)
+
+- Label MA (MIAM) now takes the inner plugin's `decodeLevel`, `raw` and
+  `remaining` instead of always reporting `full`. Inner messages with unread
+  text become `partial` (for example a label 80 report inside MIAM), and the
+  A350 ACMS report inside MIAM is decoded (`raw.maintenance`, flight, route,
+  time) instead of being copied to `raw.text`. `formatted.description` stays
+  the envelope's. Anyone treating `full` as "the text can be discarded" keeps
+  these messages now (#608).
+- H1 `WRN` and `FLR`: the ATA code that was left in `remaining` is now
+  `raw.ata` (`34-51-00`) and `raw.ata_chapter`, with a formatted `ata` row;
+  FLR also sets `raw.reported_by`. WRN accepts `.1/WRN` and `#CFB.1/WRN`. An
+  impossible record date no longer sets `message_timestamp` (#608).
+- C-Band wrapped flight numbers keep their leading zeros: `raw.flight_number`
+  `UA7` is now `UA0007` (likewise `DL65` to `DL0065`). Code that matched or
+  joined on the old strings needs updating (by @jay23606, #595).
+- `Label_2P_FM4`: the departure ICAO no longer keeps a leading space
+  (`" KIAD"` is now `KIAD`) (by @jay23606, #592).
+
 ## 1.12.0
 
 ### Added
