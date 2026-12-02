@@ -59,7 +59,7 @@ describe('Label H1 /', () => {
     expect(decodeResult.raw.wind_direction).toBe(209);
     expect(decodeResult.raw.wind_speed).toBe(67);
     expect(decodeResult.raw.fuel_remaining).toBe(19400);
-    expect(decodeResult.remaining.text).toBe('/HDQDLUA.CA');
+    expect(decodeResult.remaining.text).toBe('CA');
   });
 
   test('decodes variant 3', () => {
