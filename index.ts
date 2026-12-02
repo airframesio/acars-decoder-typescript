@@ -22,3 +22,13 @@ export type {
   AdscRequestGroup,
   AdscNoncomplianceGroup,
 } from './lib/utils/adsc';
+export {
+  MessageReassembler,
+  reassembleMessages,
+  nextBlockId,
+} from './lib/MessageReassembler';
+export type {
+  MessageBlock,
+  ReassembledMessage,
+  ReassemblerOptions,
+} from './lib/MessageReassembler';
