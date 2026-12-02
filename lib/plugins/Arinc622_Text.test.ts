@@ -348,4 +348,13 @@ describe('ARINC 622 character applications', () => {
     expect(r.raw.clearance_end_of_message).toBe(false);
     expect(r.decoder.decodeLevel).toBe('partial');
   });
+
+  test('END OF MESSAGE in a remark does not complete an oceanic clearance', () => {
+    const r = decoder.decode({
+      label: 'A1',
+      text: '/PIKCLYA.CLA 1254 261201 EGGX CLRNCE 103\r\nUAL915 CLRD TO KIAD VIA RESNO\r\nNAT C\r\nRESNO 56N020W LOMSI\r\nATC/EXPECT END OF MESSAGE TO FOLLOW',
+    });
+    expect(r.raw.clearance_end_of_message).toBe(false);
+    expect(r.decoder.decodeLevel).toBe('partial');
+  });
 });

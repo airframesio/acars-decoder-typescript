@@ -202,7 +202,7 @@ export class MessageReassembler {
         // whole text): it replaces the blocks held so far.
         held.replaced.push(...held.parts);
         held.parts = [part];
-        held.last = at;
+        held.last = Math.max(held.last, at);
         if (last !== false) {
           held.done = true;
           this.open.delete(k.key);
@@ -219,7 +219,7 @@ export class MessageReassembler {
           insertByLetter(held.parts, part);
           if (held.parts[0] === part) held.head = block;
         }
-        held.last = at;
+        held.last = Math.max(held.last, at);
         // A copy of a block adds no text but may be the one that says it
         // is the last.
         if (last === true) {

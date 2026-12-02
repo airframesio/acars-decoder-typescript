@@ -153,6 +153,14 @@ class BitReader {
   remaining(): number {
     return this.bytes.length * 8 - this.pos;
   }
+
+  /** Whether all remaining bits are zero padding. */
+  remainingBitsAreZero(): boolean {
+    for (let pos = this.pos; pos < this.bytes.length * 8; pos++) {
+      if (((this.bytes[pos >> 3] >> (7 - (pos & 7))) & 1) !== 0) return false;
+    }
+    return true;
+  }
 }
 
 function typeOf(name: string): FansType {
@@ -653,7 +661,7 @@ export function fansValue(name: string, v: FansValue): unknown {
     case 'int':
       return scaled(name, v as number);
     case 'str':
-      return (v as string).trim();
+      return r.name === 'FANSFreeText' ? v : (v as string).trim();
     case 'choice': {
       const [alt, x] = Object.entries(obj(v))[0];
       const type = t.m.find((m) => m[0] === alt)![1];
@@ -850,7 +858,7 @@ export function decodeFansCpdlc(
       }
     }
     // Unaligned PER pads to a whole octet only.
-    result.complete = br.remaining() < 8;
+    result.complete = br.remaining() < 8 && br.remainingBitsAreZero();
   } catch (e) {
     onError?.(e);
     if (result.elements.length === 0) {

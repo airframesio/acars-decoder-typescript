@@ -501,7 +501,7 @@ export function parseClearance(text: string): Clearance | undefined {
     const atc = body.match(/\bATC\/(.*?)(?= RECLEARANCE \d| END OF MESSAGE|$)/);
     if (atc) c.remarks = atc[1].trim();
     c.reclearance = first(/\bRECLEARANCE (\d+)\b/, body);
-    c.endOfMessage = /\bEND OF MESSAGE\b/.test(body);
+    c.endOfMessage = /\bEND OF MESSAGE\s*$/.test(body);
   }
 
   for (const k of Object.keys(c) as (keyof Clearance)[]) {

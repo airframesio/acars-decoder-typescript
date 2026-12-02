@@ -333,6 +333,30 @@ describe('MessageReassembler review cases', () => {
     expect(r.add(b)[0].text).toBe(PWI);
   });
 
+  test('an out-of-order duplicate does not move the quiet-time clock backward', () => {
+    const r = new MessageReassembler({ quietMs: 20_000 });
+    const a = {
+      ...base,
+      text: 'FIRST',
+      message_number: 'M01A',
+      block_id: '1',
+      timestamp: T0,
+    };
+    const c = {
+      ...base,
+      text: 'LAST',
+      message_number: 'M01C',
+      block_id: '3',
+      timestamp: T0 + 12_000,
+      block_end: true,
+    };
+    r.add(a, T0);
+    r.add(c, T0 + 12_000);
+    expect(r.add({ ...a, id: 99 }, T0)).toEqual([]);
+    expect(r.flush(T0 + 25_000)).toEqual([]);
+    expect(r.flush(T0 + 32_000)).toHaveLength(1);
+  });
+
   test('continuation headers #M2B and -#DFB are removed', () => {
     const r = new MessageReassembler();
     r.add(
