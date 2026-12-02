@@ -33,7 +33,7 @@ describe('Label H1 Preamble REJ', () => {
     expect(decodeResult.raw.checksum).toBe(0xfe61);
     expect(decodeResult.formatted.items.length).toBe(2);
     expect(decodeResult.remaining.text).toBe(
-      '/HDQDLUA.104916,053,,CB007,CLIMB.053,,CB007,CLIMB.053,,CB007,CLIMB.053,,CB007,CLIMB.053,,CB007,CRUISE',
+      '104916,053,,CB007,CLIMB.053,,CB007,CLIMB.053,,CB007,CLIMB.053,,CB007,CLIMB.053,,CB007,CRUISE',
     );
   });
 
