@@ -1692,8 +1692,8 @@ export function parseMdcContinuation(text: string): {
 
 const MDC_FAULT_LRU =
   /^\s+(\S.*?)\s{2,}([A-Z0-9-]+)\s+(\d\d[A-Za-z]{3}\d{4})\s*$/;
-const MDC_FAULT_STATUS =
-  /^\s+(\S.*?)\s{2,}(\d{4,5})\s+((?:[01]\d|2[0-3]):[0-5]\d)\s*$/;
+const MDC_FAULT_STATUS = /^\s+(\S.*?)\s{2,}(\d{4,5})\s+(\d\d:\d\d)\s*$/;
+const MDC_CLOCK = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
 // Without a component id or date: `LAVATORY FAN       B04`.
 const MDC_FAULT_LRU_SHORT = /^\s(\S.*?)\s{2,}([A-Z0-9-]+)\s*$/;
 // Without a leg and time: `FAILED/WIRING`, `LRU OK/INFO`.
@@ -1755,6 +1755,9 @@ export function parseMdcFaultContinuation(text: string): {
     if (cutAta[1].length === 2) {
       fault.ata_chapter = cutAta[1];
       fault.ata = `${cutAta[1]}-${cutAta[2]}`;
+    } else {
+      // `1-61`: the chapter is incomplete, so the reference stays unread.
+      unparsed.push(`${cutAta[1]}-${cutAta[2]}`);
     }
     faults.push(fault);
     faultLine = 1;
@@ -1856,7 +1859,9 @@ export function parseMdcFaultContinuation(text: string): {
       const f = orphan();
       f.status = status[1];
       if (status[2]) unparsed.push(status[2]);
-      if (status[3]) f.time = status[3];
+      // An impossible clock (`99:99`) stays unread with the leg.
+      if (status[3] && MDC_CLOCK.test(status[3])) f.time = status[3];
+      else if (status[3]) unparsed.push(status[3]);
       faultLine = 3;
       known++;
       if (timedStatus) marks++;

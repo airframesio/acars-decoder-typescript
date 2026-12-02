@@ -335,4 +335,33 @@ describe('Label H1 MDC continuation', () => {
       }).decoded,
     ).toBe(false);
   });
+  test('keeps the status and message when the clock is impossible', () => {
+    const text =
+      'ATA21-61 TEMPERATURE CONTROL\r\n' +
+      ' LAVATORY FAN       B04    30Nov2026\r\n' +
+      '  FAILED/WIRING       07974  99:99\r\n' +
+      '  LOW FAN SPEED\r\n' +
+      'Equation ID: B1-007306\r\n' +
+      '        LRU DIAGNOSTIC DATA\r\n';
+    const result = decoder.decode({ label: 'H1', text });
+
+    const fault = result.raw.maintenance.faults[0];
+    expect(fault.status).toBe('FAILED/WIRING');
+    expect(fault.time).toBeUndefined();
+    expect(fault.description).toBe('LOW FAN SPEED');
+    expect(result.remaining.text).toBe('B04\n07974\n99:99');
+  });
+
+  test('keeps the text of a one-digit cut ATA reference', () => {
+    const text =
+      '1-61 TEMPERATURE CONTROL\r\n' +
+      ' LAVATORY FAN       B04\r\n' +
+      '  FAILED/WIRING       07974  23:50\r\n' +
+      'Equation ID: B1-007306\r\n' +
+      '        LRU DIAGNOSTIC DATA\r\n';
+    const result = decoder.decode({ label: 'H1', text });
+
+    expect(result.raw.maintenance.faults[0].ata).toBeUndefined();
+    expect(result.remaining.text.split('\n')[0]).toBe('1-61');
+  });
 });
