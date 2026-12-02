@@ -173,6 +173,13 @@ describe('airline requests, doors and in range reports', () => {
     expect(r.raw.message_timestamp).toBe(15 * 3600 + 50 * 60);
   });
 
+  test('22 PSA door report with a padded door name', () => {
+    const r = decode('22', 'DOOR/CARGO     OPEN 0411');
+    expect(r.decoder.decodeLevel).toBe('full');
+    expect(r.raw.door_event).toEqual({ door: 'CARGO', state: 'OPEN' });
+    expect(r.raw.message_timestamp).toBe(4 * 3600 + 11 * 60);
+  });
+
   test('door reports with an impossible time are not decoded', () => {
     for (const label of ['22', '4A']) {
       const r = decode(label, 'DOOR/MAINCABIN CLSD 2560');

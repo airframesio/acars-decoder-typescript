@@ -17,6 +17,17 @@ All notable changes to this project will be documented in this file.
   (`Label_4A_DOOR`, which now requires a valid `hhmm` time).
 - `Arinc622_Text` decodes B9 `TI2/` D-ATIS requests sent without a ground
   address when their CRC is good.
+
+### Changed
+
+- `Label_4A_DOOR` checks the report: `DOOR/<door> <state> <hhmm>` with a
+  valid clock (door letters and digits, spaces may be padded). Reports with
+  an impossible time such as `2560`, which 1.15.0 decoded, are now left
+  undecoded.
+- `Label_H1_SWA_Snapshot` (`72740` too) only publishes the static and total
+  air temperatures when both are within 99 degrees of zero; values such as
+  `100.0` now stay in `remaining`. A leading `+` and a fourth digit
+  (`0018.0`) are accepted.
 - `Label_H1_Maintenance` reads the headers of more ACMS reports: Boeing 737
   `B31B` climb and `B43C` cruise reports, `A53A` and `A86B` reports (tail,
   flight, route, date and time, phase, ACMS software part), United and
