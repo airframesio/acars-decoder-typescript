@@ -15,7 +15,7 @@ describe('Label 4A preamble DOOR', () => {
     expect(plugin.name).toBe('label-4a-door');
     expect(plugin.qualifiers).toBeDefined();
     expect(plugin.qualifiers()).toEqual({
-      labels: ['4A'],
+      labels: ['4A', '22'],
       preambles: ['DOOR'],
     });
   });

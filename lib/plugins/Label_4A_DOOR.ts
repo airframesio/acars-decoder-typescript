@@ -8,7 +8,8 @@ export class Label_4A_DOOR extends DecoderPlugin {
 
   qualifiers() {
     return {
-      labels: ['4A'],
+      // PSA sends the same report on label 22
+      labels: ['4A', '22'],
       preambles: ['DOOR'],
     };
   }
