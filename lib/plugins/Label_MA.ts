@@ -40,6 +40,10 @@ export class Label_MA extends DecoderPlugin {
           `result=${names[ack.result] ?? ack.result}`,
         );
       }
+      if (!miamResult.message.data.complete) {
+        // The header announces more bytes than were received.
+        ResultFormatter.unknown(decodeResult, 'incomplete');
+      }
       this.setDecodeLevel(decodeResult, true);
       return decodeResult;
     }

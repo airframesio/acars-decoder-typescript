@@ -119,4 +119,15 @@ describe('Label_MA', () => {
     expect(decodeResult.decoder.decodeLevel).toBe('full');
     expect(decodeResult.raw.sequence_response).toBe(86);
   });
+
+  test('marks an ack whose header announces more bytes as partial', () => {
+    message.text = 'T.0&HDeG/kSD`2HWSQz[N>qp|';
+    const decodeResult = plugin.decode(message);
+    expect(decodeResult.decoded).toBe(true);
+    expect(decodeResult.decoder.decodeLevel).toBe('partial');
+    expect(decodeResult.remaining.text).toBe('incomplete');
+    expect(decodeResult.formatted.description).toBe('MIAM Acknowledgement');
+    expect(decodeResult.raw.tail).toBe('JA06XJ');
+    expect(decodeResult.raw.sequence_response).toBe(86);
+  });
 });

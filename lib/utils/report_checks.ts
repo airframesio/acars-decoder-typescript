@@ -19,9 +19,19 @@ export function isValidPosition(latitude: number, longitude: number): boolean {
   );
 }
 
-/** Day of month 1-31 and month 1-12. */
+// Reports carry no year, so February allows the 29th.
+const DAYS_IN_MONTH = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+
+/** A day that exists in its month (1-12); the month defaults to January. */
 export function isDayMonth(day: number, month = 1): boolean {
-  return day >= 1 && day <= 31 && month >= 1 && month <= 12;
+  return (
+    Number.isInteger(month) &&
+    month >= 1 &&
+    month <= 12 &&
+    Number.isInteger(day) &&
+    day >= 1 &&
+    day <= DAYS_IN_MONTH[month - 1]
+  );
 }
 
 const MONTHS = [
