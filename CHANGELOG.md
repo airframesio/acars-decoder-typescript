@@ -6,18 +6,18 @@ All notable changes to this project will be documented in this file.
 
 ### Added
 
-- `Label_1L_3L_4L_Lido` (`label-1l-3l-4l-lido`): Lido flight-operations messages from the
-  Lufthansa group, Austrian, Eurowings, Air Dolomiti and the German Air Force, on 1L
-  (downlink) and 3L / 4L (uplink). Enciphered bodies are read with nine character tables per
-  table set (`lib/utils/lido_tables.ts`, eight sets); the set is picked from the label, the
-  message type and the decoded text, and a message no set reads with confidence is left
+- `Label_1L_3L_4L_AocCipher` (`label-1l-3l-4l-aoc-cipher`): airline operations (AOC)
+  messages from the Lufthansa group, Austrian, Eurowings, Air Dolomiti and the German Air
+  Force, on 1L (downlink) and 3L / 4L (uplink). Enciphered bodies are read with nine character
+  tables per table set (`lib/utils/aoc_cipher_tables.ts`, eight sets); the set is picked from
+  the label, the message type and the decoded text, and a message no set reads with confidence is left
   undecoded. Plain-text bodies and the forms sent without the header (acknowledgements, uplink
   commands and field records, 4L weather text) decode too. Position reports (209, 266) give
   position, time, flight level, waypoints, temperature, wind, fuel on board, Mach, ETA and
   ground speed; ETA reports, progress reports, flight events, airport lists, stand reports and
-  free text give their fields; uplinks give the title and text. `raw` gets `lido_type`,
-  `lido_tables`, `waypoint`, `next_waypoint`, `station`, `event_time`, `airports`,
-  `lido_uplink`, `lido_command` and `lido_id`; anything not yet read stays in `remaining`.
+  free text give their fields; uplinks give the title and text. `raw` gets `aoc_type`,
+  `aoc_tables`, `waypoint`, `next_waypoint`, `station`, `event_time`, `airports`,
+  `aoc_uplink`, `aoc_command` and `aoc_id`; anything not yet read stays in `remaining`.
   MIAM-wrapped 3L uplinks now decode through it as well.
 
 ## 1.17.0

@@ -1,20 +1,20 @@
 import { beforeEach, describe, expect, test } from '@jest/globals';
 import { MessageDecoder } from '../MessageDecoder';
-import { Label_1L_3L_4L_Lido } from './Label_1L_3L_4L_Lido';
+import { Label_1L_3L_4L_AocCipher } from './Label_1L_3L_4L_AocCipher';
 
-describe('Label_1L_3L_4L_Lido', () => {
-  let plugin: Label_1L_3L_4L_Lido;
+describe('Label_1L_3L_4L_AocCipher', () => {
+  let plugin: Label_1L_3L_4L_AocCipher;
 
   beforeEach(() => {
     const decoder = new MessageDecoder();
-    plugin = new Label_1L_3L_4L_Lido(decoder);
+    plugin = new Label_1L_3L_4L_AocCipher(decoder);
   });
 
   const decode = (label: string, text: string) =>
     plugin.decode({ label, text });
 
   test('matches qualifiers', () => {
-    expect(plugin.name).toBe('label-1l-3l-4l-lido');
+    expect(plugin.name).toBe('label-1l-3l-4l-aoc-cipher');
     expect(plugin.qualifiers()).toEqual({ labels: ['1L', '3L', '4L'] });
   });
 
@@ -27,10 +27,10 @@ describe('Label_1L_3L_4L_Lido', () => {
       );
       expect(r.decoded).toBe(true);
       expect(r.decoder.decodeLevel).toBe('partial');
-      expect(r.formatted.description).toBe('Lido Position Report');
-      expect(r.raw.lido_type).toBe('209');
+      expect(r.formatted.description).toBe('AOC Position Report');
+      expect(r.raw.aoc_type).toBe('209');
       expect(r.raw.sequence_number).toBe(9);
-      expect(r.raw.lido_tables).toBe('LH_MAIN');
+      expect(r.raw.aoc_tables).toBe('LH_MAIN');
       expect(r.raw.position).toEqual({ latitude: 51.17, longitude: 11.198 });
       expect(r.raw.message_timestamp).toBe(12 * 3600 + 47 * 60 + 48);
       expect(r.raw.altitude).toBe(28000);
@@ -51,7 +51,7 @@ describe('Label_1L_3L_4L_Lido', () => {
         '00009209296MSG++U,33RYAMU2YXLJ(37J88RPP 131:9M44-WUWF*3II+5I',
       );
       expect(r.decoded).toBe(true);
-      expect(r.raw.lido_tables).toBe('GAF_319');
+      expect(r.raw.aoc_tables).toBe('GAF_319');
       expect(r.raw.position).toEqual({ latitude: 52.56, longitude: 8.393 });
       expect(r.raw.altitude).toBe(13000);
       expect(r.raw.wind_direction).toBe(44);
@@ -86,7 +86,7 @@ describe('Label_1L_3L_4L_Lido', () => {
         '00155266228TQ3PC8LIPC62I5P6QGII22255MC8MQP)Q5KKKP222P',
       );
       expect(r.decoded).toBe(true);
-      expect(r.raw.lido_tables).toBe('OS_OE');
+      expect(r.raw.aoc_tables).toBe('OS_OE');
       expect(r.formatted.items.find((i) => i.code === 'TABLES')?.value).toBe(
         'OS_OE, step 2 from table 8 (fixed)',
       );
@@ -100,7 +100,7 @@ describe('Label_1L_3L_4L_Lido', () => {
       const r = decode('1L', '00008226797N7(U11T RRBL+Y+3');
       expect(r.decoded).toBe(true);
       expect(r.decoder.decodeLevel).toBe('full');
-      expect(r.formatted.description).toBe('Lido ETA Report');
+      expect(r.formatted.description).toBe('AOC ETA Report');
       expect(r.raw.flight_number).toBe('LH2066');
       expect(r.raw.arrival_icao).toBe('EDDM');
       expect(r.raw.eta_time).toBe(13 * 3600 + 19 * 60);
@@ -123,8 +123,8 @@ describe('Label_1L_3L_4L_Lido', () => {
       const r = decode('1L', '17946257246NARFCUKGI8U01410V');
       expect(r.decoded).toBe(true);
       expect(r.decoder.decodeLevel).toBe('full');
-      expect(r.formatted.description).toBe('Lido Flight Event');
-      expect(r.raw.lido_tables).toBe('LH_A350');
+      expect(r.formatted.description).toBe('AOC Flight Event');
+      expect(r.raw.aoc_tables).toBe('LH_A350');
       expect(r.raw.flight_number).toBe('LH425');
       expect(r.raw.station).toBe('KBOS');
       expect(r.raw.event_time).toBe(1 * 3600 + 41 * 60 + 52);
@@ -134,7 +134,7 @@ describe('Label_1L_3L_4L_Lido', () => {
       const r = decode('1L', '000042552000608');
       expect(r.decoded).toBe(true);
       expect(r.decoder.decodeLevel).toBe('full');
-      expect(r.raw.lido_tables).toBe('plain');
+      expect(r.raw.aoc_tables).toBe('plain');
       expect(r.raw.event_time).toBe(6 * 3600 + 8 * 60);
     });
 
@@ -142,7 +142,7 @@ describe('Label_1L_3L_4L_Lido', () => {
       const r = decode('1L', '00002259200');
       expect(r.decoded).toBe(true);
       expect(r.decoder.decodeLevel).toBe('full');
-      expect(r.raw.lido_type).toBe('259');
+      expect(r.raw.aoc_type).toBe('259');
       expect(r.raw.sequence_number).toBe(2);
       expect(r.remaining.text).toBeUndefined();
     });
@@ -161,7 +161,7 @@ describe('Label_1L_3L_4L_Lido', () => {
       );
       expect(r.decoded).toBe(true);
       expect(r.decoder.decodeLevel).toBe('full');
-      expect(r.raw.lido_tables).toBe('EW_V');
+      expect(r.raw.aoc_tables).toBe('EW_V');
       expect(r.raw.ground_address).toBe('SLOWW');
       expect(r.raw.text).toBe(
         'TXT:,,,,ETA:0645,WCHR0 WCHS0 WCHC0,HDC:/,MIC:/,REF:YES WITH PAX,WAT:NO,CLE:NO,LAV:NO,Y',
@@ -191,8 +191,8 @@ describe('Label_1L_3L_4L_Lido', () => {
       );
       expect(r.decoded).toBe(true);
       expect(r.decoder.decodeLevel).toBe('full');
-      expect(r.formatted.description).toBe('Lido Uplink (ZF Notification)');
-      expect(r.raw.lido_tables).toBe('LH_A350');
+      expect(r.formatted.description).toBe('AOC Uplink (ZF Notification)');
+      expect(r.raw.aoc_tables).toBe('LH_A350');
       expect(r.raw.text).toBe(
         'Latest ZFW: 170229 kg\n      ZFCG: 35.98\n\nCrosscheck with OFP.\nContact Dispatch if new OFP is needed.',
       );
@@ -204,8 +204,8 @@ describe('Label_1L_3L_4L_Lido', () => {
         '05800003PC581ZCONNEX INFO,0027,081-XAD5Y5\r\nX33W+X-1WS45X\r\nX33W9LBWWS45\r\n',
       );
       expect(r.decoded).toBe(true);
-      expect(r.formatted.description).toBe('Lido Uplink (CONNEX INFO)');
-      expect(r.raw.lido_tables).toBe('EN_DOL');
+      expect(r.formatted.description).toBe('AOC Uplink (CONNEX INFO)');
+      expect(r.raw.aoc_tables).toBe('EN_DOL');
       expect(r.raw.text).toBe('ETA:1939\nARR GATE F09A\nARR POS  F09');
     });
 
@@ -215,7 +215,7 @@ describe('Label_1L_3L_4L_Lido', () => {
         '9700000314701ZAIRPORT WX,0027,00NO CONNECTION TO EHAM ATIS SERVICE. TRY DIRECT ATIS OR CONSULT OTHER SOURCES\r\n (VOICE ATIS)\r\n\r\nEHAM\r\nSA 301055 19009KT 4000 BR BKN003 06/05 Q1026\r\n',
       );
       expect(r.decoded).toBe(true);
-      expect(r.raw.lido_tables).toBe('plain');
+      expect(r.raw.aoc_tables).toBe('plain');
       expect(r.raw.text).toMatch(/^NO CONNECTION TO EHAM ATIS SERVICE\./);
       expect(r.raw.text).toMatch(/\nSA 301055 19009KT 4000 BR BKN003/);
     });
@@ -226,7 +226,7 @@ describe('Label_1L_3L_4L_Lido', () => {
       const r = decode('1L', '001281AD536,?');
       expect(r.decoded).toBe(true);
       expect(r.decoder.decodeLevel).toBe('partial');
-      expect(r.formatted.description).toBe('Lido Acknowledgement');
+      expect(r.formatted.description).toBe('AOC Acknowledgement');
       expect(r.raw.sequence_number).toBe(128);
       expect(r.remaining.text).toBe('536,?');
     });
@@ -235,14 +235,14 @@ describe('Label_1L_3L_4L_Lido', () => {
       const r = decode('3L', '97200001PR/Y,20\r\n');
       expect(r.decoded).toBe(true);
       expect(r.decoder.decodeLevel).toBe('partial');
-      expect(r.raw.lido_command).toBe('PR');
+      expect(r.raw.aoc_command).toBe('PR');
       expect(r.remaining.text).toBe('972,Y,20');
     });
 
     test('decodes an uplink field record', () => {
       const r = decode('3L', '37000001878/89I,879/0004\r\n');
       expect(r.decoded).toBe(true);
-      expect(r.raw.lido_id).toBe('3700000');
+      expect(r.raw.aoc_id).toBe('3700000');
       expect(r.remaining.text).toBe('878/89I,879/0004');
     });
 
@@ -252,7 +252,7 @@ describe('Label_1L_3L_4L_Lido', () => {
         'EDDM\r\nSA 021220 24008KT 9999 FEW030 08/02 Q1018 NOSIG\r\n',
       );
       expect(r.decoded).toBe(true);
-      expect(r.formatted.description).toBe('Lido Weather Uplink');
+      expect(r.formatted.description).toBe('AOC Weather Uplink');
       expect(r.raw.text).toBe(
         'EDDM\nSA 021220 24008KT 9999 FEW030 08/02 Q1018 NOSIG',
       );
@@ -267,7 +267,7 @@ describe('Label_1L_3L_4L_Lido', () => {
       expect(r.remaining.text).toBe('00009209270N51102E011119,124748280,,');
     });
 
-    test('a 1L that is not Lido', () => {
+    test('a 1L without the cipher header', () => {
       const r = decode('1L', 'S 37.668/E144.776 /UTC 0641');
       expect(r.decoded).toBe(false);
     });
@@ -360,7 +360,7 @@ describe('Label_1L_3L_4L_Lido', () => {
       label: '1L',
       text: '00008226797N7(U11T RRBL+Y+3',
     });
-    expect(r.decoder.name).toBe('label-1l-3l-4l-lido');
+    expect(r.decoder.name).toBe('label-1l-3l-4l-aoc-cipher');
     expect(r.raw.flight_number).toBe('LH2066');
   });
 });

@@ -1,5 +1,5 @@
 /**
- * Lido flight-operations messages on labels 1L (downlink), 3L and 4L (uplink).
+ * Airline operations (AOC) messages on labels 1L (downlink), 3L and 4L (uplink).
  *
  * Downlink (1L):  CCCCC TTT F a b <body>
  *   CCCCC  five-digit message counter kept by the aircraft
@@ -11,7 +11,7 @@
  * Uplink (3L, 4L):  <sequence and title>,00dd,a b <body>
  *   e.g. `...1ZAIRPORT WX,0027,00NO CONNECTION TO EHAM ATIS SERVICE`
  *
- * The body is written in table b (see lido_tables.ts). When a fleet steps, each time a sent
+ * The body is written in table b (see aoc_cipher_tables.ts). When a fleet steps, each time a sent
  * character repeats one already sent since the last step, the table moves on by a (mod 10); line
  * breaks and tabs do not count. Table 0 is plain text, so `a b` = `0 0` is an unencrypted body;
  * `a` other than 0 with `b` 0 never occurs and is rejected.
@@ -22,13 +22,13 @@
  * not decoded rather than guessed.
  */
 import {
-  LIDO_ALPHABETS,
-  LIDO_TABLE_SETS,
-  LIDO_UNREAD,
-  LidoFleet,
-} from './lido_tables';
+  AOC_CIPHER_ALPHABETS,
+  AOC_CIPHER_TABLE_SETS,
+  AOC_CIPHER_UNREAD,
+  AocCipherFleet,
+} from './aoc_cipher_tables';
 
-export interface LidoDownlinkHeader {
+export interface AocCipherDownlinkHeader {
   kind: 'downlink';
   counter: string;
   type: string;
@@ -40,7 +40,7 @@ export interface LidoDownlinkHeader {
   preamble?: string;
 }
 
-export interface LidoUplinkHeader {
+export interface AocCipherUplinkHeader {
   kind: 'uplink';
   /** Everything before `,00dd,`: sequence, routing and title. */
   prefix: string;
@@ -52,15 +52,15 @@ export interface LidoUplinkHeader {
   body: string;
 }
 
-export type LidoHeader = LidoDownlinkHeader | LidoUplinkHeader;
+export type AocCipherHeader = AocCipherDownlinkHeader | AocCipherUplinkHeader;
 
-export interface LidoDecoded {
-  header: LidoHeader;
+export interface AocCipherDecoded {
+  header: AocCipherHeader;
   /** null when the body is plain text (`a b` = `0 0`). */
-  fleet: LidoFleet | null;
+  fleet: AocCipherFleet | null;
   stepping: boolean;
   text: string;
-  /** Characters printed as LIDO_UNREAD. */
+  /** Characters printed as AOC_CIPHER_UNREAD. */
   unread: number;
 }
 
@@ -79,10 +79,10 @@ function uplinkTitle(prefix: string): string {
 }
 
 /** Reads the header for the label's direction, or returns undefined. */
-export function parseLidoHeader(
+export function parseAocCipherHeader(
   text: string,
   label: string,
-): LidoHeader | undefined {
+): AocCipherHeader | undefined {
   if (label === '1L') {
     const pre = PREAMBLE_RE.exec(text);
     const m = DOWNLINK_RE.exec(pre ? text.substring(pre[1].length) : text);
@@ -130,20 +130,20 @@ interface Lookup {
   inverse: Map<string, string>[];
 }
 
-const LOOKUPS = new Map<LidoFleet, Lookup>();
+const LOOKUPS = new Map<AocCipherFleet, Lookup>();
 
-function lookup(fleet: LidoFleet): Lookup {
+function lookup(fleet: AocCipherFleet): Lookup {
   let l = LOOKUPS.get(fleet);
   if (l) return l;
-  const set = LIDO_TABLE_SETS[fleet];
-  const alphabet = LIDO_ALPHABETS[set.alphabet];
+  const set = AOC_CIPHER_TABLE_SETS[fleet];
+  const alphabet = AOC_CIPHER_ALPHABETS[set.alphabet];
   const forward: Map<string, string>[] = [new Map()];
   const inverse: Map<string, string>[] = [new Map()];
   for (const table of set.tables) {
     const f = new Map<string, string>();
     const i = new Map<string, string>();
     for (let k = 0; k < alphabet.length; k++) {
-      if (table[k] === LIDO_UNREAD) continue;
+      if (table[k] === AOC_CIPHER_UNREAD) continue;
       f.set(alphabet[k], table[k]);
       i.set(table[k], alphabet[k]);
     }
@@ -159,12 +159,12 @@ function lookup(fleet: LidoFleet): Lookup {
  * Decodes the body with one table set. `stepping` overrides the set's default (some Eurowings
  * aircraft send without stepping).
  */
-export function decodeLidoBody(
-  header: LidoHeader,
-  fleet: LidoFleet,
-  stepping: boolean = LIDO_TABLE_SETS[fleet].stepping,
-): LidoDecoded {
-  const set = LIDO_TABLE_SETS[fleet];
+export function decodeAocCipherBody(
+  header: AocCipherHeader,
+  fleet: AocCipherFleet,
+  stepping: boolean = AOC_CIPHER_TABLE_SETS[fleet].stepping,
+): AocCipherDecoded {
+  const set = AOC_CIPHER_TABLE_SETS[fleet];
   const l = lookup(fleet);
   const tables =
     header.kind === 'uplink' && set.uplinkInverse ? l.inverse : l.forward;
@@ -179,7 +179,7 @@ export function decodeLidoBody(
     } else {
       const p = tables[k].get(c);
       if (p === undefined) unread++;
-      text += p ?? LIDO_UNREAD;
+      text += p ?? AOC_CIPHER_UNREAD;
     }
     if (steps && c !== '\r' && c !== '\n' && c !== '\t') {
       if (seen.has(c)) {
@@ -195,7 +195,7 @@ export function decodeLidoBody(
 
 // --- picking the table set ------------------------------------------------------------------
 
-const FLEET_ORDER: LidoFleet[] = [
+const FLEET_ORDER: AocCipherFleet[] = [
   'LH_MAIN',
   'EW_V',
   'LH_A350',
@@ -212,12 +212,12 @@ const EUROWINGS_TYPES = new Set(['297', '273', '237', '295']);
 const A350_SUBCODES = new Set(['0002', '0007', '0008']);
 
 interface Candidate {
-  fleet: LidoFleet;
+  fleet: AocCipherFleet;
   stepping?: boolean;
 }
 
-function candidates(header: LidoHeader, label: string): Candidate[] {
-  const all = (skip?: LidoFleet): Candidate[] => {
+function candidates(header: AocCipherHeader, label: string): Candidate[] {
+  const all = (skip?: AocCipherFleet): Candidate[] => {
     const list: Candidate[] = FLEET_ORDER.filter((f) => f !== skip).map(
       (fleet) => ({ fleet }),
     );
@@ -410,7 +410,7 @@ interface Score {
 }
 
 /** How well a candidate's text fits its type: layout first, then how readable it is. */
-function score(res: LidoDecoded): Score {
+function score(res: AocCipherDecoded): Score {
   const d = res.text;
   let visible = 0;
   let letters = 0;
@@ -552,13 +552,13 @@ function score(res: LidoDecoded): Score {
 
 /**
  * Reads the header and decodes the body, picking the table set from the text. Returns undefined
- * when the text is not a Lido message or no table set gives a confident reading.
+ * when the text is not one of these messages or no table set gives a confident reading.
  */
-export function decodeLido(
+export function decodeAocCipher(
   text: string,
   label: string,
-): LidoDecoded | undefined {
-  const header = parseLidoHeader(text, label);
+): AocCipherDecoded | undefined {
+  const header = parseAocCipherHeader(text, label);
   if (!header) return undefined;
   if (header.step === 0 && header.table === 0) {
     return {
@@ -574,7 +574,7 @@ export function decodeLido(
   const list = candidates(header, label);
   const scored = list
     .map((c) => {
-      const res = decodeLidoBody(header, c.fleet, c.stepping);
+      const res = decodeAocCipherBody(header, c.fleet, c.stepping);
       return { res, sc: score(res) };
     })
     .sort((a, b) => b.sc.score - a.sc.score);

@@ -2,10 +2,10 @@ import { DateTimeUtils } from '../DateTimeUtils';
 import { DecoderPlugin } from '../DecoderPlugin';
 import { DecodeResult, Message, Options } from '../DecoderPluginInterface';
 import {
-  decodeLido,
-  LidoDecoded,
-  LidoDownlinkHeader,
-} from '../utils/lido_cipher';
+  decodeAocCipher,
+  AocCipherDecoded,
+  AocCipherDownlinkHeader,
+} from '../utils/aoc_cipher';
 import { ResultFormatter } from '../utils/result_formatter';
 
 // Downlink types whose layout is read below; others are decoded to text and left in `remaining`.
@@ -40,7 +40,7 @@ const BARE_TIME_RE = /^(\d{4}|\d{6})$/;
 const AIRPORT_LIST_RE = /^(?:[A-Z]{4})?(?:,(?:[A-Z]{4})?)*$/;
 const FREE_TEXT_ADDRESS_RE = /^[A-Z][A-Z0-9]{3,7}$/;
 
-// Plain forms that come without the Lido header.
+// Plain forms that come without the cipher header.
 const ACK_RE = /^(\d{5})1AD(\d{3})(,[\s\S]*)?$/;
 const COMMAND_RE = /^(\d{3})00001([A-Z]{2})\/([^\r\n]*)$/;
 const FIELDS_RE = /^([0-9A-F]{7})1(\d{3}\/[^\r\n]*)$/;
@@ -48,11 +48,11 @@ const WEATHER_RE =
   /\b(?:METAR|TAF|NOSIG|TEMPO|BECMG|CAVOK|Q[01]\d{3}|\d{5}KT|RWY \d{2}[LRC]? COND|(?:FEW|SCT|BKN|OVC)\d{3})\b/;
 
 /**
- * Lido flight-operations messages (Lufthansa group, Austrian, Eurowings, Air Dolomiti, German Air
- * Force): 1L downlinks and 3L / 4L uplinks, enciphered or plain. See utils/lido_cipher.ts.
+ * Airline operations (AOC) messages from the Lufthansa group, Austrian, Eurowings, Air Dolomiti, German Air
+ * Force): 1L downlinks and 3L / 4L uplinks, enciphered or plain. See utils/aoc_cipher.ts.
  */
-export class Label_1L_3L_4L_Lido extends DecoderPlugin {
-  name = 'label-1l-3l-4l-lido';
+export class Label_1L_3L_4L_AocCipher extends DecoderPlugin {
+  name = 'label-1l-3l-4l-aoc-cipher';
 
   qualifiers() {
     return {
@@ -65,7 +65,7 @@ export class Label_1L_3L_4L_Lido extends DecoderPlugin {
     // Only line breaks are dropped: a trailing space is an enciphered character.
     const text = message.text.replace(/[\r\n]+$/, '');
 
-    const d = decodeLido(text, message.label);
+    const d = decodeAocCipher(text, message.label);
     if (!d) {
       if (this.decodePlainForm(decodeResult, text, message.label)) {
         return decodeResult;
@@ -92,28 +92,28 @@ export class Label_1L_3L_4L_Lido extends DecoderPlugin {
     return decodeResult;
   }
 
-  private writeHeader(decodeResult: DecodeResult, d: LidoDecoded) {
+  private writeHeader(decodeResult: DecodeResult, d: AocCipherDecoded) {
     const h = d.header;
     if (h.kind === 'downlink') {
-      decodeResult.formatted.description = `Lido ${
+      decodeResult.formatted.description = `AOC ${
         DOWNLINK_TYPES[h.type] ?? 'Downlink'
       }`;
       if (h.preamble) decodeResult.raw.preamble = h.preamble;
       ResultFormatter.raw(
         decodeResult,
-        'lido_type',
+        'aoc_type',
         'TYPE',
         'Message Type',
         h.type,
       );
       ResultFormatter.sequenceNumber(decodeResult, Number(h.counter));
     } else {
-      decodeResult.formatted.description = `Lido Uplink${
+      decodeResult.formatted.description = `AOC Uplink${
         h.title ? ` (${h.title})` : ''
       }`;
       ResultFormatter.raw(
         decodeResult,
-        'lido_uplink',
+        'aoc_uplink',
         'HDR',
         'Uplink Header',
         `${h.prefix}${h.subcode}`,
@@ -125,7 +125,7 @@ export class Label_1L_3L_4L_Lido extends DecoderPlugin {
       : 'plain text';
     ResultFormatter.raw(
       decodeResult,
-      'lido_tables',
+      'aoc_tables',
       'TABLES',
       'Character Tables',
       tables,
@@ -135,7 +135,7 @@ export class Label_1L_3L_4L_Lido extends DecoderPlugin {
 
   private writeDownlink(
     decodeResult: DecodeResult,
-    h: LidoDownlinkHeader,
+    h: AocCipherDownlinkHeader,
     body: string,
   ) {
     switch (h.type) {
@@ -364,7 +364,7 @@ export class Label_1L_3L_4L_Lido extends DecoderPlugin {
     if (rest.length) ResultFormatter.unknownArr(decodeResult, rest);
   }
 
-  /** The forms sent without the Lido header. */
+  /** The forms sent without the cipher header. */
   private decodePlainForm(
     decodeResult: DecodeResult,
     text: string,
@@ -373,7 +373,7 @@ export class Label_1L_3L_4L_Lido extends DecoderPlugin {
     if (label === '1L') {
       const m = ACK_RE.exec(text);
       if (!m) return false;
-      decodeResult.formatted.description = 'Lido Acknowledgement';
+      decodeResult.formatted.description = 'AOC Acknowledgement';
       ResultFormatter.sequenceNumber(decodeResult, Number(m[1]));
       ResultFormatter.unknownArr(
         decodeResult,
@@ -385,10 +385,10 @@ export class Label_1L_3L_4L_Lido extends DecoderPlugin {
     if (label === '3L') {
       const c = COMMAND_RE.exec(text);
       if (c) {
-        decodeResult.formatted.description = `Lido Uplink Command ${c[2]}`;
+        decodeResult.formatted.description = `AOC Uplink Command ${c[2]}`;
         ResultFormatter.raw(
           decodeResult,
-          'lido_command',
+          'aoc_command',
           'CMD',
           'Command',
           c[2],
@@ -399,8 +399,8 @@ export class Label_1L_3L_4L_Lido extends DecoderPlugin {
       }
       const f = FIELDS_RE.exec(text);
       if (f) {
-        decodeResult.formatted.description = 'Lido Uplink Fields';
-        ResultFormatter.raw(decodeResult, 'lido_id', 'ID', 'Message Id', f[1]);
+        decodeResult.formatted.description = 'AOC Uplink Fields';
+        ResultFormatter.raw(decodeResult, 'aoc_id', 'ID', 'Message Id', f[1]);
         ResultFormatter.unknown(decodeResult, f[2]);
         this.setDecodeLevel(decodeResult, true);
         return true;
@@ -408,7 +408,7 @@ export class Label_1L_3L_4L_Lido extends DecoderPlugin {
       return false;
     }
     if (label === '4L' && WEATHER_RE.test(text)) {
-      decodeResult.formatted.description = 'Lido Weather Uplink';
+      decodeResult.formatted.description = 'AOC Weather Uplink';
       ResultFormatter.text(decodeResult, text.replace(/\r\n/g, '\n'));
       this.setDecodeLevel(decodeResult, true);
       return true;
