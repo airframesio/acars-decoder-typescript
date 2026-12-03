@@ -22,7 +22,7 @@ describe('Label H1 A02', () => {
     });
   });
 
-  test('decodes a CFM report without a unit configuration', () => {
+  test('decodes a CFM report, in pounds, with no pack flows', () => {
     // A319 N757UW, KORD-KDCA
     message.text =
       'A02/A31902,1,1/CCN757UW,OCT30,014329,KORD,KDCA,2769/C106,80038,5000,XX,0010,0,0100,XX,X/CEN340,36996,244,758,1163,270,C83014/CNN336,36986,244,757,1163,270/EC779584,01027,14266,00639,73,22,11/EE575632,01027,04948,00639,73/N10796,0796,0900,5609,0217,XXXXX/N20796,0796,0899,5665,0218,XXXXX/S1XXXXX,0463,1040,3913,XXXX,030,N00/S2XXXXX,0470,1019,3846,XXXX,033,N00/T1099,100,025,35,055,04626,0224/T2099,099,018,36,061,04596,0156/V104,06,041,215,01,01,00004/V209,05,158,251,04,00,00000/V308,04,148,270,0614/V410,05,261,084,0613/V5XX,XX,XXX,XXX,XXXX/V6XX,XX,XXX,XXX,XXXX/V7041,082,00081,22222222222111/V8038,097,00081,22222222222111/X100362,N003,0025,0002,N0006,N013/X200425,N005,0023,0002,N0007,N013/X30000,0005,0000,N007,N007,0001,N000/X4N000,N001,N001,N001,0000,0000/X5N000,N001,N000,0000,0000,0000/X61386,W0822,N410,073,289,0169,XXXX/X71386,W0822,N410,073,289,0150,XXXX,/';
@@ -40,9 +40,16 @@ describe('Label H1 A02', () => {
     expect(decodeResult.raw.arrival_icao).toBe('KDCA');
     expect(decodeResult.raw.flight_number).toBe('2769');
     expect(item(decodeResult, 'Report Time')).toBe('01:43:29');
-    expect(item(decodeResult, 'Unit Configuration')).toBe(
-      'XX (units not sent)',
+    expect(item(decodeResult, 'Pack Flow (left / right)')).toBe(
+      'not available / not available',
     );
+    expect(item(decodeResult, 'Report Trigger')).toBe(
+      '5000 Scheduled (every set number of flight hours or legs)',
+    );
+    expect(decodeResult.raw.report_counter).toEqual({
+      counter: 800,
+      previous_report: '38',
+    });
     // settled scaling
     expect(item(decodeResult, 'Total Air Temperature')).toBe(
       '-34.0 C / -33.6 C',
@@ -71,26 +78,21 @@ describe('Label H1 A02', () => {
       item(decodeResult, 'P3 Compressor Discharge Pressure (unscaled)'),
     ).toBe('1040 / 1019');
     expect(item(decodeResult, 'Right Aileron (unscaled)')).toBe('N007');
-    // no unit configuration, so no units
-    expect(
-      item(
-        decodeResult,
-        'Gross Weight (unscaled, unit configuration not sent)',
-      ),
-    ).toBe('1163 / 1163');
-    expect(
-      item(decodeResult, 'Fuel Flow (unscaled, unit configuration not sent)'),
-    ).toBe('0217 / 0218');
+    // a gross weight of 1163 can only be hundreds of pounds
+    expect(item(decodeResult, 'Gross Weight')).toBe('116300 lb / 116300 lb');
+    expect(item(decodeResult, 'Fuel Flow')).toBe('2170 lb/h / 2180 lb/h');
   });
 
   test('decodes gross weight and fuel flow in kilograms', () => {
-    // A320 PR-MHA, SBPA-SABE, unit configuration 42
+    // A320 PR-MHA, SBPA-SABE
     message.text =
       'A02/A32002,1,1/CCPR-MHA,APR08,110749,SBPA,SABE,8128/C106,76801,5000,42,0010,0,0100,42,X/CEN164,35997,251,759,6159,354,C31030/CNN157,36015,251,761,6159,354/EC569922,03033,02737,01980,73,14,07/EE643262,03033,02555,01980,73/N10851,0852,0943,6362,1200,XXXXX/N20852,0852,0945,6782,1252,XXXXX/S1XXXXX,0745,1191,4435,XXXX,022,000/S2XXXXX,0766,1204,4540,XXXX,025,N00/T1098,100,026,41,071,04871,XXXX/T2097,099,019,42,100,04885,XXXX/V104,00,116,176,03,00,00000/V205,04,155,164,07,02,00000/V3XX,XX,XXX,XXX,XXXX/V4XX,XX,XXX,XXX,XXXX/V5XX,XX,XXX,XXX,XXXX/V6XX,XX,XXX,XXX,XXXX/V7042,089,00061,22222222222111/V8042,088,00061,22222222222111/X102235,N000,0024,0004,N0003,0006/X202340,N003,0024,0004,N0003,0006/X30003,0010,N008,N005,N003,0005,0000/X4N000,0000,N001,0000,0000,0000/X50000,0000,N001,0000,0000,0000/X62327,W0563,S327,047,271,0131,0810/X72328,W0563,S327,049,270,0135,0804/';
     const decodeResult = plugin.decode(message);
 
     expect(decodeResult.decoder.decodeLevel).toBe('full');
-    expect(item(decodeResult, 'Unit Configuration')).toBe('42 (kilograms)');
+    expect(item(decodeResult, 'Pack Flow (left / right)')).toBe(
+      '0.42 kg/s / 0.42 kg/s',
+    );
     expect(decodeResult.raw.gross_weight).toBe(61590);
     expect(item(decodeResult, 'Gross Weight')).toBe('61590 kg / 61590 kg');
     expect(decodeResult.raw.fuel_flow).toEqual([1200, 1252]);
@@ -101,7 +103,7 @@ describe('Label H1 A02', () => {
   });
 
   test('decodes an IAE report, with its engine blocks as sent', () => {
-    // A320 N668AW, KPIT-KORD, unit configuration 11
+    // A320 N668AW, KPIT-KORD
     message.text =
       'A02/A32002,1,1/CCN668AW,OCT29,211548,KPIT,KORD,0969/C106,19938,5000,11,0010,0,0100,11,X/CE0044,19989,299,649,1262,327,I21024/CN0050,19999,300,650,1262,327/EC010565,01620,01006,73,30,30/EE012075,01620,01006,73/N11097,1097,3899,0721,0847,0303,11937/N21097,1097,3932,0720,0846,0304,11900/S117270,0650,1559,4077,09931,058/S217247,0653,1553,4037,09904,057/T1069,080,00,025,46,131,08975,0049/T2067,080,00,020,43,182,08984,0046/V103D04,00208,08000,248,108,N089/V203D04,00208,08000,241,108,N129/V3000,000,016/V4011,000,230/X100234,0000,0011,0001,N0014,N001/X200255,0002,0009,0001,N0013,N001/X30002,0009,N007,N008,N003,0003,0000/X4N000,0000,0000,0000,0000,0000/X5N001,N001,0000,0000,0000,0000/X62556,W0863,N426,045,274,0033,0831/X72556,W0863,N426,046,273,0026,0649,/';
     const decodeResult = plugin.decode(message);

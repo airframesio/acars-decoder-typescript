@@ -2,6 +2,14 @@ import { DateTimeUtils } from '../DateTimeUtils';
 import { DecoderPlugin } from '../DecoderPlugin';
 import { DecodeResult, Message, Options } from '../DecoderPluginInterface';
 import {
+  dmuAirItems,
+  dmuCodeItems,
+  DmuMassUnit,
+  parseDmuC0,
+  parseDmuC1,
+  parseDmuCe,
+} from '../utils/airbus_dmu';
+import {
   apuFromTables,
   isHhmmss,
   MaintenanceReport,
@@ -233,12 +241,21 @@ export class Label_H1_Airbus_ACMS extends DecoderPlugin {
       report.name = `Airbus ACMS Report (part ${h[3]} of ${h[4]})`;
     }
 
-    const c1 = this.headerBlock(result, body);
-    if (c1 !== undefined) {
-      body = this.readTables(report, body, c1, title?.[0]);
+    const header = this.headerBlock(result, body);
+    if (header?.table !== undefined) {
+      body = this.readTables(report, body, header.table, title?.[0]);
     }
+    if (header?.section !== undefined) {
+      body = this.dropSection(body, header.section);
+    }
+    const dmu = this.readDmuLines(result, body, h[6]);
+    body = dmu.body;
     reportItems(result, report);
     ResultFormatter.unknown(result, headerRest, '/');
+    if (header?.unread.length) {
+      ResultFormatter.unknown(result, header.unread.join(','), '/');
+    }
+    if (dmu.unread.length) ResultFormatter.unknownArr(result, dmu.unread, '/');
     if (body) ResultFormatter.unknown(result, body, '/');
     this.setDecodeLevel(result, true, 'partial');
     return result;
@@ -419,7 +436,10 @@ export class Label_H1_Airbus_ACMS extends DecoderPlugin {
    * departure, arrival and flight number, each of which may be blank or
    * missing.
    */
-  private headerBlock(result: DecodeResult, body: string): string | undefined {
+  private headerBlock(
+    result: DecodeResult,
+    body: string,
+  ): HeaderRead | undefined {
     const h01 =
       /^H01,\d{3},\d\d,\d\d,\d+,\d+,\.?([A-Z0-9-]{2,8}),\d+,\d+,(\d\d),(\d\d),(\d\d),(\d\d),(\d\d),(\d\d),/.exec(
         body,
@@ -484,7 +504,7 @@ export class Label_H1_Airbus_ACMS extends DecoderPlugin {
       if (table[9] && !table[9].startsWith('-')) {
         this.flight(result, table[9]);
       }
-      return table[0];
+      return { table: table[0], unread: [] };
     }
 
     // Wrapped A330 reports send it comma separated with a full date:
@@ -516,6 +536,7 @@ export class Label_H1_Airbus_ACMS extends DecoderPlugin {
       .find((s) => /^C[C1]\.?[A-Z0-9-]{2,8},/.test(s));
     if (!section) return;
     const f = section.split(',');
+    const unread: string[] = [];
     const isC1 = f[0].startsWith('C1');
     let i = 1;
     let monthName: string | undefined;
@@ -530,6 +551,25 @@ export class Label_H1_Airbus_ACMS extends DecoderPlugin {
     ) {
       [monthName, day] = [f[i], f[i + 1]];
       i += 2;
+    } else if (
+      /^\d{6}$/.test(f[i] ?? '') &&
+      /^\d{6}$/.test(f[i + 1] ?? '') &&
+      isDdmmyy(f[i])
+    ) {
+      // A date with the year (DDMMYY) before the clock: Brussels Airlines sends
+      // `CCOO-SNE,301126,054055,ESSA,EBBR,0007,1`.
+      const [d, m, y] = [0, 2, 4].map((n) => Number(f[i].substring(n, n + 2)));
+      ResultFormatter.day(result, d);
+      ResultFormatter.month(result, m);
+      ResultFormatter.raw(
+        result,
+        'year',
+        'YEAR',
+        'Year',
+        `${2000 + y}`,
+        2000 + y,
+      );
+      i++;
     } else if (isC1) {
       // C1 starts other blocks too (C14001,63736 ...).
       return;
@@ -544,6 +584,8 @@ export class Label_H1_Airbus_ACMS extends DecoderPlugin {
           result,
           DateTimeUtils.convertHHMMSSToTod(f[i]),
         );
+      } else {
+        unread.push(f[i]);
       }
       i++;
     }
@@ -552,18 +594,86 @@ export class Label_H1_Airbus_ACMS extends DecoderPlugin {
     // Both must be an airport or blank (other blocks start with C1 too).
     const slot = (v: string | undefined) =>
       v !== undefined && (v === '' || /^[A-Z]{4}$/.test(v));
+    let next = 0;
     if (slot(rest[0]) && slot(rest[1]) && (rest[0] || rest[1])) {
       if (rest[0]) ResultFormatter.departureAirport(result, rest[0]);
       if (rest[1]) ResultFormatter.arrivalAirport(result, rest[1]);
+      next = 2;
     }
-    const last = rest[rest.length - 1];
+    // The flight follows the airports. Some airlines add fields after it
+    // (TAP `...,LPPT,LSZH,0932,10`, Brussels `...,EBBR,0007,1`), so it is not
+    // the last field.
+    const flight = next === 2 ? rest[2] : rest[rest.length - 1];
     if (
-      last !== undefined &&
+      flight !== undefined &&
       rest.length >= 3 &&
-      /^\d{1,4}[A-Z]?$/.test(last)
+      /^\d{1,4}[A-Z]?$/.test(flight)
     ) {
-      this.flight(result, last);
+      this.flight(result, flight);
+      unread.push(...rest.slice(next === 2 ? 3 : rest.length));
+    } else {
+      unread.push(...rest.slice(next));
     }
+    return { section, unread: unread.filter((v) => v !== '') };
+  }
+
+  /** The body without one of its `/` sections. */
+  private dropSection(body: string, section: string): string {
+    const parts = body.split('/');
+    const at = parts.indexOf(section);
+    if (at >= 0) parts.splice(at, 1);
+    return parts.join('/');
+  }
+
+  /**
+   * The C0, C1 and CE lines that A318-A321 reports share: decodes each one found and returns
+   * the body without them and the fields that were not read. `report` is the report number as
+   * sent (`015`).
+   */
+  private readDmuLines(
+    result: DecodeResult,
+    body: string,
+    report: string | undefined,
+  ): { body: string; unread: string[] } {
+    // Reports every operator's unit sends: <01>-<19>, and <20>, <22>, <26> and <27> of newer
+    // units. Other numbers are the airline's own, whose trigger codes are its own too.
+    const standard =
+      report && /^0(?:[01]\d|2[0267])$/.test(report)
+        ? report.substring(1)
+        : undefined;
+    const parts = body.split('/');
+    const keep: string[] = [];
+    const unread: string[] = [];
+    let unit: DmuMassUnit | undefined;
+    const ce = parts.find((p) => parseDmuCe(p.trim()));
+    if (ce) {
+      const air = parseDmuCe(ce.trim())!;
+      unit = air.gross_weight_unit;
+      dmuAirItems(result, air);
+    }
+    for (const part of parts) {
+      const line = part.trim();
+      if (part === ce) continue;
+      const codes = parseDmuC1(line, standard);
+      if (codes) {
+        unread.push(...dmuCodeItems(result, codes, unit));
+        continue;
+      }
+      const c0 = parseDmuC0(line);
+      if (c0) {
+        ResultFormatter.raw(
+          result,
+          'dmu_unit',
+          'C0',
+          'DMU',
+          `${c0.vendor}, ${c0.engine} engines, software ${c0.software}`,
+          c0,
+        );
+        continue;
+      }
+      keep.push(part);
+    }
+    return { body: keep.join('/'), unread };
   }
 
   private date(result: DecodeResult, month: string, day: string) {
@@ -576,6 +686,22 @@ export class Label_H1_Airbus_ACMS extends DecoderPlugin {
     if (/^0+$/.test(value)) return;
     ResultFormatter.flightNumber(result, value);
   }
+}
+
+interface HeaderRead {
+  /** The C1 table line of a titled report. */
+  table?: string;
+  /** The CC or C1 `/` section that was read. */
+  section?: string;
+  /** Fields of the section that were not read. */
+  unread: string[];
+}
+
+/** A plausible DDMMYY date. */
+function isDdmmyy(value: string): boolean {
+  const d = Number(value.substring(0, 2));
+  const m = Number(value.substring(2, 4));
+  return d >= 1 && d <= 31 && m >= 1 && m <= 12;
 }
 
 function titleCase(value: string): string {
