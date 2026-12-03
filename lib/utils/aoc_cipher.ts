@@ -303,7 +303,10 @@ const BIGRAMS = new Set([
 ]);
 
 const POS_STD_RE = /^([NS])(\d{2})(\d{3})([EW])([\d ]{3})(\d{3})/;
-const POS_DEC_RE = /^([NS]) +(\d{0,2})\.\d{3}([EW]) +(\d{0,3})\.\d{3}/;
+// Decimal degrees, each right-justified in three places before the point: `N 38.993W 77.452`,
+// `E100.048`, `E   .228`.
+export const POS_DEC_RE =
+  /^([NS])(?=[ \d]{3}\.) *(\d{0,3}\.\d{3})([EW])(?=[ \d]{3}\.) *(\d{0,3}\.\d{3})/;
 const POS_TIME_RE = /^[^,]*,(\d{2})(\d{2})(\d{2})/;
 const ROUTE_207_RE = /^[A-Z]{4},[A-Z]{4},(\d{2})(\d{2}),(\d{2})(\d{2}),[NS]/;
 const PROGRESS_RE =
@@ -400,7 +403,7 @@ function validPosition(d: string): boolean {
     }
   }
   const dec = POS_DEC_RE.exec(d);
-  return !!dec && Number(dec[2] || 0) <= 90 && Number(dec[4] || 0) <= 180;
+  return !!dec && Number(dec[2]) <= 90 && Number(dec[4]) <= 180;
 }
 
 interface Score {

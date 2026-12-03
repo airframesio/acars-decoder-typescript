@@ -3,6 +3,7 @@ import { DecoderPlugin } from '../DecoderPlugin';
 import { DecodeResult, Message, Options } from '../DecoderPluginInterface';
 import {
   decodeAocCipher,
+  POS_DEC_RE,
   AocCipherDecoded,
   AocCipherDownlinkHeader,
 } from '../utils/aoc_cipher';
@@ -443,7 +444,7 @@ function parsePosition(
   );
   const dec = std
     ? null
-    : /^([NS]) *(\d{1,2}\.\d{3})([EW]) *(\d{1,3}\.\d{3})([A-Z0-9-]*)$/.exec(s);
+    : new RegExp(`${POS_DEC_RE.source}([A-Z0-9-]*)$`).exec(s);
   if (std) {
     const latMin = Number(std[3]) / 10;
     const lonMin = Number(std[6]) / 10;

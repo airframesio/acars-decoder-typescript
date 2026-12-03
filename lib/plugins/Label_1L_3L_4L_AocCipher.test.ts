@@ -95,6 +95,29 @@ describe('Label_1L_3L_4L_AocCipher', () => {
       expect(r.raw.eta_time).toBe(13 * 3600 + 33 * 60);
     });
 
+    test('reads decimal positions at every longitude width', () => {
+      // N 13.728E100.048,181056181,,269 30,---1
+      const wide = decode(
+        '1L',
+        '00128266206(M3 O5KAG399O9UA43A39QH3A344KH)M 94///3',
+      );
+      expect(wide.decoded).toBe(true);
+      expect(wide.raw.aoc_tables).toBe('OS_OE');
+      expect(wide.raw.position).toEqual({
+        latitude: 13.728,
+        longitude: 100.048,
+      });
+      // N 52.721E   .228,053737370,,244 72,---1
+      const narrow = decode(
+        '1L',
+        '01400266206(MQKO5K3GMMMOKKA49Q 5 5 5944KUUM5K4///3',
+      );
+      expect(narrow.raw.position).toEqual({
+        latitude: 52.721,
+        longitude: 0.228,
+      });
+    });
+
     test('decodes a 226 ETA report', () => {
       // LH2066,EDDM,1319
       const r = decode('1L', '00008226797N7(U11T RRBL+Y+3');
