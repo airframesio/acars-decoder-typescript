@@ -324,6 +324,16 @@ describe('Label_1L_3L_4L_Lido', () => {
       expect(r.raw.wind_direction).toBeUndefined();
       expect(r.raw.fuel_on_board).toBeUndefined();
       expect(r.remaining.text).toBe('361005110,79013191');
+
+      // the same field one digit shorter must not be read as Mach and ETA instead
+      const s = decode(
+        '1L',
+        '00009209200N51102E011119,124748280,,36100511,79013191',
+      );
+      expect(s.raw.wind_direction).toBeUndefined();
+      expect(s.raw.mach).toBeUndefined();
+      expect(s.raw.eta_time).toBeUndefined();
+      expect(s.remaining.text).toBe('36100511,79013191');
     });
   });
 

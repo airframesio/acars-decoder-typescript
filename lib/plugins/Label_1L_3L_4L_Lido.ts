@@ -340,7 +340,11 @@ export class Label_1L_3L_4L_Lido extends DecoderPlugin {
       ResultFormatter.currentFuel(decodeResult, Number(wind[3]));
       i++;
     }
-    const me = /^(\d{3}|---)(\d{4})(\d)$/.exec(p[i] ?? '');
+    // A rejected wind field ends the fields read by position.
+    const me =
+      windField && !wind
+        ? undefined
+        : /^(\d{3}|---)(\d{4})(\d)$/.exec(p[i] ?? '');
     if (me && validTime(me[2])) {
       if (me[1] !== '---')
         ResultFormatter.mach(decodeResult, Number(me[1]) / 1000);
