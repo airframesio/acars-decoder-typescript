@@ -110,6 +110,13 @@ describe('Airbus DMU header lines', () => {
     expect(parseDmuC0('C0XX000000000000')).toBeUndefined();
   });
 
+  test('keeps CE values it cannot read', () => {
+    const air = parseDmuCe('CE0097,00973,102,157,2800,2-4,C32041');
+    expect(air!.gross_weight).toBeUndefined();
+    expect(air!.cg).toBeUndefined();
+    expect(air!.unread).toEqual(['GW 2800', 'CG 2-4']);
+  });
+
   test('reads not-available values in CE as absent', () => {
     const air = parseDmuCe('CE----,-----,---,---,XXXX,---,XXXXXX');
     expect(air).toEqual({});

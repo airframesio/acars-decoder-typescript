@@ -506,6 +506,19 @@ describe('Label H1 Airbus ACMS report header lines', () => {
     expect(result.raw.flight_number).toBe('0932');
   });
 
+  test('keeps the fields before a flight read as the last field', () => {
+    // the airports do not read, so the flight is taken from the end
+    const text =
+      'A320,017838,1,1,TB000000/REP021,00,00,4/CCN385FR,NOV29,KSFO,KORKOR,4402/' +
+      'CE0097,00973,102,157,2800,294,C32041/';
+    const result = plugin.decode({ label: 'H1', text });
+
+    expect(result.raw.flight_number).toBe('4402');
+    expect(result.raw.departure_icao).toBeUndefined();
+    expect(result.raw.gross_weight).toBeUndefined();
+    expect(result.remaining.text).toBe('TB000000,00,00,4/KSFO,KORKOR/GW 2800');
+  });
+
   test('reads a CC line without a clock', () => {
     // Frontier: date, then the airports
     const text =

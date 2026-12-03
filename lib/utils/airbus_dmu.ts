@@ -109,6 +109,8 @@ export interface DmuAirData {
   /** DMU software id (`C32041`); its first letter names the engine maker. */
   dmu_software?: string;
   engine?: string;
+  /** CE fields that hold a value but could not be read, labelled (`GW 2800`). */
+  unread?: string[];
 }
 
 const C1 =
@@ -171,25 +173,36 @@ export function parseDmuCe(line: string): DmuAirData | undefined {
   const m = CE.exec(line);
   if (!m) return undefined;
   const air: DmuAirData = {};
+  const unread: string[] = [];
+  // a field of only X or - is not available; any other value that does not read is kept
+  const keep = (name: string, v: string) => {
+    if (!/^[-X]+$/.test(v)) unread.push(`${name} ${v}`);
+  };
   const tat = signed(m[1]);
   if (!isNaN(tat)) air.tat = tat / 10;
+  else keep('TAT', m[1]);
   const alt = signed(m[2]);
   if (!isNaN(alt)) air.altitude = alt;
+  else keep('ALT', m[2]);
   const cas = signed(m[3]);
   if (!isNaN(cas)) air.cas = cas;
+  else keep('CAS', m[3]);
   const mach = signed(m[4]);
   if (!isNaN(mach)) air.mach = mach / 1000;
+  else keep('MN', m[4]);
   const unit = dmuMassUnit(m[5]);
   if (unit) {
     air.gross_weight = Number(m[5]) * (unit === 'lb' ? 100 : 10);
     air.gross_weight_unit = unit;
-  }
+  } else keep('GW', m[5]);
   const cg = signed(m[6]);
   if (!isNaN(cg)) air.cg = cg / 10;
+  else keep('CG', m[6]);
   if (!/^X+$/.test(m[7])) {
     air.dmu_software = m[7];
     if (DMU_ENGINES[m[7][0]]) air.engine = DMU_ENGINES[m[7][0]];
   }
+  if (unread.length) air.unread = unread;
   return air;
 }
 

@@ -610,7 +610,8 @@ export class Label_H1_Airbus_ACMS extends DecoderPlugin {
       /^\d{1,4}[A-Z]?$/.test(flight)
     ) {
       this.flight(result, flight);
-      unread.push(...rest.slice(next === 2 ? 3 : rest.length));
+      // with the airports read, the fields after the flight; otherwise the ones before it
+      unread.push(...(next === 2 ? rest.slice(3) : rest.slice(0, -1)));
     } else {
       unread.push(...rest.slice(next));
     }
@@ -650,6 +651,7 @@ export class Label_H1_Airbus_ACMS extends DecoderPlugin {
       const air = parseDmuCe(ce.trim())!;
       unit = air.gross_weight_unit;
       dmuAirItems(result, air);
+      unread.push(...(air.unread ?? []));
     }
     for (const part of parts) {
       const line = part.trim();
