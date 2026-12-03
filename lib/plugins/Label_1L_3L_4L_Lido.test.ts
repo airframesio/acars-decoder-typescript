@@ -313,6 +313,35 @@ describe('Label_1L_3L_4L_Lido', () => {
       expect(p.raw.message_timestamp).toBeUndefined();
       expect(p.decoder.decodeLevel).toBe('partial');
     });
+
+    test('keeps a wind direction past 360 unread', () => {
+      const r = decode(
+        '1L',
+        '00009209200N51102E011119,124748280,,361005110,79013191',
+      );
+      expect(r.decoder.decodeLevel).toBe('partial');
+      expect(r.raw.position).toEqual({ latitude: 51.17, longitude: 11.198 });
+      expect(r.raw.wind_direction).toBeUndefined();
+      expect(r.raw.fuel_on_board).toBeUndefined();
+      expect(r.remaining.text).toBe('361005110,79013191');
+    });
+  });
+
+  describe('time forms', () => {
+    test('reads an ETA with seconds', () => {
+      const r = decode('1L', '00008226200LH2066,EDDM,131952');
+      expect(r.decoder.decodeLevel).toBe('full');
+      expect(r.raw.flight_number).toBe('LH2066');
+      expect(r.raw.arrival_icao).toBe('EDDM');
+      expect(r.raw.eta_time).toBe(13 * 3600 + 19 * 60 + 52);
+    });
+
+    test('reads an ETA sent as the time alone', () => {
+      const r = decode('1L', '000082262001319');
+      expect(r.decoder.decodeLevel).toBe('full');
+      expect(r.raw.flight_number).toBeUndefined();
+      expect(r.raw.eta_time).toBe(13 * 3600 + 19 * 60);
+    });
   });
 
   test('is reached through MessageDecoder', () => {

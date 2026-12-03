@@ -583,7 +583,11 @@ export function decodeLido(
   // The runner-up that reads differently (the same text from another set is no conflict).
   const rival = scored.find((x) => x !== best && x.res.text !== best.res.text);
   if (best.sc.strong) {
-    if (rival?.sc.strong && best.sc.score - rival.sc.score < 15)
+    // A reading that fits its layout loses only to another that also fits.
+    const strongRival = scored.find(
+      (x) => x !== best && x.sc.strong && x.res.text !== best.res.text,
+    );
+    if (strongRival && best.sc.score - strongRival.sc.score < 15)
       return undefined;
     return best.res;
   }

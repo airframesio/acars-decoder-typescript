@@ -146,12 +146,15 @@ export class Label_1L_3L_4L_Lido extends DecoderPlugin {
       case '204':
       case '226': {
         const m = FLIGHT_TIME_RE.exec(body);
-        if (m && m[3].length === 4 && validTime(m[3])) {
-          ResultFormatter.flightNumber(decodeResult, m[1]);
-          ResultFormatter.arrivalAirport(decodeResult, m[2]);
+        const t = m ? m[3] : BARE_TIME_RE.exec(body)?.[1];
+        if (t && validTime(t)) {
+          if (m) {
+            ResultFormatter.flightNumber(decodeResult, m[1]);
+            ResultFormatter.arrivalAirport(decodeResult, m[2]);
+          }
           ResultFormatter.eta(
             decodeResult,
-            DateTimeUtils.convertHHMMSSToTod(m[3]),
+            DateTimeUtils.convertHHMMSSToTod(t),
           );
           return;
         }
@@ -322,14 +325,17 @@ export class Label_1L_3L_4L_Lido extends DecoderPlugin {
       );
       i++;
     }
-    const wind = /^([\d ]{3}|---)([\d ]{3}|---)(\d{1,5})$/.exec(p[i] ?? '');
+    // A direction past 360 leaves the whole field unread, in remaining.
+    const windField = /^([\d ]{3}|---)([\d ]{3}|---)(\d{1,5})$/.exec(
+      p[i] ?? '',
+    );
+    const wind =
+      windField && !(Number(windField[1]) > 360) ? windField : undefined;
     if (wind) {
-      const dir = Number(wind[1]);
-      const spd = Number(wind[2]);
       ResultFormatter.wind(
         decodeResult,
-        wind[1].trim() && dir <= 360 ? dir : undefined,
-        wind[2].trim() ? spd : undefined,
+        wind[1].trim() && wind[1] !== '---' ? Number(wind[1]) : undefined,
+        wind[2].trim() && wind[2] !== '---' ? Number(wind[2]) : undefined,
       );
       ResultFormatter.currentFuel(decodeResult, Number(wind[3]));
       i++;
