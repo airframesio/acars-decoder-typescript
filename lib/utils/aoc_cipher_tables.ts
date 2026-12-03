@@ -1,11 +1,15 @@
 /**
- * Character tables for the airline operations (AOC) messages on labels 1L (downlink), 3L and 4L
- * (uplink), used by the Lufthansa group, Austrian, Eurowings, Air Dolomiti and the German Air
- * Force.
+ * Character tables for airline operations (AOC) messages: labels 1L (downlink), 3L and 4L
+ * (uplink) from the Lufthansa group, Austrian, Eurowings, Air Dolomiti and the German Air Force,
+ * and labels 37 (downlink) and 40 (uplink) from Southwest.
  *
  * Each table set has nine tables (codes 1-9). Every table is a permutation of the set's
  * alphabet: position i holds the plain character sent as alphabet[i]. Positions not yet seen in
- * traffic hold AOC_CIPHER_UNREAD. Characters outside the alphabet are sent as themselves.
+ * traffic hold AOC_CIPHER_UNREAD. Characters outside the alphabet are sent as themselves unless
+ * the set lists its literals.
+ *
+ * Each set notes the dates it was seen in traffic. An airline that replaces its tables would
+ * need the old set kept, alongside the new one, to decode older messages.
  *
  * Generated from tables recovered from received traffic; regenerate rather than hand-edit.
  */
@@ -27,6 +31,14 @@ export interface AocCipherTableSet {
   stepping: boolean;
   /** Uplinks are written with the tables read backwards (plain -> sent). */
   uplinkInverse: boolean;
+  /**
+   * Characters outside the alphabet that are sent as literals, by direction. When given, any
+   * other character outside the alphabet is unread; line breaks pass through.
+   */
+  literals?: {
+    downlink: Record<string, string>;
+    uplink: Record<string, string>;
+  };
   /** Tables 1-9, index 0 = table 1. */
   tables: string[];
 }
@@ -39,10 +51,12 @@ export type AocCipherFleet =
   | 'EN_DOL'
   | 'OS_OE'
   | 'GAF_319'
-  | 'GAF_350';
+  | 'GAF_350'
+  | 'SWA';
 
 export const AOC_CIPHER_TABLE_SETS: Record<AocCipherFleet, AocCipherTableSet> =
   {
+    /** Seen 2025-12-02 to 2026-12-02. */
     LH_MAIN: {
       note: 'Lufthansa mainline narrowbody and widebody',
       alphabet: 'A44',
@@ -60,6 +74,7 @@ export const AOC_CIPHER_TABLE_SETS: Record<AocCipherFleet, AocCipherTableSet> =
         'CI*X3258,AKEYS7QUHODJ+TZ49)G1W6PL :-BRVN(F0M',
       ],
     },
+    /** Seen 2025-12-02 to 2026-12-02. */
     EW_V: {
       note: 'Eurowings (some tails send without stepping)',
       alphabet: 'A44',
@@ -77,6 +92,7 @@ export const AOC_CIPHER_TABLE_SETS: Record<AocCipherFleet, AocCipherTableSet> =
         'S516C8IA)TKV3R+XZP(4WGU7L- *BQ:JEN29,ODYHM0F',
       ],
     },
+    /** Seen 2025-12-02 to 2026-12-02. */
     LH_A350: {
       note: 'Lufthansa A350 (larger character set)',
       alphabet: 'C92',
@@ -94,6 +110,7 @@ export const AOC_CIPHER_TABLE_SETS: Record<AocCipherFleet, AocCipherTableSet> =
         "Hgu¤qin=4JY,)1F-UCPSM86V't¤¤~xBLR*ITE9X5O02W(GA7Z+DN K3Qv?rca¤};hsdm!^pz>ywj%b{@[e<k&f\\$ol¤¤",
       ],
     },
+    /** Seen 2025-12-02 to 2026-12-02. */
     LH_NEO: {
       note: 'Lufthansa A320neo family',
       alphabet: 'A44',
@@ -111,6 +128,7 @@ export const AOC_CIPHER_TABLE_SETS: Record<AocCipherFleet, AocCipherTableSet> =
         'RM(0E3KA1Y5CPGIX79-SFLB 8HW*2OQZDN4:)J,6TU+V',
       ],
     },
+    /** Seen 2025-12-02 to 2026-12-02. */
     EN_DOL: {
       note: 'Air Dolomiti (uplinks on 4L, no stepping)',
       alphabet: 'A44',
@@ -128,6 +146,7 @@ export const AOC_CIPHER_TABLE_SETS: Record<AocCipherFleet, AocCipherTableSet> =
         'S9AU4FW+(1*L-58DZQ)GV6M3EPJB ,RCYT07:K2IXHON',
       ],
     },
+    /** Seen 2025-12-02 to 2026-12-02. */
     OS_OE: {
       note: 'Austrian (no stepping)',
       alphabet: 'B44',
@@ -145,6 +164,7 @@ export const AOC_CIPHER_TABLE_SETS: Record<AocCipherFleet, AocCipherTableSet> =
         '2CU4XDLO-RYPFVKIT5(3BZ.SJ8G WQ1)MN,6E97A/0H:',
       ],
     },
+    /** Seen 2025-12-02 to 2026-12-02. */
     GAF_319: {
       note: 'German Air Force A319',
       alphabet: 'A44',
@@ -162,6 +182,7 @@ export const AOC_CIPHER_TABLE_SETS: Record<AocCipherFleet, AocCipherTableSet> =
         'KSQMFOCI(+1-98Y365P*:L4EZWHTB2,J7 NA0RDG)UXV',
       ],
     },
+    /** Seen 2025-12-02 to 2026-12-02. */
     GAF_350: {
       note: 'German Air Force A350 (larger character set)',
       alphabet: 'C92',
@@ -177,6 +198,28 @@ export const AOC_CIPHER_TABLE_SETS: Record<AocCipherFleet, AocCipherTableSet> =
         ')=¤¤¤¤¤¤M4I2DQO8U6F+SK1Y¤¤¤¤¤¤(EPX0J-NT5Z9BR3H CV7L*,GAW¤¤¤¤¤¤>mweq]|ah¤%j_;c~¤o"@sg\'\\¤{¤¤¤&',
         'T|¤¤¤¤¤¤RPUBZY(L5WD)J1+F¤¤¤¤¤¤0XKQ,G4C8O 7NV*I6E2M-A39SH¤¤¤¤¤¤"t^ke};owuqb{%my¤[hp`c\']s¤¤¤¤¤',
         'Rw¤¤¤¤¤¤8OIUX54E(S+LB27V¤¤¤¤}¤Q6CWHMA9*FTZ G1KN,3Y)J0-DP¤¤¤¤¤¤m%@ud`q<h]~jx>b\'¤s|o"\\ak¤¤¤¤¤¤',
+      ],
+    },
+    /** Seen about 2025-10 to 2026-12-03. */
+    SWA: {
+      note: 'Southwest Airlines (labels 37 and 40, no stepping)',
+      alphabet: 'B44',
+      stepping: false,
+      uplinkInverse: true,
+      literals: {
+        downlink: { '*': '*', '>': '+' },
+        uplink: { '*': '*', '?': '?', "'": "'", '#': '#', _: '_' },
+      },
+      tables: [
+        'VIK86MRN5-0PZS4UYXACEHLOTW BGD.123Q(7J9:F)/,',
+        'HG.KZL97QY15WRVTN4JA06(D ,:3MPBICU/8EOFSX)2-',
+        '4GXE/QU5FT)20P8RSJ-169AWHLB.,37MNVCYODIKZ (:',
+        '1BEHMPSUY,048DG269JLOQTWZ (-/37:ACFIKNRVX).5',
+        '3579BDFHJLNPRTVXZ(,.02468:ACEGIKMOQSUWY )-/1',
+        'AGFEDCBRQPONMLKJIH:9876543210/.-,)( ZYXWVUTS',
+        ':.02468ACEGIKMOQSUWY )-/13579BDFHJLNPRTVXZ(,',
+        '1MDS/JQ.OWZ79LNR532-6(: ,APEFTVIKYB08H)U4CXG',
+        '6LQMSR UZYVX(7:3-5KPTACB)021,894NODGJEFIHW./',
       ],
     },
   };

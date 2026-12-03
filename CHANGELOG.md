@@ -20,6 +20,15 @@ All notable changes to this project will be documented in this file.
   `aoc_uplink`, `aoc_command` and `aoc_id`; anything not yet read stays in `remaining`.
   MIAM-wrapped 3L uplinks now decode through it as well.
 
+### Changed
+
+- `Label_37_SWA` and `Label_40_SWA` decode through the shared table decoder in
+  `lib/utils/aoc_cipher.ts`. Southwest's tables are now the `SWA` set in
+  `lib/utils/aoc_cipher_tables.ts`: one set of nine tables, which label 40 reads backwards, in
+  place of the two copies in `lib/utils/swa_compressed.ts`. A table set can now list the
+  characters outside its alphabet that it sends as literals, which Southwest's set does.
+  Decoded output is unchanged. Each table set notes the dates it was seen in traffic.
+
 ## 1.17.0
 
 ### Added
