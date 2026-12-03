@@ -8,7 +8,7 @@ All notable changes to this project will be documented in this file.
 
 - `Label_1L_3L_4L_AocCipher` (`label-1l-3l-4l-aoc-cipher`): airline operations (AOC)
   messages from the Lufthansa group, Austrian, Eurowings, Air Dolomiti and the German Air
-  Force, on 1L (downlink) and 3L / 4L (uplink). Enciphered bodies are read with nine character
+  Force, on 1L (downlink) and 3L / 4L (uplink). Encoded bodies are read with nine character
   tables per table set (`lib/utils/aoc_cipher_tables.ts`, eight sets); the set is picked from
   the label, the message type and the decoded text, and a message no set reads with confidence is left
   undecoded. Plain-text bodies and the forms sent without the header (acknowledgements, uplink

@@ -40,7 +40,7 @@ const BARE_TIME_RE = /^(\d{4}|\d{6})$/;
 const AIRPORT_LIST_RE = /^(?:[A-Z]{4})?(?:,(?:[A-Z]{4})?)*$/;
 const FREE_TEXT_ADDRESS_RE = /^[A-Z][A-Z0-9]{3,7}$/;
 
-// Plain forms that come without the cipher header.
+// Plain forms that come without the table header.
 const ACK_RE = /^(\d{5})1AD(\d{3})(,[\s\S]*)?$/;
 const COMMAND_RE = /^(\d{3})00001([A-Z]{2})\/([^\r\n]*)$/;
 const FIELDS_RE = /^([0-9A-F]{7})1(\d{3}\/[^\r\n]*)$/;
@@ -49,7 +49,7 @@ const WEATHER_RE =
 
 /**
  * Airline operations (AOC) messages from the Lufthansa group, Austrian, Eurowings, Air Dolomiti, German Air
- * Force): 1L downlinks and 3L / 4L uplinks, enciphered or plain. See utils/aoc_cipher.ts.
+ * Force): 1L downlinks and 3L / 4L uplinks, table-encoded or plain. See utils/aoc_cipher.ts.
  */
 export class Label_1L_3L_4L_AocCipher extends DecoderPlugin {
   name = 'label-1l-3l-4l-aoc-cipher';
@@ -62,7 +62,7 @@ export class Label_1L_3L_4L_AocCipher extends DecoderPlugin {
 
   decode(message: Message, options: Options = {}): DecodeResult {
     const decodeResult = this.initResult(message, 'Unknown');
-    // Only line breaks are dropped: a trailing space is an enciphered character.
+    // Only line breaks are dropped: a trailing space is an encoded character.
     const text = message.text.replace(/[\r\n]+$/, '');
 
     const d = decodeAocCipher(text, message.label);
@@ -364,7 +364,7 @@ export class Label_1L_3L_4L_AocCipher extends DecoderPlugin {
     if (rest.length) ResultFormatter.unknownArr(decodeResult, rest);
   }
 
-  /** The forms sent without the cipher header. */
+  /** The forms sent without the table header. */
   private decodePlainForm(
     decodeResult: DecodeResult,
     text: string,

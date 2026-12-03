@@ -267,7 +267,7 @@ describe('Label_1L_3L_4L_AocCipher', () => {
       expect(r.remaining.text).toBe('00009209270N51102E011119,124748280,,');
     });
 
-    test('a 1L without the cipher header', () => {
+    test('a 1L without the table header', () => {
       const r = decode('1L', 'S 37.668/E144.776 /UTC 0641');
       expect(r.decoded).toBe(false);
     });

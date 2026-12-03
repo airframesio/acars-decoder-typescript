@@ -13,7 +13,7 @@
  *
  * The body is written in table b (see aoc_cipher_tables.ts). When a fleet steps, each time a sent
  * character repeats one already sent since the last step, the table moves on by a (mod 10); line
- * breaks and tabs do not count. Table 0 is plain text, so `a b` = `0 0` is an unencrypted body;
+ * breaks and tabs do not count. Table 0 is plain text, so `a b` = `0 0` is a plain body;
  * `a` other than 0 with `b` 0 never occurs and is rejected.
  *
  * The table set is not in the message. The plugin narrows it by label and type, decodes with each
