@@ -383,12 +383,14 @@ export class ResultFormatter {
   }
 
   static temperature(decodeResult: DecodeResult, value: string) {
-    if (value.length === 0) {
+    if (value.trim().length === 0) {
       return;
     }
-    decodeResult.raw.outside_air_temperature = Number(
-      value.replace('M', '-').replace('P', '+'),
-    );
+    const t = Number(value.replace('M', '-').replace('P', '+'));
+    if (!Number.isFinite(t)) {
+      return;
+    }
+    decodeResult.raw.outside_air_temperature = t;
     decodeResult.formatted.items.push({
       type: 'outside_air_temperature',
       code: 'OATEMP',
@@ -398,12 +400,14 @@ export class ResultFormatter {
   }
 
   static totalAirTemp(decodeResult: DecodeResult, value: string) {
-    if (value.length === 0) {
+    if (value.trim().length === 0) {
       return;
     }
-    decodeResult.raw.total_air_temperature = Number(
-      value.replace('M', '-').replace('P', '+'),
-    );
+    const t = Number(value.replace('M', '-').replace('P', '+'));
+    if (!Number.isFinite(t)) {
+      return;
+    }
+    decodeResult.raw.total_air_temperature = t;
     decodeResult.formatted.items.push({
       type: 'temperature',
       code: 'TATEMP',
