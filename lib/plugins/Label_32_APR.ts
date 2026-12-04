@@ -10,8 +10,8 @@ import { ResultFormatter } from '../utils/result_formatter';
 //   APR,V04,CX 105 20261201 1,0-37.841,+144.784,038,009500
 //
 // V03 adds the route; V04 signs the position and puts a digit in front of
-// the latitude. The V03 last field and the V04 three-digit field are not
-// known.
+// the latitude. The V04 three-digit field is the flight level (370 is
+// 37,000 ft). The V03 last field and the V04 last field are not known.
 const HEAD_REGEX =
   /^([A-Z0-9]{2}) ?(\d{1,4}[A-Z]?) *(20\d{2})(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01]) (\d)$/;
 
@@ -88,8 +88,8 @@ export class Label_32_APR extends DecoderPlugin {
       }
       this.header(decodeResult, h);
       ResultFormatter.position(decodeResult, { latitude, longitude });
-      ResultFormatter.altitude(decodeResult, Number(f[6]));
-      unknown.push(h[6], lat[1], f[5]);
+      ResultFormatter.altitude(decodeResult, Number(f[5]) * 100);
+      unknown.push(h[6], lat[1], f[6]);
     } else {
       return this.failUnknown(decodeResult, message.text, options);
     }

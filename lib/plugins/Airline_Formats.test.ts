@@ -37,8 +37,22 @@ describe('airline position reports', () => {
     expect(r.raw.month).toBe(12);
     expect(r.raw.departure_year).toBe(2026);
     expect(r.raw.position).toEqual({ latitude: -37.841, longitude: 144.784 });
-    expect(r.raw.altitude).toBe(9500);
-    expect(r.remaining.text).toBe('1,0,038');
+    // 038 is the flight level
+    expect(r.raw.altitude).toBe(3800);
+    expect(r.remaining.text).toBe('1,0,009500');
+  });
+
+  test('32 Cathay APR V04 altitude is the flight level field', () => {
+    // B-KPW, received 2026-11-21 14:54:22 UTC near KMSP. ADS-B for the same
+    // aircraft at 14:54:14: 45.20632, -91.47994, 37,000 ft.
+    const r = decode(
+      '32',
+      'APR,V04,CX 830 20261121 1,0+45.202,-091.460,369,022600',
+    );
+    expect(r.decoder.name).toBe('label-32-apr');
+    expect(r.raw.position).toEqual({ latitude: 45.202, longitude: -91.46 });
+    expect(r.raw.altitude).toBe(36900);
+    expect(r.remaining.text).toBe('1,0,022600');
   });
 
   test('32 Cathay APR V03 with the route and a four-digit flight', () => {
