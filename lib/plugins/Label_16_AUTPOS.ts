@@ -73,7 +73,15 @@ export class Label_16_AUTPOS extends DecoderPlugin {
       latitude,
       longitude,
     });
-    const alt = parseInt(altitude, 10);
+    // When every air data field is blanked (SAT, WND, TAT, TAS and CRZ all
+    // '*'), /ALT is four times the altitude in feet: '/ALT 62912' is
+    // 15,728 ft. In this form the value is always a multiple of four, and a
+    // quarter of it matches the aircraft's ADS-B altitude. When air data is
+    // sent, /ALT is in feet.
+    const noAirData = [sat, windDir, windSpd, tat, tas, crz].every((f) =>
+      f.includes('*'),
+    );
+    const alt = parseInt(altitude, 10) / (noAirData ? 4 : 1);
     ResultFormatter.altitude(decodeResult, alt);
 
     // Parse wind

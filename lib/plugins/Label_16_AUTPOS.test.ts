@@ -32,11 +32,24 @@ describe('Label 16 AUTPOS', () => {
     expect(decodeResult.raw.flight_number).toBe('3806');
     expect(decodeResult.raw.position.latitude).toBeCloseTo(40.096, 3);
     expect(decodeResult.raw.position.longitude).toBeCloseTo(-77.832, 3);
-    expect(decodeResult.raw.altitude).toBe(12932);
+    // no air data: /ALT is four times the altitude
+    expect(decodeResult.raw.altitude).toBe(3233);
     expect(decodeResult.raw.fuel_on_board).toBe(65120);
     expect(decodeResult.raw.message_timestamp).toBe(1772291262);
     expect(decodeResult.formatted.description).toBe('Position Report');
     expect(decodeResult.formatted.items.length).toBe(6);
+  });
+
+  test('without air data /ALT is four times the altitude', () => {
+    // N155FE, received 2026-12-02 00:25:59 UTC near KMSP. ADS-B for the same
+    // aircraft at 00:25:57: 44.26969, -93.21558, 15,725 ft.
+    message.text =
+      '010798/AUTPOS/LLD N441547 W0931232\r\n/ALT 62912/SAT ****\r\n/WND ******/TAT ****/TAS ****/CRZ ***\r\n/FOB 026600\r\n/DAT 261202/TIM 002557';
+    const decodeResult = plugin.decode(message);
+    expect(decodeResult.decoded).toBe(true);
+    expect(decodeResult.raw.position.latitude).toBeCloseTo(44.263, 3);
+    expect(decodeResult.raw.position.longitude).toBeCloseTo(-93.209, 3);
+    expect(decodeResult.raw.altitude).toBe(15728);
   });
 
   test('matches all values', () => {
