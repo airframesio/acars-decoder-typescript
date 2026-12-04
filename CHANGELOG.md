@@ -74,6 +74,17 @@ message text is the same.
 Stored positions from earlier versions for label 32 APR V03 reports will move even though the
 message text is the same.
 
+### Fixed (output values change)
+
+- `Label_80`: the integer `POS` position is degrees and decimal minutes in tenths
+  (`/POS N44514W093085` is 44° 51.4′ N, 93° 08.5′ W = 44.857, -93.142; `3C01 POS
+  N44082W093357` is 44.137, -93.595), as the decimal `N3539.2` form already is. It was
+  divided by 1000 (44.514, -93.085), 10–26 nm from the aircraft. A position whose minutes
+  are 60 or more is now left in `remaining`.
+
+Stored positions from earlier versions for these label 80 reports will move even though the
+message text is the same.
+
 ## 1.17.0
 
 ### Added

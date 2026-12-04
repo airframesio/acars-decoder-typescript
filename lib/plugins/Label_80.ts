@@ -242,13 +242,20 @@ export class Label_80 extends DecoderPlugin {
           ResultFormatter.unknown(results, part, '/');
           break;
         }
+        // Both spellings are degrees and decimal minutes: 'N3539.2' is
+        // DDMM.m, and the integer 'N44506' / 'W093258' is DDMMm / DDDMMm,
+        // minutes in tenths (44 deg 50.6 min), not thousandths of a degree.
+        const ddmm = (raw: string | undefined, value: number) =>
+          raw?.includes('.') ? value : value / 10;
+        const latDdmm = ddmm(posResult.groups?.lat, lat);
+        const lonDdmm = ddmm(posResult.groups?.lng, lon);
+        if (Math.abs(latDdmm) % 100 >= 60 || Math.abs(lonDdmm) % 100 >= 60) {
+          ResultFormatter.unknown(results, part, '/');
+          break;
+        }
         const position = {
-          latitude: posResult?.groups?.lat.includes('.')
-            ? CoordinateUtils.decimalMinutesToDecimalDegrees(lat)
-            : lat / 1000,
-          longitude: posResult?.groups?.lng.includes('.')
-            ? CoordinateUtils.decimalMinutesToDecimalDegrees(lon)
-            : lon / 1000,
+          latitude: CoordinateUtils.decimalMinutesToDecimalDegrees(latDdmm),
+          longitude: CoordinateUtils.decimalMinutesToDecimalDegrees(lonDdmm),
         };
         ResultFormatter.position(results, position);
         break;
@@ -400,9 +407,10 @@ export class Label_80 extends DecoderPlugin {
     const header = csvParts[0].trim().split(WS_REGEX);
     ResultFormatter.unknown(results, header[0], ' ');
     ResultFormatter.unknown(results, header[1], ' ');
+    // 'N44082W093357' is DDMMm / DDDMMm (44 deg 08.2 min), not thousandths
     ResultFormatter.position(
       results,
-      CoordinateUtils.decodeStringCoordinates(header[2]),
+      CoordinateUtils.decodeStringCoordinatesDecimalMinutes(header[2]),
     );
     ResultFormatter.unknown(results, csvParts[1]);
     ResultFormatter.timestamp(

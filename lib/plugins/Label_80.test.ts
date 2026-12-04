@@ -30,8 +30,8 @@ describe('Label 80', () => {
     expect(decodeResult.decoder.decodeLevel).toBe('partial');
     expect(decodeResult.raw.flight_number).toBe('5891');
     expect(decodeResult.raw.day).toBe(4);
-    expect(decodeResult.raw.position.latitude).toBe(29.395);
-    expect(decodeResult.raw.position.longitude).toBe(-95.133);
+    expect(decodeResult.raw.position.latitude).toBeCloseTo(29.65833, 5);
+    expect(decodeResult.raw.position.longitude).toBeCloseTo(-95.22167, 5);
     expect(decodeResult.raw.altitude).toBe(15608);
     expect(decodeResult.raw.tail).toBe('XA-VOI');
     expect(decodeResult.raw.departure_icao).toBe('KIAH');
@@ -116,8 +116,8 @@ describe('Label 80', () => {
 
     expect(decodeResult.decoded).toBe(true);
     expect(decodeResult.decoder.decodeLevel).toBe('partial');
-    expect(decodeResult.raw.position.latitude).toBe(39.328);
-    expect(decodeResult.raw.position.longitude).toBe(-77.307);
+    expect(decodeResult.raw.position.latitude).toBeCloseTo(39.54667, 5);
+    expect(decodeResult.raw.position.longitude).toBeCloseTo(-77.51167, 5);
     expect(decodeResult.raw.outside_air_temperature).toBe(47);
     expect(decodeResult.raw.message_timestamp).toBe(52620);
     expect(decodeResult.raw.airspeed).toBe(124);
@@ -472,5 +472,38 @@ describe('Label 80', () => {
 
     expect(result.decoded).toBe(true);
     expect(result.decoder.name).toBe('label-80');
+  });
+  test('reads the integer POSRPT position as degrees and decimal minutes', () => {
+    // N504DN, 2026-12-03 17:14:01 UTC. ADS-B for the same aircraft at
+    // 17:13:57 was 44.85750, -93.14255 at 2925 ft: 44 deg 51.4 min,
+    // 93 deg 08.5 min, not 44.514, -93.085 (20.8 nm away).
+    message.text =
+      '3N01 POSRPT 0121/03 KMSP/RJTT .N504DN\r\n/POS N44514W093085/ALT 029/MCH 319/FOB 1830\r\n/TME 1713/WND 066 019/OAT 0008/TAS 0208/ETA 0527';
+    const decodeResult = plugin.decode(message);
+
+    expect(decodeResult.decoded).toBe(true);
+    expect(decodeResult.raw.position.latitude).toBeCloseTo(44.85667, 5);
+    expect(decodeResult.raw.position.longitude).toBeCloseTo(-93.14167, 5);
+  });
+
+  test('reads the integer 3C01 POS position as degrees and decimal minutes', () => {
+    // N542GJ, 2026-12-03 17:05:00 UTC. ADS-B for the same aircraft at
+    // 17:04:57 was 44.13920, -93.59828 at FL350: 44 deg 08.2 min,
+    // 93 deg 35.7 min, not 44.082, -93.357 (11.0 nm away).
+    message.text =
+      '3C01 POS N44082W093357  ,,170459,               ,      ,               ,P55,045,0055';
+    const decodeResult = plugin.decode(message);
+
+    expect(decodeResult.decoded).toBe(true);
+    expect(decodeResult.raw.position.latitude).toBeCloseTo(44.13667, 5);
+    expect(decodeResult.raw.position.longitude).toBeCloseTo(-93.595, 5);
+  });
+
+  test('publishes no position when the integer minutes are out of range', () => {
+    message.text =
+      '3N01 POSRPT 0121/03 KMSP/RJTT .N504DN\r\n/POS N44614W093085/ALT 029';
+    const decodeResult = plugin.decode(message);
+
+    expect(decodeResult.raw.position).toBeUndefined();
   });
 });
