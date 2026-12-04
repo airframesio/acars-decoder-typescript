@@ -20,6 +20,16 @@ All notable changes to this project will be documented in this file.
   `aoc_uplink`, `aoc_command` and `aoc_id`; anything not yet read stays in `remaining`.
   MIAM-wrapped 3L uplinks now decode through it as well.
 
+### Fixed (output values change)
+
+- `Label_32_APR`: the V03 position is degrees and decimal minutes (`N044.523,W092.527` is
+  44° 52.3′ N, 92° 52.7′ W = 44.872, -92.878). It was read as decimal degrees (44.523,
+  -92.527), a median of 18 nm from the aircraft. V04, which is signed decimal degrees, is
+  unchanged.
+
+Stored positions from earlier versions for label 32 APR V03 reports will move even though the
+message text is the same.
+
 ## 1.17.0
 
 ### Added
