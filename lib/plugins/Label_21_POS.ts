@@ -24,7 +24,22 @@ export class Label_21_POS extends DecoderPlugin {
 
     if (fields.length == 9) {
       // POSN 37.550W 76.436,  98,110800,23961,25820,  65,-23,114212,KRDU
-      processPosition(decodeResult, fields[0].trim());
+      const position = parsePosition(fields[0].trim());
+      const clock = /^(?:[01]\d|2[0-3])[0-5]\d[0-5]\d$/;
+      const temperature = fields[6].replace(/ /g, '');
+      if (
+        !position ||
+        !clock.test(fields[2].trim()) ||
+        !clock.test(fields[7].trim()) ||
+        !/^-?\d{1,5}$/.test(fields[3].trim()) ||
+        !/^[+-]?\d{1,3}$/.test(temperature) ||
+        Number(temperature) < -100 ||
+        Number(temperature) > 60 ||
+        !/^[A-Z]{4}$/.test(fields[8].trim())
+      ) {
+        return this.failUnknown(decodeResult, message.text, options);
+      }
+      ResultFormatter.position(decodeResult, position);
       ResultFormatter.timestamp(
         decodeResult,
         DateTimeUtils.convertHHMMSSToTod(fields[2]),
@@ -35,7 +50,7 @@ export class Label_21_POS extends DecoderPlugin {
         decodeResult,
         DateTimeUtils.convertHHMMSSToTod(fields[7]),
       );
-      ResultFormatter.arrivalAirport(decodeResult, fields[8]);
+      ResultFormatter.arrivalAirport(decodeResult, fields[8].trim());
 
       ResultFormatter.unknownArr(decodeResult, [
         fields[1],
@@ -55,23 +70,15 @@ export class Label_21_POS extends DecoderPlugin {
     return decodeResult;
   }
 }
-function processPosition(decodeResult: DecodeResult, value: string) {
-  // N 39.841W 75.790
-  if (
-    value.length !== 16 &&
-    value[0] !== 'N' &&
-    value[0] !== 'S' &&
-    value[8] !== 'W' &&
-    value[8] !== 'E'
-  ) {
-    return;
-  }
-  const latDir = value[0] === 'N' ? 1 : -1;
-  const lonDir = value[8] === 'E' ? 1 : -1;
-  const position = {
-    latitude: latDir * Number(value.substring(1, 7)),
-    longitude: lonDir * Number(value.substring(9, 15)),
+function parsePosition(value: string) {
+  // Whole fields avoid dropping the last decimal digit or shifting a 3-digit longitude.
+  const match = value.match(
+    /^([NS])\s*(\d{1,2}\.\d{3})([EW])\s*(\d{1,3}\.\d{3})$/,
+  );
+  if (!match || Number(match[2]) > 90 || Number(match[4]) > 180)
+    return undefined;
+  return {
+    latitude: Number(match[2]) * (match[1] === 'S' ? -1 : 1),
+    longitude: Number(match[4]) * (match[3] === 'W' ? -1 : 1),
   };
-
-  ResultFormatter.position(decodeResult, position);
 }

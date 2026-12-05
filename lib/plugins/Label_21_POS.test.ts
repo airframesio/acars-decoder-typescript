@@ -31,7 +31,7 @@ describe('Label_21_POS', () => {
     expect(decodeResult.formatted.items[0].type).toBe('aircraft_position');
     expect(decodeResult.formatted.items[0].code).toBe('POS');
     expect(decodeResult.formatted.items[0].label).toBe('Aircraft Position');
-    expect(decodeResult.formatted.items[0].value).toBe('39.840 N, 75.790 W');
+    expect(decodeResult.formatted.items[0].value).toBe('39.841 N, 75.790 W');
     expect(decodeResult.formatted.items[1].type).toBe('time');
     expect(decodeResult.formatted.items[1].code).toBe('TIMESTAMP');
     expect(decodeResult.formatted.items[1].label).toBe('Message Timestamp');
@@ -71,4 +71,34 @@ describe('Label_21_POS', () => {
     expect(decodeResult.formatted.description).toBe('Position Report');
     expect(decodeResult.message).toBe(message);
   });
+});
+
+test.each([
+  [
+    'POSN 36.280W120.328,97,235954,36928,24834,84,-54,004500,KLAX',
+    36.28,
+    -120.328,
+  ],
+  [
+    'POSS 21.940E147.806,97,000000,35000,24834,84,-54,004500,YBBN',
+    -21.94,
+    147.806,
+  ],
+])('preserves all decimal digits and hemisphere: %s', (text, lat, lon) => {
+  const r = new MessageDecoder().decode({ label: '21', text: String(text) });
+  expect(r.raw.position).toEqual({ latitude: lat, longitude: lon });
+  expect(r.raw.track).toBeUndefined();
+  expect(r.raw.ground_speed).toBeUndefined();
+  expect(r.remaining.text).toBe('97,24834,84');
+});
+test.each([
+  'POSN 96.280W120.328',
+  'POSN 36.280W181.328',
+  'POSN 36.280X120.328',
+])('rejects bad coordinates: %s', (position) => {
+  const r = new Label_21_POS(new MessageDecoder()).decode({
+    label: '21',
+    text: position + ',97,235954,36928,24834,84,-54,004500,KLAX',
+  });
+  expect(r.decoded).toBe(false);
 });
