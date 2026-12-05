@@ -22,7 +22,7 @@ export class Label_16_POSA1 extends DecoderPlugin {
     }
 
     const position = fields[0].match(
-      /^POSA1\s*([NS])\s*(\d{5})([EW])\s*(\d{5,6})\s*$/,
+      /^POSA1\s*([NS])\s*(\d{5})([EW])\s*(\d{1,6})\s*$/,
     );
     const clock = /^(?:[01]\d|2[0-3])[0-5]\d[0-5]\d$/;
     if (
