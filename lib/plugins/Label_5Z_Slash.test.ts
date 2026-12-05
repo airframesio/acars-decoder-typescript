@@ -305,3 +305,58 @@ describe('Label 5Z', () => {
     expect(decodeResult.raw.maintenance.apu.run_minutes).toBe(45);
   });
 });
+
+test('decodes the database HOWGOZIT route/time/flight without dropping repeated fields', () => {
+  const r = new MessageDecoder().decode({
+    label: '5Z',
+    text: '/R3 HOWGOZIT REQ   / KDFW KORD 03 000016 0066 03 KDFW',
+  });
+  expect(r.decoder.name).toBe('label-5z-slash');
+  expect(r.raw.departure_icao).toBe('KDFW');
+  expect(r.raw.arrival_icao).toBe('KORD');
+  expect(r.raw.message_timestamp).toBe(16);
+  expect(r.raw.flight_number).toBe('0066');
+  expect(r.raw.airline).toBeUndefined();
+  expect(r.remaining.text).toBe('03 03 KDFW');
+  expect(r.decoder.decodeLevel).toBe('partial');
+});
+test('retains ET qualifiers and extra slash/line fields', () => {
+  const r = new MessageDecoder().decode({
+    label: '5Z',
+    text: '/ET EXP TIME       / KEWR KBNA 20 122559/EON 1336 AUTO EXTRA/UNREAD\r\nTAIL',
+  });
+  expect(r.raw.estimate_tag).toBe('EON');
+  expect(r.raw.eta_time).toBe(48960);
+  expect(r.remaining.text).toContain('AUTO EXTRA');
+  expect(r.remaining.text).toContain('UNREAD');
+  expect(r.remaining.text).toContain('TAIL');
+  expect(r.decoder.decodeLevel).toBe('partial');
+});
+test.each([
+  '/R3 HOWGOZIT REQ',
+  '/R3 HOWGOZIT REQ   / KDFW',
+  '/R3 HOWGOZIT REQ   / KDFW KORD 03 246099 0066 03 KDFW',
+  '/ET EXP TIME',
+  '/ET EXP TIME       / KEWR KBNA 20 122559',
+  '/ET EXP TIME       / KEWR KBNA 20 122559/EON 9960 AUTO',
+])(
+  'does not throw or fully decode truncated/malformed requests: %s',
+  (text) => {
+    const plugin = new Label_5Z_Slash(new MessageDecoder());
+    expect(() => plugin.decode({ label: '5Z', text })).not.toThrow();
+    expect(plugin.decode({ label: '5Z', text }).decoded).toBe(false);
+  },
+);
+
+test('retains the observed short IATA HOWGOZIT form', () => {
+  const r = new MessageDecoder().decode({
+    label: '5Z',
+    text: '/R3 SFOPSP 0581-03 SFO',
+  });
+  expect(r.raw.departure_iata).toBe('SFO');
+  expect(r.raw.arrival_iata).toBe('PSP');
+  expect(r.raw.flight_number).toBe('0581');
+  expect(r.raw.message_timestamp).toBeUndefined();
+  expect(r.remaining.text).toBe('03 SFO');
+  expect(r.decoder.decodeLevel).toBe('partial');
+});
