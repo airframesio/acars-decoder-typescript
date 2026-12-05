@@ -40,8 +40,6 @@ export function decodeAirbusFault(
   );
   if (isNaN(epoch)) {
     ResultFormatter.unknown(result, date, '/');
-  } else {
-    result.raw.message_timestamp = epoch;
   }
 
   const recordText = text.substring(at + 1);
@@ -85,5 +83,8 @@ export function decodeAirbusFault(
     });
   }
   ResultFormatter.unknownArr(result, parsed.unparsed, '/');
+  if (!isNaN(epoch)) {
+    ResultFormatter.timestamp(result, epoch);
+  }
   return true;
 }

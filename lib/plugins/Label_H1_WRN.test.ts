@@ -32,7 +32,7 @@ describe('Label H1 WRN', () => {
     expect(decodeResult.formatted.description).toBe('Warning Message');
     expect(decodeResult.message).toBe(message);
     expect(decodeResult.raw.message_timestamp).toBe(1709513880);
-    expect(decodeResult.formatted.items.length).toBe(2);
+    expect(decodeResult.formatted.items.length).toBe(3);
     expect(decodeResult.formatted.items[0].type).toBe('warning');
     expect(decodeResult.formatted.items[0].code).toBe('WRN');
     expect(decodeResult.formatted.items[0].label).toBe('Warning Message');
@@ -54,7 +54,7 @@ describe('Label H1 WRN', () => {
     expect(decodeResult.formatted.description).toBe('Warning Message');
     expect(decodeResult.message).toBe(message);
     expect(decodeResult.raw.message_timestamp).toBe(1709483100);
-    expect(decodeResult.formatted.items.length).toBe(2);
+    expect(decodeResult.formatted.items.length).toBe(3);
     expect(decodeResult.formatted.items[0].type).toBe('warning');
     expect(decodeResult.formatted.items[0].code).toBe('WRN');
     expect(decodeResult.formatted.items[0].label).toBe('Warning Message');
@@ -76,7 +76,7 @@ describe('Label H1 WRN', () => {
     expect(decodeResult.formatted.description).toBe('Warning Message');
     expect(decodeResult.message).toBe(message);
     expect(decodeResult.raw.message_timestamp).toBe(1709503500);
-    expect(decodeResult.formatted.items.length).toBe(2);
+    expect(decodeResult.formatted.items.length).toBe(3);
     expect(decodeResult.formatted.items[0].type).toBe('warning');
     expect(decodeResult.formatted.items[0].code).toBe('WRN');
     expect(decodeResult.formatted.items[0].label).toBe('Warning Message');
@@ -95,7 +95,7 @@ describe('Label H1 WRN', () => {
     expect(decodeResult.formatted.description).toBe('Warning Message');
     expect(decodeResult.message).toBe(message);
     expect(decodeResult.raw.message_timestamp).toBe(1709485080);
-    expect(decodeResult.formatted.items.length).toBe(2);
+    expect(decodeResult.formatted.items.length).toBe(3);
     expect(decodeResult.formatted.items[0].type).toBe('warning');
     expect(decodeResult.formatted.items[0].code).toBe('WRN');
     expect(decodeResult.formatted.items[0].label).toBe('Warning Message');
@@ -114,7 +114,7 @@ describe('Label H1 WRN', () => {
     expect(decodeResult.formatted.description).toBe('Warning Message');
     expect(decodeResult.message).toBe(message);
     expect(decodeResult.raw.message_timestamp).toBe(1709467440);
-    expect(decodeResult.formatted.items.length).toBe(2);
+    expect(decodeResult.formatted.items.length).toBe(3);
     expect(decodeResult.formatted.items[0].type).toBe('warning');
     expect(decodeResult.formatted.items[0].code).toBe('WRN');
     expect(decodeResult.formatted.items[0].label).toBe('Warning Message');
@@ -149,6 +149,14 @@ describe('Label H1 WRN', () => {
     });
     expect(decodeResult.raw.message_timestamp).toBe(1796083560);
     expect(decodeResult.remaining.text).toBe('06');
+  });
+
+  test('lists the message timestamp among the formatted items', () => {
+    message.text = 'WRN/WN24030400580028000006FUEL L TK PUMP 1 2 LO PR ';
+    const decodeResult = plugin.decode(message);
+    expect(decodeResult.formatted.items.map((item) => item.code)).toContain(
+      'TIMESTAMP',
+    );
   });
 
   test('decodes the .1 form without seconds', () => {
