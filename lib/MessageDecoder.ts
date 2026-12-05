@@ -50,6 +50,7 @@ const pluginClasses = [
   Plugins.Label_16_POSA1,
   Plugins.Label_16_TOD,
   Plugins.Label_16_Slash_POS,
+  Plugins.Label_18_POX,
   Plugins.Label_16_Waypoint_POS,
   Plugins.Label_1L_3Line,
   Plugins.Label_1L_070,

@@ -36,6 +36,7 @@ export * from './Label_16_N_Space';
 export * from './Label_16_POSA1';
 export * from './Label_16_TOD';
 export * from './Label_16_Slash_POS';
+export * from './Label_18_POX';
 export * from './Label_16_Waypoint_POS';
 export * from './Label_1M_Slash';
 export * from './Label_1L_3-line';
