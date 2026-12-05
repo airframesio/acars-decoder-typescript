@@ -86,8 +86,6 @@ export class Label_5U_WXRQ extends DecoderPlugin {
       return decodeResult;
     }
 
-    this.debug(options, 'Unknown 5U message:', message.text);
-    this.setDecodeLevel(decodeResult, false);
-    return decodeResult;
+    return this.failUnknown(decodeResult, message.text, options);
   }
 }

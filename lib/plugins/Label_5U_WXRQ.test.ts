@@ -124,3 +124,13 @@ test.each([
   expect(r.raw.weather_request?.stations).toEqual([station]);
   expect(r.raw.arrival_icao).toBeUndefined();
 });
+
+test('retains an unrecognized request for direct callers', () => {
+  const text = 'UNRECOGNIZED 5U PAYLOAD';
+  const r = new Label_5U_WXRQ(new MessageDecoder()).decode({
+    label: '5U',
+    text,
+  });
+  expect(r.decoded).toBe(false);
+  expect(r.remaining.text).toBe(text);
+});
