@@ -9,6 +9,12 @@ import {
 } from '../utils/acms_cc';
 import { CoordinateUtils } from '../utils/coordinate_utils';
 import { ResultFormatter } from '../utils/result_formatter';
+import {
+  dmuCodeItems,
+  dmuMassUnit,
+  DmuMassUnit,
+  parseDmuC1,
+} from '../utils/airbus_dmu';
 
 /**
  * A field of a legacy ACMS block. `scale` is given only where the scaling is
@@ -176,7 +182,17 @@ export abstract class AcmsLegacyReport extends DecoderPlugin {
     );
 
     this.flight(decodeResult, blocks['CC']);
-    const config = this.codes(decodeResult, blocks['C1']);
+    // mass unit from the gross-weight value when it reads, else from the C1 unit code
+    const c1 = blocks['C1'];
+    const configUnit: DmuMassUnit | undefined = this.poundConfigs.includes(
+      c1?.[3] ?? '',
+    )
+      ? 'lb'
+      : this.kilogramConfigs.includes(c1?.[3] ?? '')
+        ? 'kg'
+        : undefined;
+    const massUnit = dmuMassUnit(blocks['CE']?.[4] ?? '') ?? configUnit;
+    unknown.push(...this.codes(decodeResult, c1, massUnit));
     const iae = blocks['CE']?.[6]?.startsWith('I') ?? false;
 
     for (const group of this.groups) {
@@ -205,7 +221,7 @@ export abstract class AcmsLegacyReport extends DecoderPlugin {
           continue;
         }
         if (field.key === 'gross_weight' || field.key === 'fuel_flow') {
-          this.unitField(decodeResult, field, values, config);
+          this.unitField(decodeResult, field, values, massUnit);
         } else if (field.key === 'longitude' || field.key === 'latitude') {
           // the pair of position fields is shown once, as a position
           if (field.key === 'latitude')
@@ -302,63 +318,20 @@ export abstract class AcmsLegacyReport extends DecoderPlugin {
     }
   }
 
-  /** C1: flight phase, CNT, trigger code, unit configuration, bleed and APU flags */
+  /**
+   * C1 report codes, read with the shared DMU parser (phase, counter, trigger
+   * and its meaning per report, pack flows, bleed/APU valves). Returns the
+   * fields that did not read, to be kept in `remaining`.
+   */
   private codes(
     decodeResult: DecodeResult,
     c1: string[] | undefined,
-  ): string | undefined {
-    if (!c1) return undefined;
-    const [phase, cnt, code, config, ...bleed] = c1;
-    if (phase)
-      ResultFormatter.raw(
-        decodeResult,
-        'flight_phase',
-        'PH',
-        'Flight Phase (PH)',
-        phase,
-      );
-    // constant on unrelated aircraft, so not the report counter it is documented as
-    if (cnt)
-      ResultFormatter.raw(
-        decodeResult,
-        'cnt',
-        'CNT',
-        'CNT (not a report counter)',
-        cnt,
-      );
-    if (code)
-      ResultFormatter.raw(
-        decodeResult,
-        'trigger_code',
-        'CODE',
-        'Report Trigger Code',
-        code,
-      );
-    if (config) {
-      const units = this.poundConfigs.includes(config)
-        ? 'pounds'
-        : this.kilogramConfigs.includes(config)
-          ? 'kilograms'
-          : 'units not sent';
-      ResultFormatter.raw(
-        decodeResult,
-        'unit_config',
-        'UNITS',
-        'Unit Configuration',
-        `${config} (${units})`,
-        config,
-      );
-    }
-    if (bleed.length > 0) {
-      ResultFormatter.raw(
-        decodeResult,
-        'bleed_apu',
-        'BLEED',
-        'Bleed Status and APU',
-        bleed.join(','),
-      );
-    }
-    return config;
+    unit: DmuMassUnit | undefined,
+  ): string[] {
+    if (!c1 || c1.length === 0) return [];
+    const parsed = parseDmuC1(`C1${c1.join(',')}`, this.reportNumber);
+    if (!parsed) return [`C1${c1.join(',')}`];
+    return dmuCodeItems(decodeResult, parsed, unit);
   }
 
   private field(decodeResult: DecodeResult, field: Field, values: string[]) {
@@ -385,25 +358,26 @@ export abstract class AcmsLegacyReport extends DecoderPlugin {
   }
 
   /**
-   * Gross weight (x100 lb or x10 kg) and fuel flow per engine (x10 lb/h or x1 kg/h): the unit
-   * configuration picks the units. Without a known one the values are shown as sent.
+   * Gross weight (x100 lb or x10 kg) and fuel flow per engine (x10 lb/h or x1 kg/h): the mass
+   * unit picks the scale. Without a known one the values are shown as sent.
    */
   private unitField(
     decodeResult: DecodeResult,
     field: Field,
     values: string[],
-    config: string | undefined,
+    unit: DmuMassUnit | undefined,
   ) {
     const weight = field.key === 'gross_weight';
-    const scale: Scale | undefined = this.poundConfigs.includes(config ?? '')
-      ? weight
-        ? { multiplier: 100, decimals: 0, unit: ' lb' }
-        : { multiplier: 10, decimals: 0, unit: ' lb/h' }
-      : this.kilogramConfigs.includes(config ?? '')
+    const scale: Scale | undefined =
+      unit === 'lb'
         ? weight
-          ? { multiplier: 10, decimals: 0, unit: ' kg' }
-          : { decimals: 0, unit: ' kg/h' }
-        : undefined;
+          ? { multiplier: 100, decimals: 0, unit: ' lb' }
+          : { multiplier: 10, decimals: 0, unit: ' lb/h' }
+        : unit === 'kg'
+          ? weight
+            ? { multiplier: 10, decimals: 0, unit: ' kg' }
+            : { decimals: 0, unit: ' kg/h' }
+          : undefined;
     if (scale) {
       this.field(decodeResult, { ...field, scale }, values);
     } else {
