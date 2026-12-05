@@ -102,3 +102,12 @@ test.each([
   });
   expect(r.decoded).toBe(false);
 });
+
+test('converts padded clocks consistently, including a midnight ETA', () => {
+  const r = new Label_21_POS(new MessageDecoder()).decode({
+    label: '21',
+    text: 'POSN 36.280W120.328,97, 000016 ,36928,24834,84,-54, 000000 ,KLAX',
+  });
+  expect(r.raw.message_timestamp).toBe(16);
+  expect(r.raw.eta_time).toBe(0);
+});

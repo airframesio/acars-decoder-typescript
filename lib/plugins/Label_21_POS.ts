@@ -42,13 +42,13 @@ export class Label_21_POS extends DecoderPlugin {
       ResultFormatter.position(decodeResult, position);
       ResultFormatter.timestamp(
         decodeResult,
-        DateTimeUtils.convertHHMMSSToTod(fields[2]),
+        DateTimeUtils.convertHHMMSSToTod(fields[2].trim()),
       );
       ResultFormatter.altitude(decodeResult, Number(fields[3]));
       ResultFormatter.temperature(decodeResult, fields[6].replace(/ /g, ''));
       ResultFormatter.eta(
         decodeResult,
-        DateTimeUtils.convertHHMMSSToTod(fields[7]),
+        DateTimeUtils.convertHHMMSSToTod(fields[7].trim()),
       );
       ResultFormatter.arrivalAirport(decodeResult, fields[8].trim());
 
