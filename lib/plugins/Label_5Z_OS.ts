@@ -16,7 +16,7 @@ import { ResultFormatter } from '../utils/result_formatter';
 //   OS KMIA /FPR    OS KCLT /CLR    OS KMIA /ACK7116
 //
 // Commands whose data is not understood keep it as unknown.
-const OS_REGEX = /^OS ([A-Z0-9]{3,4}) \/([A-Z]+)(.*)$/s;
+const OS_REGEX = /^OS ([A-Z0-9]{3,4})[ \t]*\/([A-Z]+)(.*)$/s;
 
 const COMMANDS: Record<string, string> = {
   ACK: 'Acknowledgement',
