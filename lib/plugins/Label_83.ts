@@ -10,6 +10,11 @@ const ALL_DOTS_REGEX = /\./g;
 const SAS_ETA_REGEX =
   /^(V\d{2}CA\d{3})\/(ETA-\d{2})\/((?:[01]\d|2[0-3])[0-5]\d)\/(.*)$/s;
 
+// -151.2 -> 208.8: a signed -180..180 angle as 0..360.
+function degrees360(value: number): number {
+  return Number((((value % 360) + 360) % 360).toFixed(1));
+}
+
 export class Label_83 extends DecoderPlugin {
   name = 'label-83';
 
@@ -81,8 +86,12 @@ export class Label_83 extends DecoderPlugin {
           longitude: Number(fields[4]),
         });
         ResultFormatter.altitude(decodeResult, Number(fields[5]));
-        ResultFormatter.groundspeed(decodeResult, Number(fields[6]));
-        ResultFormatter.heading(decodeResult, Number(fields[7]));
+        // Field 7 is airspeed, not ground speed: at FL390 it is ~260 kt while
+        // the ground speed is ~500 kt, and as calibrated airspeed it gives
+        // cruise Mach 0.84-0.86. Field 8 is signed -180..180 (-151.2 is
+        // 208.8 degrees).
+        ResultFormatter.indicatedAirspeed(decodeResult, Number(fields[6]));
+        ResultFormatter.heading(decodeResult, degrees360(Number(fields[7])));
         ResultFormatter.unknown(decodeResult, fields[8]);
       } else {
         decodeResult.decoded = false;
