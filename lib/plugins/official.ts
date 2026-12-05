@@ -13,6 +13,7 @@ export * from './Label_36_JBU_POS';
 export * from './Label_12_ETR';
 export * from './Label_16_POS02';
 export * from './Label_5Z_OS';
+export * from './Label_10_INI';
 export * from './Label_10_LDR';
 export * from './Label_10_LRW';
 export * from './Label_10_POS';
