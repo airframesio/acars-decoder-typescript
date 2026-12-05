@@ -17,16 +17,22 @@ export class Label_QR extends DecoderPlugin {
     decodeResult.decoder.name = this.name;
     decodeResult.formatted.description = 'ON Report';
 
+    // both ICAO codes must be present; a shorter message would emit empty airports
+    if (message.text.length < 8) return decodeResult;
+
     ResultFormatter.departureAirport(
       decodeResult,
       message.text.substring(0, 4),
     );
     ResultFormatter.arrivalAirport(decodeResult, message.text.substring(4, 8));
-    ResultFormatter.on(
-      decodeResult,
-      DateTimeUtils.convertHHMMSSToTod(message.text.substring(8, 12)),
-    );
-    ResultFormatter.unknown(decodeResult, message.text.substring(12));
+    const time = message.text.substring(8, 12);
+    if (/^\d{4}$/.test(time)) {
+      ResultFormatter.on(decodeResult, DateTimeUtils.convertHHMMSSToTod(time));
+      ResultFormatter.unknown(decodeResult, message.text.substring(12));
+    } else {
+      // time not reported (e.g. 'KSEAKORD    0276')
+      ResultFormatter.unknown(decodeResult, message.text.substring(8));
+    }
 
     decodeResult.decoded = true;
     if (!decodeResult.remaining.text) decodeResult.decoder.decodeLevel = 'full';

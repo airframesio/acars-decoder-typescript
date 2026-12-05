@@ -1,3 +1,4 @@
+import { beforeEach, describe, expect, test } from '@jest/globals';
 import { MessageDecoder } from '../MessageDecoder';
 import { Label_2P_FM5 } from './Label_2P_FM5';
 
@@ -38,6 +39,20 @@ describe('Label_2P Preamble FM5', () => {
     expect(decodeResult.formatted.items[6].label).toBe('Flight Number');
     expect(decodeResult.formatted.items[6].value).toBe('ETD23N');
     expect(decodeResult.remaining.text).toBe('116.24,502 ,36900,');
+  });
+
+  test('empty position', () => {
+    message.text =
+      'FM5 EIDW,OMAA,113522,1540,,,35002,116.24,502 ,36900,ETD23N ,';
+    const decodeResult = plugin.decode(message);
+
+    expect(decodeResult.decoded).toBe(true);
+    expect(decodeResult.raw.position).toBeUndefined();
+    expect(
+      decodeResult.formatted.items.some((i) => i.label === 'Aircraft Position'),
+    ).toBe(false);
+    expect(decodeResult.formatted.items.length).toBe(6);
+    expect(decodeResult.formatted.items[4].label).toBe('Altitude');
   });
 
   test('<invalid>', () => {

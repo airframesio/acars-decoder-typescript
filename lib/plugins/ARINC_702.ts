@@ -39,8 +39,20 @@ export class Arinc702 extends DecoderPlugin {
       );
 
       if (decoded) {
-        decodeResult.remaining.text =
-          headerData[0] + '.' + decodeResult.remaining.text;
+        // ARINC 622 ground address (`/HDQDLUA.POSN...`). 7 characters only:
+        // no 4-character form has been seen on these reports.
+        if (/^\/[A-Z0-9]{7}$/.test(headerData[0])) {
+          // /GA usually repeats it; a different /GA value is kept as unknown.
+          const address = headerData[0].slice(1);
+          const ga = decodeResult.raw.ground_address;
+          if (ga !== address) {
+            if (ga) ResultFormatter.unknown(decodeResult, `/GA${ga}`, '/');
+            ResultFormatter.groundAddress(decodeResult, address);
+          }
+        } else {
+          decodeResult.remaining.text =
+            headerData[0] + '.' + (decodeResult.remaining.text ?? '');
+        }
         return this.processDecodeResult(
           decodeResult,
           decoded,
@@ -54,8 +66,7 @@ export class Arinc702 extends DecoderPlugin {
     const hashParts = msg.split('#');
     if (hashParts.length == 2) {
       // need a better way to figure this out
-      const offset =
-        hashParts[0] === '- ' || isNaN(parseInt(hashParts[1][1])) ? 3 : 4;
+      const offset = isNaN(parseInt(hashParts[1][1])) ? 3 : 4;
       decoded = Arinc702Helper.decodeH1Message(
         decodeResult,
         msg.slice(hashParts[0].length + offset),

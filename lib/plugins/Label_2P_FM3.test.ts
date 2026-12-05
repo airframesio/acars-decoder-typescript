@@ -1,3 +1,4 @@
+import { beforeEach, describe, expect, test } from '@jest/globals';
 import { MessageDecoder } from '../MessageDecoder';
 import { Label_2P_FM3 } from './Label_2P_FM3';
 
@@ -77,6 +78,27 @@ describe('Label 2P Preamble FM3', () => {
     expect(decodeResult.formatted.items[3].label).toBe('Altitude');
     expect(decodeResult.formatted.items[3].value).toBe('34030 feet');
     expect(decodeResult.remaining.text).toBe(' 440,98');
+  });
+
+  test('empty position', () => {
+    message.text = 'FM3 1217,1312,,, 39981, 426, 25';
+    const decodeResult = plugin.decode(message);
+
+    expect(decodeResult.decoded).toBe(true);
+    expect(decodeResult.raw.position).toBeUndefined();
+    expect(
+      decodeResult.formatted.items.some((i) => i.label === 'Aircraft Position'),
+    ).toBe(false);
+    expect(decodeResult.formatted.items.length).toBe(3);
+    expect(decodeResult.formatted.items[2].label).toBe('Altitude');
+  });
+
+  test('whitespace-only position', () => {
+    message.text = 'FM3 1217,1312,\t,\t, 39981, 426, 25';
+    const decodeResult = plugin.decode(message);
+
+    expect(decodeResult.decoded).toBe(true);
+    expect(decodeResult.raw.position).toBeUndefined();
   });
 
   test('<invalid>', () => {

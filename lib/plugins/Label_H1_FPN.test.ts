@@ -1,3 +1,4 @@
+import { beforeEach, describe, expect, test } from '@jest/globals';
 import { MessageDecoder } from '../MessageDecoder';
 import { Arinc702 } from './ARINC_702';
 
@@ -120,7 +121,8 @@ describe('Label_H1 FPN', () => {
     expect(decodeResult.decoder.decodeLevel).toBe('partial');
     expect(decodeResult.raw.message_timestamp).toBe(1708178417);
     expect(decodeResult.formatted.description).toBe('Flight Plan');
-    expect(decodeResult.formatted.items.length).toBe(10);
+    // /PR idx3 now emits fuel_remaining instead of fuel_on_board (ARINC 702A-5)
+    expect(decodeResult.formatted.items.length).toBe(20);
     expect(decodeResult.formatted.items[0].label).toBe('Route Status');
     expect(decodeResult.formatted.items[0].value).toBe('Route Planned');
     expect(decodeResult.formatted.items[1].label).toBe('Origin');
@@ -133,18 +135,41 @@ describe('Label_H1 FPN', () => {
     expect(decodeResult.formatted.items[3].value).toBe('BAINY3');
     expect(decodeResult.formatted.items[4].label).toBe('Approach Procedure');
     expect(decodeResult.formatted.items[4].value).toBe('ILS30L(30L)');
-    expect(decodeResult.formatted.items[5].label).toBe('Altitude');
-    expect(decodeResult.formatted.items[5].value).toBe('36000 feet');
-    expect(decodeResult.formatted.items[6].label).toBe('Arrival Runway');
-    expect(decodeResult.formatted.items[6].value).toBe('30L');
-    expect(decodeResult.formatted.items[7].label).toBe('Fuel On Board');
-    expect(decodeResult.formatted.items[7].value).toBe('172');
-    expect(decodeResult.formatted.items[8].label).toBe(
+    expect(decodeResult.formatted.items[5].label).toBe('Gross Weight');
+    expect(decodeResult.formatted.items[5].value).toBe('435600 pounds');
+    expect(decodeResult.formatted.items[6].label).toBe('Center of Gravity');
+    expect(decodeResult.formatted.items[6].value).toBe('34.4 %');
+    expect(decodeResult.formatted.items[7].label).toBe('Cruise Altitude');
+    expect(decodeResult.formatted.items[7].value).toBe('36000 feet');
+    // /PR idx3 (1060, hundreds of pounds): FUEL REMAINING (ARINC 702A-5 Att. 7 §7)
+    expect(decodeResult.formatted.items[8].label).toBe('Fuel Remaining');
+    expect(decodeResult.formatted.items[8].value).toBe('106000');
+    expect(decodeResult.formatted.items[9].label).toBe('Cost Index');
+    expect(decodeResult.formatted.items[9].value).toBe('13');
+    // Amsterdam's transition altitude is 3,000 feet
+    expect(decodeResult.formatted.items[10].label).toBe('Transition Altitude');
+    expect(decodeResult.formatted.items[10].value).toBe('3000 feet');
+    expect(decodeResult.formatted.items[11].label).toBe('Assumed Temperature');
+    expect(decodeResult.formatted.items[11].value).toBe('50 degrees');
+    expect(decodeResult.formatted.items[12].label).toBe('Derate (probable)');
+    expect(decodeResult.formatted.items[12].value).toBe('-40');
+    expect(decodeResult.formatted.items[13].label).toBe('Block Fuel');
+    expect(decodeResult.formatted.items[13].value).toBe('36090 pounds');
+    expect(decodeResult.formatted.items[14].label).toBe('Zero Fuel Weight');
+    expect(decodeResult.formatted.items[14].value).toBe('329600 pounds');
+    expect(decodeResult.formatted.items[15].label).toBe('Zero Fuel CG');
+    expect(decodeResult.formatted.items[15].value).toBe('29.2 % MAC');
+    expect(decodeResult.formatted.items[16].label).toBe('Arrival Runway');
+    expect(decodeResult.formatted.items[16].value).toBe('30L');
+    // /DT predicted fuel remaining at destination, not current fuel
+    expect(decodeResult.formatted.items[17].label).toBe('Fuel at Destination');
+    expect(decodeResult.formatted.items[17].value).toBe('17200');
+    expect(decodeResult.formatted.items[18].label).toBe(
       'Estimated Time of Arrival',
     );
-    expect(decodeResult.formatted.items[8].value).toBe('21:51:17');
-    expect(decodeResult.formatted.items[9].label).toBe('Message Checksum');
-    expect(decodeResult.formatted.items[9].value).toBe('0x156d');
+    expect(decodeResult.formatted.items[18].value).toBe('21:51:17');
+    expect(decodeResult.formatted.items[19].label).toBe('Message Checksum');
+    expect(decodeResult.formatted.items[19].value).toBe('0x156d');
   });
 
   test('decodes Label H1 Preamble FPN with newlines', () => {
@@ -288,16 +313,27 @@ describe('Label_H1 FPN', () => {
     expect(decodeResult.raw.procedures[0].route.name).toBe('ADRI1F');
     expect(decodeResult.raw.procedures[1].type).toBe('approach');
     expect(decodeResult.raw.procedures[1].route.name).toBe('RNV10(10O)');
-    expect(decodeResult.raw.fuel_on_board).toBe(119);
+    expect(decodeResult.raw.destination_fuel).toBe(11900);
     expect(decodeResult.raw.eta_time).toBe(85448);
     expect(decodeResult.raw.checksum).toBe(0x47c0);
     expect(decodeResult.formatted.description).toBe('Flight Plan');
-    expect(decodeResult.formatted.items.length).toBe(13);
-    expect(decodeResult.raw.altitude).toBe(11000);
-    expect(decodeResult.raw.outside_air_temperature).toBe(-7);
-    expect(decodeResult.remaining.text).toBe(
-      'F37A#M1B/,,,183,7,13,,25,,,P30,M40,36090,13,3455,300',
-    );
+    expect(decodeResult.formatted.items.length).toBe(23);
+    // the embedded /PR block carries idx4 = 183 (PLAN OR BLOCK FUEL)
+    expect(decodeResult.raw.plan_or_block_fuel).toBe(183);
+    // a flight plan sent before departure: 11,000 feet and ISA there, not where the aircraft is
+    expect(decodeResult.raw.altitude).toBeUndefined();
+    expect(decodeResult.raw.cruise_altitude).toBe(11000);
+    expect(decodeResult.raw.cruise_temperature).toBe(-7);
+    expect(decodeResult.raw.transition_altitude).toBe(2500);
+    expect(decodeResult.raw.reserve_fuel).toBe(700);
+    expect(decodeResult.raw.cost_index).toBe(13);
+    expect(decodeResult.raw.taxi_fuel).toBe(1300);
+    expect(decodeResult.raw.assumed_temperature).toBe(30);
+    expect(decodeResult.raw.derate).toBe(-40);
+    expect(decodeResult.raw.block_fuel).toBe(36090);
+    expect(decodeResult.raw.zero_fuel_weight).toBe(345500);
+    expect(decodeResult.raw.zero_fuel_cg).toBe(30.0);
+    expect(decodeResult.remaining.text).toBe('F37A#M1B/');
   });
 
   test('decodes Label H1 Preamble FPN <invalid>', () => {
@@ -317,7 +353,8 @@ describe('Label_H1 FPN', () => {
     const decodeResult = plugin.decode(message);
 
     expect(decodeResult.decoded).toBe(true);
-    expect(decodeResult.decoder.decodeLevel).toBe('partial');
+    // /WP closes the plan like /WD does
+    expect(decodeResult.decoder.decodeLevel).toBe('full');
     expect(decodeResult.raw.tail).toBe('88194A');
     expect(decodeResult.raw.flight_number).toBe('RCH857');
     expect(decodeResult.raw.mission_number).toBe('PMZM107QP021');
@@ -329,7 +366,7 @@ describe('Label_H1 FPN', () => {
     expect(decodeResult.raw.route.waypoints[19].name).toBe('BUMMR');
     expect(decodeResult.raw.checksum).toBe(0xe3e9);
     expect(decodeResult.formatted.description).toBe('Flight Plan');
-    expect(decodeResult.formatted.items.length).toBe(7);
+    expect(decodeResult.formatted.items.length).toBe(8);
     expect(decodeResult.message).toBe(message);
   });
 
@@ -361,6 +398,21 @@ describe('Label_H1 FPN', () => {
     expect(decodeResult.raw.route.waypoints.length).toBe(69); //nice
     expect(decodeResult.raw.checksum).toBe(0xc850);
     expect(decodeResult.formatted.description).toBe('Flight Plan');
-    expect(decodeResult.formatted.items.length).toBe(9);
+    expect(decodeResult.formatted.items.length).toBe(10);
+  });
+});
+
+describe('Label H1 military FPN trailers', () => {
+  test('/WM closes a flight plan sent with /RI', () => {
+    const result = new MessageDecoder().decode({
+      label: 'H1',
+      text: '- #MDFPN/ID70044A,RCH655,XVZA2996C318/MR8,/RI:DA:KBGR:AA:KNKT:R:33O:F:BGR..ODIKE..ENE..COTEE..AVCAT.Q439..ZJAAY.Q97..SAWED.Q117..SUSSA..FEELY:V:ENE,257,AT3600,,/WM,,,,FFAC',
+    });
+
+    expect(result.decoded).toBe(true);
+    expect(result.raw.departure_icao).toBe('KBGR');
+    expect(result.raw.arrival_icao).toBe('KNKT');
+    // the :V: waypoint constraints are not decoded yet; /WM no longer shows up as unknown
+    expect(result.remaining.text).toBe(':V:ENE,257,AT3600,,');
   });
 });

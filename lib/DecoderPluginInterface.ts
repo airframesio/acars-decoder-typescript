@@ -1,5 +1,14 @@
+import { AlternativeRunway } from './types/alternative_runway';
 import { Route } from './types/route';
+import { RunwayLandingData } from './types/runway_landing_data';
 import { Wind } from './types/wind';
+import type { WeatherReport } from './types/weather_report';
+import type { MissionNumber } from './utils/mission_number';
+import type { Loadsheet } from './utils/loadsheet';
+import { WeatherObservation } from './types/weather_observation';
+import type { CpdlcRaw } from './utils/fans_cpdlc';
+import type { MaintenanceReport } from './utils/maintenance';
+import type { AdscMessage } from './utils/adsc';
 
 /**
  * Representation of a Message
@@ -17,6 +26,9 @@ export interface Options {
   debug?: boolean;
 }
 
+/** Datalink codes in a label SA media advisory. */
+export type MediaAdvisoryLink = 'V' | '2' | 'S' | 'H' | 'X' | 'I' | 'G' | 'C';
+
 /**
  * Known fields that can appear on DecodeResult.raw.
  * The index signature allows plugin-specific fields without losing type safety
@@ -29,12 +41,49 @@ export interface RawFields {
   heading?: number;
   groundspeed?: number;
   airspeed?: number;
+  indicated_airspeed?: number;
   mach?: number;
+  /** Calibrated airspeed, knots. */
+  calibrated_airspeed?: number;
+  /** Flight phase code as sent (`CR`, `TO`, ...). */
+  flight_phase?: string;
+  track?: number;
+  /** Direction the wind comes from (meteorological convention), degrees. */
+  wind_direction?: number;
+  /** Wind speed, knots. */
+  wind_speed?: number;
+  /** Cruise wind direction in a performance report, degrees (altitude inferred). */
+  cruise_wind_direction?: number;
+  /** Cruise wind speed in a performance report, knots (altitude inferred). */
+  cruise_wind_speed?: number;
+  wind_variable?: boolean;
+  /** POSN long-variant trailing suffix, usually `73`. */
+  trailing_suffix?: string;
 
   // Flight identification
   flight_number?: string;
+  /** Military (AMC) mission number exactly as received in /ID */
+  mission_number?: string;
+  /** The mission number broken into its parts, when it is a valid one */
+  mission?: MissionNumber;
+  /** Weather text sent in answer to a weather request */
+  weather_report?: WeatherReport;
+  /** ICAO code of the station a weather report is for (same as weather_report.station) */
+  weather_station?: string;
   callsign?: string;
   tail?: string;
+  /** Airline fleet (ship) number, as sent. */
+  ship_number?: string;
+  /** Aircraft type as sent (`B737-800`). */
+  aircraft_type?: string;
+  /** ACMS leg counter (one more each leg). */
+  leg_counter?: number;
+  /** Operations station a downlink is addressed to (label 5Z `OS <station>`). */
+  ops_station?: string;
+  /** Message number an acknowledgement refers to. */
+  acknowledged_message?: string;
+  /** Runways named in a landing data request (`35`, `1L`). */
+  requested_runways?: string[];
 
   // Airports
   departure_icao?: string;
@@ -42,15 +91,45 @@ export interface RawFields {
   arrival_icao?: string;
   arrival_iata?: string;
   alternate_icao?: string;
+  landing_icao?: string;
 
   // Runways
   departure_runway?: string;
   arrival_runway?: string;
   alternate_runway?: string;
+  landing_runways?: RunwayLandingData[];
+  alternative_runways?: AlternativeRunway[];
+
+  // Gates
+  departure_gate?: string;
+  arrival_gate?: string;
+  /** Label RA gate uplink status, such as `OPEN` or `AVAIL 06:30`. */
+  gate_status?: string;
+  /** Estimated on time, seconds since midnight (same units as `eta_time`). */
+  eon_time?: number;
+  /** Ramp frequency: MHz as a number (label RA), or text such as `131.55 MHz` (label 40). */
+  ramp_frequency?: number | string;
+  /** Operations frequency in MHz. */
+  ops_frequency?: number;
+  ground_power?: string;
+  planned_ground_time?: string;
+
+  // Datalink media advisory (label SA). Link codes: V VHF ACARS, 2 VDL2,
+  // S SATCOM, H HF, X Inmarsat, I Iridium, G Globalstar, C ICO.
+  link_state?: 'established' | 'lost';
+  /** Link that was established or lost. */
+  link_type?: MediaAdvisoryLink;
+  /** When it changed, seconds since midnight UTC. */
+  link_time?: number;
+  /** Links available after the change, in the order sent. */
+  available_links?: MediaAdvisoryLink[];
 
   // Times (seconds since midnight or epoch)
   message_timestamp?: number;
   eta_time?: number;
+  etd_time?: number;
+  scheduled_departure_time?: number;
+  scheduled_arrival_time?: number;
   out_time?: number;
   off_time?: number;
   on_time?: number;
@@ -62,11 +141,16 @@ export interface RawFields {
   day?: number | string;
   month?: number;
   departure_day?: number;
+  /** Four-digit year of the flight date, when the message sends one (Label_32_APR). */
+  departure_year?: number;
   arrival_day?: number;
 
   // Fuel
   fuel_on_board?: number;
+  /** Saleable seat configuration as sent (9C/104Y). */
+  cabin_configuration?: string;
   fuel_burned?: number;
+  /** Fuel remaining on board, in pounds (POSN sends hundreds of pounds; it is multiplied by 100). */
   fuel_remaining?: number;
   fuel_in_tons?: number;
   out_fuel?: number;
@@ -80,14 +164,43 @@ export interface RawFields {
   total_air_temperature?: number;
 
   // Weight & balance
+  gross_weight?: number;
   center_of_gravity?: number;
   cg_lower_limit?: number;
   cg_upper_limit?: number;
   mac?: number;
   trim?: number;
 
+  // Performance report (/PR)
+  /** Cruise altitude, feet. */
+  cruise_altitude?: number;
+  /** Temperature at cruise altitude, degrees Celsius. */
+  cruise_temperature?: number;
+  /** Transition altitude of the departure, feet. */
+  transition_altitude?: number;
+  /** Cost index, unitless. */
+  cost_index?: number;
+  /** Taxi fuel, pounds. */
+  taxi_fuel?: number;
+  /** Block fuel (18-field layout only), pounds. */
+  block_fuel?: number;
+  /** Zero fuel weight (18-field layout only), pounds. */
+  zero_fuel_weight?: number;
+  /** Zero fuel weight CG (18-field layout only), % MAC. */
+  zero_fuel_cg?: number;
+  /** Assumed temperature (`Pxx`), degrees Celsius (0-100). */
+  assumed_temperature?: number;
+  /** Probable derate (`Pyy`, -100 to 100); exact meaning depends on the AOC host. */
+  derate?: number;
+
   // Route & flight plan
   route?: Route;
+  company_route?: Route;
+  procedures?: { type: string; route: Route }[];
+  /** Weather observations (temperature, wind) the aircraft measured along its track */
+  weather_observations?: WeatherObservation[];
+  /** Date the report names, YYYY-MM-DD */
+  report_date?: string;
   wind_data?: Wind[];
   requested_alts?: number[];
   desired_alt?: number;
@@ -105,11 +218,118 @@ export interface RawFields {
   sequence_number?: number;
   sequence_response?: number;
   ground_address?: string;
+  /** Ground-station information emitted by the SQ decoder. */
+  groundStation?: {
+    number?: string;
+    iataCode?: string;
+    icaoCode?: string;
+    coordinates: { latitude: number; longitude: number };
+    airport?: { name: string; icao: string; location: string };
+  };
   text?: string;
 
   // State & events
   state_change?: { from: string; to: string };
   door_event?: { door: string; state: string };
+
+  // Weight and balance. The Loadsheet plugin stores a typed Loadsheet (it
+  // has `kind`); Label_H1_EZF stores its older map of the sent tokens
+  // (ZFW, PAX, FLT STATUS, ...), which has no `kind`.
+  loadsheet?: Loadsheet | Record<string, string>;
+
+  // Crew weather request (report kind as sent, requested stations).
+  weather_request?: { kind: string; stations: string[] };
+
+  // Aircraft family letter of the label 32/17 CSV report (`P,E,...`).
+  aircraft_family?: string;
+  /** FANS-1/A CPDLC message (ARINC 622 AT1/CR1/CC1/DR1). */
+  cpdlc?: CpdlcRaw;
+  // ARINC 622 character applications (Arinc622_Text; atis_airport and
+  // atis_code also Label_H1_ATIS)
+  arinc622_imi?: string;
+  arinc622_crc_ok?: boolean;
+  atis_airport?: string;
+  atis_type?: 'arrival' | 'departure' | 'enroute' | 'combined';
+  /** Information letter. */
+  atis_letter?: string;
+  /** `hhmm` UTC. */
+  atis_time?: string;
+  atis_available?: boolean;
+  /** ARINC 623 avionics indicator (`024`): display line width, not a sequence. */
+  atis_code?: string;
+  afn_message_type?:
+    | 'contact'
+    | 'acknowledgement'
+    | 'contact_advisory'
+    | 'response'
+    | 'complete'
+    | 'unknown';
+  /** ICAO 24-bit address, 6 hex digits. */
+  icao_address?: string;
+  /** `hhmmss` UTC. */
+  afn_time?: string;
+  /** ICAO code of an ATC center or the issuing facility. */
+  atc_facility?: string;
+  afn_ack_code?: string;
+  afn_next_address?: string;
+  afn_code?: string;
+  afn_applications?: { name: string; value: string; address?: string }[];
+  /** RCD, CLD, CDA, RCL, CLX, CLA or FSM. */
+  clearance_type?: string;
+  /** ISO 8601 UTC. */
+  clearance_time?: string;
+  clearance_number?: string;
+  /** SID or oceanic entry point. */
+  clearance_via?: string;
+  /** `hhmm` UTC. */
+  clearance_entry_time?: string;
+  clearance_altitude?: string;
+  clearance_route?: string;
+  clearance_reclearance?: string;
+  /** False when an oceanic clearance lacks its END OF MESSAGE trailer. */
+  clearance_end_of_message?: boolean;
+  /** North Atlantic track letter or word (raw.track is an angle). */
+  nat_track?: string;
+  /** Four octal digits. */
+  squawk?: string;
+  /** MHz, as sent. */
+  next_frequency?: string;
+  /** `hhmm` UTC. */
+  ctot?: string;
+  /** `hhmm` UTC. */
+  tsat?: string;
+  fsm_subject?: string;
+  fsm_status?: string;
+  remarks?: string;
+  /** Maintenance or engine monitoring report (Label_H1_Maintenance, Label_H1_Airbus_ACMS). */
+  maintenance?: MaintenanceReport;
+  /** Boeing 787 `#EI` uplink (`- #EIEM07R0`). */
+  maintenance_command?: {
+    sublabel: string;
+    command: string;
+    number: number;
+  };
+  /** File name of a maintenance report (MDC `.ETD`, ACMF `.CSV`). */
+  report_file?: string;
+  /** MDC leg counter. */
+  leg?: string;
+  /** ACMF application, version and software version. */
+  software_version?: string;
+  /** Unaccompanied minors at arrival (Label_5Z_IR); left out when the field is blank, 0 when sent as 00. */
+  unaccompanied_minors?: number;
+  /** Wheelchairs wanted at arrival (Label_5Z_IR); left out when the field is blank, 0 when sent as 00. */
+  wheelchairs?: number;
+  /** Engine position a GE engine report is for. */
+  engine_position?: number;
+  // ADS-C
+  /** The decoded ADS-C message: groups as decoded, the direction (null when an H1 disconnect leaves it unknown) and the CRC result. */
+  adsc?: AdscMessage & { downlink: boolean | null; crc_ok: boolean };
+  /** ADS-C report time, seconds past the hour (0.125 s steps), not seconds since midnight. */
+  adsc_report_time?: number;
+  /** Vertical rate, feet per minute (ADS-C earth reference, else air reference). */
+  vertical_speed?: number;
+  /** 24-bit ICAO aircraft address, six upper case hex digits. */
+  icao_hex?: string;
 
   // Allow plugin-specific fields
   [key: string]: unknown;
@@ -148,6 +368,8 @@ export interface Qualifiers {
 }
 
 export interface DecoderPluginInterface {
+  /** Plugin id, as reported in DecodeResult.decoder.name. */
+  name: string;
   decode(message: Message, options?: Options): DecodeResult;
   meetsStateRequirements(): boolean;
   // onRegister(store: Store<any>) : void;

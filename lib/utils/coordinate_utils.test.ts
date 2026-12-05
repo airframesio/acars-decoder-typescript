@@ -1,3 +1,4 @@
+import { beforeEach, describe, expect, test } from '@jest/globals';
 import { CoordinateUtils } from './coordinate_utils';
 
 describe('CoordinateUtils', () => {
@@ -78,6 +79,15 @@ describe('CoordinateUtils', () => {
         }),
       ).toBe('12.345 S, 67.890 W');
     });
+
+    test('formats zero coordinates as N/E', () => {
+      expect(
+        CoordinateUtils.coordinateString({
+          latitude: 0,
+          longitude: 0,
+        }),
+      ).toBe('0.000 N, 0.000 E');
+    });
   });
 
   describe('getDirection', () => {
@@ -93,6 +103,55 @@ describe('CoordinateUtils', () => {
 
     test('unknown directions return NaN', () => {
       expect(CoordinateUtils.getDirection('X')).toBeNaN();
+    });
+  });
+
+  describe('decodeStringCoordinatesDMS', () => {
+    test('decodes packed DDMMSS / DDDMMSS coordinates', () => {
+      // 394138 = 39° 41' 38", 0752038 = 75° 20' 38"
+      const result =
+        CoordinateUtils.decodeStringCoordinatesDMS('N394138W0752038');
+      expect(result).toBeDefined();
+      expect(result!.latitude).toBeCloseTo(39.69388888888889, 10);
+      expect(result!.longitude).toBeCloseTo(-75.34388888888889, 10);
+    });
+
+    test('accepts whitespace after each hemisphere letter', () => {
+      const result =
+        CoordinateUtils.decodeStringCoordinatesDMS('N 394138W 752038');
+      expect(result).toBeDefined();
+      expect(result!.latitude).toBeCloseTo(39.69388888888889, 10);
+      expect(result!.longitude).toBeCloseTo(-75.34388888888889, 10);
+    });
+
+    test('decodes S / E hemispheres', () => {
+      // 035335 = 3° 53' 35", 0752038 = 75° 20' 38"
+      const result =
+        CoordinateUtils.decodeStringCoordinatesDMS('S035335E0752038');
+      expect(result).toBeDefined();
+      expect(result!.latitude).toBeCloseTo(-3.8930555555555555, 10);
+      expect(result!.longitude).toBeCloseTo(75.34388888888889, 10);
+    });
+
+    test('returns undefined for impossible minutes or seconds', () => {
+      expect(
+        CoordinateUtils.decodeStringCoordinatesDMS('N396038W0752038'),
+      ).toBeUndefined();
+      expect(
+        CoordinateUtils.decodeStringCoordinatesDMS('N394160W0752038'),
+      ).toBeUndefined();
+    });
+
+    test('returns undefined for out-of-range or malformed fields', () => {
+      expect(
+        CoordinateUtils.decodeStringCoordinatesDMS('N910000W0752038'),
+      ).toBeUndefined();
+      expect(
+        CoordinateUtils.decodeStringCoordinatesDMS('N39413W0752038'),
+      ).toBeUndefined();
+      expect(
+        CoordinateUtils.decodeStringCoordinatesDMS('N394138W07520A8'),
+      ).toBeUndefined();
     });
   });
 

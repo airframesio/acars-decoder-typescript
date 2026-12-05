@@ -1,3 +1,4 @@
+import { beforeEach, describe, expect, test } from '@jest/globals';
 import { MessageDecoder } from '../MessageDecoder';
 import { Label_QR } from './Label_QR';
 
@@ -39,6 +40,28 @@ describe('Label QR', () => {
     expect(result.decoded).toBe(true);
     expect(result.decoder.decodeLevel).toBe('partial');
     expect(result.remaining.text).toBe('/X');
+  });
+
+  test('does not decode a message too short to hold two airport codes', () => {
+    message.text = 'AA';
+    const result = plugin.decode(message);
+
+    expect(result.decoded).toBe(false);
+    expect(result.decoder.decodeLevel).toBe('none');
+    expect(result.raw.departure_icao).toBeUndefined();
+    expect(result.raw.arrival_icao).toBeUndefined();
+  });
+
+  test('keeps airports and ignores a non-numeric time field without throwing', () => {
+    for (const text of ['EGLLEDDFABC', 'EGLLEDDFABCD']) {
+      message.text = text;
+      const result = plugin.decode(message);
+
+      expect(result.decoded).toBe(true);
+      expect(result.raw.departure_icao).toBe(text.substring(0, 4));
+      expect(result.raw.arrival_icao).toBe(text.substring(4, 8));
+      expect(result.raw.on_time).toBeUndefined();
+    }
   });
 
   test('end-to-end via MessageDecoder routes by label', () => {

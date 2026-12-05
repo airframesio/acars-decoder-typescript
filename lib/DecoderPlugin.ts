@@ -6,18 +6,22 @@ import {
   Qualifiers,
 } from './DecoderPluginInterface';
 import { ResultFormatter } from './utils/result_formatter';
-import { MessageDecoder } from './MessageDecoder';
+// Type-only on purpose: a value import cycles through MessageDecoder and the
+// plugins, and Babel 8 keeps that require, so plugins would extend undefined.
+// `npm run build` stays green without `type`; only the Jest run fails.
+import type { MessageDecoder } from './MessageDecoder';
 
 export abstract class DecoderPlugin implements DecoderPluginInterface {
   decoder!: MessageDecoder;
 
-  name: string = 'unknown';
+  /** Plugin id, reported in DecodeResult.decoder.name. Every plugin sets its own. */
+  abstract name: string;
 
   defaultResult(): DecodeResult {
     return {
       decoded: false,
       decoder: {
-        name: 'unknown',
+        name: this.name,
         type: 'pattern-match',
         decodeLevel: 'none',
       },

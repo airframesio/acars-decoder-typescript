@@ -22,7 +22,9 @@ export class DateTimeUtils {
     // Build the date in one call so an incremental setUTC* on a Date that
     // was initialised to "now" can't roll the month forward when the
     // current real-world day is later than the last day of the target.
-    const utcDate = new Date(Date.UTC(year, month, day, hours, minutes, seconds));
+    const utcDate = new Date(
+      Date.UTC(year, month, day, hours, minutes, seconds),
+    );
     return utcDate.toUTCString();
   }
 
@@ -86,9 +88,10 @@ export class DateTimeUtils {
       // only time, no date
       return date.toISOString().slice(11, 19);
     }
-    if (time < 2678400) {
-      // unknown month and date
-      return `YYYY-MM-${date.toISOString().slice(8, 19)}`;
+    if (time < 32 * 86400) {
+      // unknown month, day of month is time / 86400
+      const day = String(Math.floor(time / 86400)).padStart(2, '0');
+      return `YYYY-MM-${day}T${date.toISOString().slice(11, 19)}`;
     }
     //strip off millis
     return date.toISOString().slice(0, -5) + 'Z';

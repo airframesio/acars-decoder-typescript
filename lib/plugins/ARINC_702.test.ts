@@ -1,3 +1,4 @@
+import { beforeEach, describe, expect, test } from '@jest/globals';
 import { MessageDecoder } from '../MessageDecoder';
 import { Arinc702 } from './ARINC_702';
 
@@ -38,8 +39,9 @@ describe('ARINC_702 wildcard wrapper', () => {
     // prefix was peeled before delegation.
     expect(result.formatted.description).toBe('Request for Position Report');
     expect(result.raw.checksum).toBe(0x037b);
-    // The unparsed header also ends up in remaining text.
-    expect(result.remaining.text).toContain('/HDQDLUA');
+    // The header is the ARINC 622 ground address.
+    expect(result.raw.ground_address).toBe('HDQDLUA');
+    expect(result.decoder.decodeLevel).toBe('full');
   });
 
   test('returns not-decoded when nothing matches', () => {

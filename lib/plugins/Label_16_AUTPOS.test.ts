@@ -1,3 +1,4 @@
+import { beforeEach, describe, expect, test } from '@jest/globals';
 import { MessageDecoder } from '../MessageDecoder';
 import { Label_16_AUTPOS } from './Label_16_AUTPOS';
 
@@ -63,5 +64,13 @@ describe('Label 16 AUTPOS', () => {
     message.text = 'invalid AUTPOS message';
     const decodeResult = plugin.decode(message);
     expect(decodeResult.decoded).toBe(false);
+  });
+
+  test('decodes a space before /SAT', () => {
+    message.text =
+      '300944/AUTPOS/LLD N335949 W1174708 \r\n/ALT 8600 /SAT 0005\r\n/WND 206026/TAT 0014/TAS 269/CRZ 414\r\n/FOB 064200\r\n/DAT 261201/TIM 003714';
+    const decodeResult = plugin.decode(message);
+    expect(decodeResult.decoded).toBe(true);
+    expect(decodeResult.raw.altitude).toBe(8600);
   });
 });

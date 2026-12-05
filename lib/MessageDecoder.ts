@@ -13,22 +13,44 @@ import * as Plugins from './plugins/official';
  */
 const pluginClasses = [
   Plugins.CBand, // first, for now, so it can wrap other plugins
+  Plugins.LibAcars,
   Plugins.Arinc702,
+  Plugins.Loadsheet,
   Plugins.Label_ColonComma,
+  Plugins.Label_5Z_IR,
   Plugins.Label_5Z_Slash,
+  Plugins.Label_5U_WXRQ,
+  Plugins.Label_3L_POS,
+  Plugins.Label_31_WXR,
+  Plugins.Label_32_APR,
+  Plugins.Label_36_JBU_POS,
+  Plugins.Label_12_ETR,
+  Plugins.Label_16_POS02,
+  Plugins.Label_5Z_OS,
+  Plugins.Label_10Through15_Delta_OOOI,
   Plugins.Label_10_LDR,
+  Plugins.Label_10_LRW,
   Plugins.Label_10_POS,
   Plugins.Label_10_Slash,
+  Plugins.Label_10_PAD11,
+  Plugins.Label_11_LDR,
+  Plugins.Label_11_LRW,
   Plugins.Label_12_N_Space,
   Plugins.Label_12_POS,
+  Plugins.Label_11Through14_OOOI,
+  Plugins.Label_10Through14_OOOI_Day,
+  Plugins.Label_11Through14_CSV_OOOI,
   Plugins.Label_13Through18_Slash,
   Plugins.Label_15,
   Plugins.Label_15_FST,
+  Plugins.Label_15_REQPOS,
   Plugins.Label_16_AUTPOS,
   Plugins.Label_16_Honeywell,
   Plugins.Label_16_N_Space,
   Plugins.Label_16_POSA1,
   Plugins.Label_16_TOD,
+  Plugins.Label_16_Slash_POS,
+  Plugins.Label_16_Waypoint_POS,
   Plugins.Label_1L_3Line,
   Plugins.Label_1L_070,
   Plugins.Label_1L_660,
@@ -42,6 +64,10 @@ const pluginClasses = [
   Plugins.Label_2P_FM4,
   Plugins.Label_2P_FM5,
   Plugins.Label_30_Slash_EA,
+  Plugins.Label_32_CSV_POS,
+  Plugins.Label_33,
+  Plugins.Label_37_SWA,
+  Plugins.Label_40_SWA,
   Plugins.Label_44_ETA,
   Plugins.Label_44_IN,
   Plugins.Label_44_OFF,
@@ -53,11 +79,20 @@ const pluginClasses = [
   Plugins.Label_4A_DIS,
   Plugins.Label_4A_DOOR,
   Plugins.Label_4A_Slash_01,
+  Plugins.Label_49,
+  Plugins.Label_4L_EngineRun,
+  Plugins.Label_1L_3L_4L_AocCipher,
   Plugins.Label_4N,
   Plugins.Label_4T_AGFSR,
   Plugins.Label_4T_ETA,
+  Plugins.Label_4T_PSHBK,
+  Plugins.Label_4T_ATD_ARV,
+  Plugins.ADSC,
   Plugins.Label_B6_Forwardslash,
-  Plugins.Label_H2_02E,
+  Plugins.Arinc622Cpdlc,
+  Plugins.Arinc622_Text,
+  Plugins.Label_H1_76401,
+  Plugins.Label_H1_A02,
   Plugins.Label_H1_ATIS,
   Plugins.Label_H1_EZF,
   Plugins.Label_H1_FLR,
@@ -67,18 +102,48 @@ const pluginClasses = [
   Plugins.Label_H1_Paren,
   Plugins.Label_H1_WRN,
   Plugins.Label_H1_StarPOS,
+  Plugins.Label_H1_SWA_Track,
+  Plugins.Label_H1_AMDAR,
+  Plugins.Label_H1_A3M_D3M,
+  Plugins.Label_H1_TRP,
+  Plugins.Label_H1_SWA_Snapshot,
+  Plugins.Label_H1_Maintenance,
+  Plugins.Label_H1_Airbus_ACMS,
+  Plugins.Label_H1_Maintenance_Link,
+  Plugins.Label_H2_02E,
   Plugins.Label_HX,
   Plugins.Label_58,
+  Plugins.Label_8B_OFFRP,
+  Plugins.Label_10_ETA,
+  Plugins.Label_11_INRANG,
+  Plugins.Label_14_PPR,
+  Plugins.Label_3A_ETA,
+  Plugins.Label_81_TRAKK,
+  Plugins.Label_FPR,
+  Plugins.Label_C1_Part117,
+  Plugins.Label_C1_LoadInfo,
   Plugins.Label_80,
   Plugins.Label_83,
   Plugins.Label_8E,
   Plugins.Label_1M_Slash,
   Plugins.Label_MA,
   Plugins.Label_SQ,
+  Plugins.Label_SA,
+  Plugins.Label_QE_Report,
+  Plugins.Label_QE_Station,
   Plugins.Label_QP,
   Plugins.Label_QQ,
   Plugins.Label_QR,
   Plugins.Label_QS,
+  Plugins.Label_RA_Gate,
+  // Last on the gate labels (40, 41, 42, C1, 21, 3T, 5Z, 25, 3M, 3E, HX, 32,
+  // 33, 48): richer plugins first.
+  Plugins.Label_B3_PDC,
+  Plugins.Label_Gate_Report,
+  // Last on H1: the sublabel unwrap decodes the text again with every
+  // plugin, and headerless MDC pages have no preamble.
+  Plugins.Label_H1_DFB,
+  Plugins.Label_H1_MDC_Continuation,
 ];
 
 /**
@@ -114,6 +179,18 @@ export class MessageDecoder {
   }
 
   registerPlugin(plugin: DecoderPluginInterface): boolean {
+    const name = typeof plugin.name === 'string' ? plugin.name.trim() : '';
+    if (!name) {
+      throw new Error('Decoder plugin name must be a non-empty string');
+    }
+    if (
+      this.plugins.some(
+        (existing) =>
+          typeof existing.name === 'string' && existing.name.trim() === name,
+      )
+    ) {
+      throw new Error(`Duplicate decoder plugin name: ${name}`);
+    }
     this.plugins.push(plugin);
 
     const qualifiers = plugin.qualifiers();
@@ -137,6 +214,12 @@ export class MessageDecoder {
           // buckets are seeded via wildcardEntries.slice() below).
           const wildcardInsertIndex = this.wildcardEntries.length - 1;
           for (const bucket of this.candidatesByLabel.values()) {
+            // Skip buckets that already hold this plugin: a plugin whose
+            // qualifiers list a specific label before '*' has already been
+            // pushed into that bucket by the specific-label branch below.
+            if (bucket.some((e) => e.plugin === plugin)) {
+              continue;
+            }
             bucket.splice(wildcardInsertIndex, 0, entry);
           }
         }
@@ -191,16 +274,47 @@ export class MessageDecoder {
       },
     };
 
+    // Plugins that threw on this message, reported in result.error when
+    // nothing else decodes it.
+    const pluginFailures: string[] = [];
+
     for (let i = 0; i < candidates.length; i++) {
       const entry = candidates[i];
       if (!this.matchesPreambles(text, entry.preambles)) {
         continue;
       }
-      const pluginResult = entry.plugin.decode(message, options);
-      if (pluginResult.decoded) {
+      let pluginResult: DecodeResult | undefined;
+      try {
+        pluginResult = entry.plugin.decode(message, options);
+      } catch (error) {
+        // Message text comes off the air and can be anything. A plugin that
+        // trips over an unexpected shape must not take the caller down with
+        // it: treat it as "not this plugin" and keep trying the others.
+        const name = entry.plugin.name || 'unknown';
+        let detail: string;
+        try {
+          detail =
+            error instanceof Error
+              ? `${error.name}: ${error.message}`
+              : String(error);
+        } catch {
+          // A thrown value whose toString (or message getter) throws too.
+          detail = 'unprintable error';
+        }
+        pluginFailures.push(`${name} (${detail.slice(0, 200)})`);
+        if (options.debug) {
+          console.log(`Plugin ${name} threw`, error);
+        }
+        continue;
+      }
+      if (pluginResult?.decoded) {
         result = pluginResult;
         break;
       }
+    }
+
+    if (!result.decoded && pluginFailures.length > 0) {
+      result.error = `Decoder plugin failed: ${pluginFailures.join('; ')}`;
     }
 
     if (options.debug) {

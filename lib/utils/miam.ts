@@ -70,6 +70,17 @@ interface Pdu {
   ackOptions: number;
   acars?: PduACARSData;
   non_acars?: PduNonACARSData;
+  ack?: PduAck;
+}
+
+interface PduAck {
+  tail?: string;
+  /** Number of the data PDU being acknowledged. */
+  msgAckNum: number;
+  /** 0 = transfer OK; anything else is a failure code. */
+  result: number;
+  /** CRC of the acknowledged PDU. */
+  ackedCrc: number;
 }
 const isMIAMVersion = (x: number): x is MIAMVersion =>
   Object.values(MIAMVersion).includes(x as MIAMVersion);
@@ -557,6 +568,46 @@ export class MIAMCoreUtils {
     };
   }
 
+  /**
+   * v1 Ack PDU, 20 bytes: version/type, PDU length (3 bytes), aircraft
+   * registration (7 chars), acknowledged message number (7 bits) and the
+   * high bit of the transfer result, rest of the result (3 bits) and
+   * reserved bits, then the CRC-32 of the acknowledged PDU.
+   */
+  private static corePduV1AckHandler(hdr: Uint8Array): PduDecodingResult {
+    if (hdr.length < 20) {
+      return {
+        decoded: false,
+        error: 'v1 Ack PDU too short; expected >= 20, got ' + hdr.length,
+      };
+    }
+    const pduSize = (hdr[1] << 16) | (hdr[2] << 8) | hdr[3];
+    const tail = textDecoder.decode(hdr.subarray(4, 11));
+    const msgAckNum = (hdr[11] >> 1) & 0x7f;
+    // libacars la_miam_core_v1_ack_parse: high nibble of octet 12
+    // (0 ack, 1 nack, 2 time expiry, 3 peer abort, 4 local abort).
+    const result = (hdr[12] >> 4) & 0xf;
+    const ackedCrc =
+      ((hdr[16] << 24) | (hdr[17] << 16) | (hdr[18] << 8) | hdr[19]) >>> 0;
+    return {
+      decoded: true,
+      message: {
+        data: {
+          version: MIAMVersion.V1,
+          crc: ackedCrc,
+          // An ack carries no body of its own to check.
+          crcOk: true,
+          complete: pduSize <= hdr.length,
+          compression: 0,
+          encoding: 0,
+          msgNum: msgAckNum,
+          ackOptions: 0,
+          ack: { tail, msgAckNum, result, ackedCrc },
+        },
+      },
+    };
+  }
+
   static VersionPduHandlerTable: Record<
     MIAMVersion,
     Record<
@@ -574,8 +625,8 @@ export class MIAMCoreUtils {
           body,
         );
       },
-      [MIAMCorePdu.Ack]: () => {
-        return { decoded: false, error: 'v1 Ack PDU not implemented' };
+      [MIAMCorePdu.Ack]: (hdr: Uint8Array) => {
+        return this.corePduV1AckHandler(hdr);
       },
       [MIAMCorePdu.Aloha]: () => {
         return { decoded: false, error: 'v1 Aloha PDU not implemented' };

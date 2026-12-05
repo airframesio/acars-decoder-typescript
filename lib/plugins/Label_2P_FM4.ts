@@ -34,7 +34,7 @@ export class Label_2P_FM4 extends DecoderPlugin {
         ResultFormatter.unknown(decodeResult, header[0].substring(0, 4));
         ResultFormatter.flightNumber(decodeResult, header[0].substring(4));
       }
-      ResultFormatter.departureAirport(decodeResult, header[1]);
+      ResultFormatter.departureAirport(decodeResult, header[1].trim());
       ResultFormatter.arrivalAirport(decodeResult, parts[1]);
       ResultFormatter.day(decodeResult, Number(parts[2].substring(0, 2)));
       ResultFormatter.timestamp(
@@ -45,10 +45,14 @@ export class Label_2P_FM4 extends DecoderPlugin {
         decodeResult,
         DateTimeUtils.convertHHMMSSToTod(parts[3]),
       );
-      ResultFormatter.position(decodeResult, {
-        latitude: Number(parts[4].replaceAll(' ', '')),
-        longitude: Number(parts[5].replaceAll(' ', '')),
-      });
+      const lat = parts[4].replace(/\s/g, '');
+      const lon = parts[5].replace(/\s/g, '');
+      if (lat && lon) {
+        ResultFormatter.position(decodeResult, {
+          latitude: Number(lat),
+          longitude: Number(lon),
+        });
+      }
       ResultFormatter.altitude(decodeResult, Number(parts[6]));
       ResultFormatter.heading(decodeResult, Number(parts[7]));
       // TODO: decode further

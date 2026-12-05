@@ -1,3 +1,4 @@
+import { beforeEach, describe, expect, test } from '@jest/globals';
 import { MessageDecoder } from '../MessageDecoder';
 import { Label_2P_FM4 } from './Label_2P_FM4';
 
@@ -74,6 +75,30 @@ describe('Label_2P Preamble FM4', () => {
     expect(decodeResult.formatted.items[8].label).toBe('Heading');
     expect(decodeResult.formatted.items[8].value).toBe('296');
     expect(decodeResult.remaining.text).toBe('M58A,-105.5, 52800');
+  });
+
+  test('space after FM4 preamble', () => {
+    message.text =
+      'FM4 KIAD,OMAA,140256,1448, 39.43,- 75.62,23228,328,  43.5, 72500';
+    const decodeResult = plugin.decode(message);
+
+    expect(decodeResult.decoded).toBe(true);
+    expect(decodeResult.raw.departure_icao).toBe('KIAD');
+    expect(decodeResult.formatted.items[0].label).toBe('Origin');
+    expect(decodeResult.formatted.items[0].value).toBe('KIAD');
+  });
+
+  test('empty position', () => {
+    message.text = 'FM4KIAD,OMAA,140256,1448,,,23228,328,  43.5, 72500';
+    const decodeResult = plugin.decode(message);
+
+    expect(decodeResult.decoded).toBe(true);
+    expect(decodeResult.raw.position).toBeUndefined();
+    expect(
+      decodeResult.formatted.items.some((i) => i.label === 'Aircraft Position'),
+    ).toBe(false);
+    expect(decodeResult.formatted.items.length).toBe(7);
+    expect(decodeResult.formatted.items[5].label).toBe('Altitude');
   });
 
   test('<invalid>', () => {

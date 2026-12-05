@@ -17,6 +17,36 @@ export class Label_MA extends DecoderPlugin {
     decodeResult.message = message;
 
     const miamResult = MIAMCoreUtils.parse(message.text);
+    if (miamResult.decoded && miamResult.message.data.ack) {
+      const ack = miamResult.message.data.ack;
+      decodeResult.decoded = true;
+      decodeResult.formatted.description = 'MIAM Acknowledgement';
+      const tail = (ack.tail ?? '').replace(/\./g, '').trim();
+      if (tail) {
+        ResultFormatter.tail(decodeResult, tail);
+      }
+      ResultFormatter.sequenceResponse(decodeResult, ack.msgAckNum);
+      if (ack.result !== 0) {
+        // libacars names: 1 nack, 2 time_expiry, 3 peer_abort, 4 local_abort.
+        const names = [
+          'ack',
+          'nack',
+          'time_expiry',
+          'peer_abort',
+          'local_abort',
+        ];
+        ResultFormatter.unknown(
+          decodeResult,
+          `result=${names[ack.result] ?? ack.result}`,
+        );
+      }
+      if (!miamResult.message.data.complete) {
+        // The header announces more bytes than were received.
+        ResultFormatter.unknown(decodeResult, 'incomplete');
+      }
+      this.setDecodeLevel(decodeResult, true);
+      return decodeResult;
+    }
     if (
       miamResult.decoded &&
       miamResult.message.data &&
@@ -55,7 +85,9 @@ export class Label_MA extends DecoderPlugin {
         );
 
         if (decoded.decoded) {
-          // decodeResult.decoder.decodeLevel = decoded.decoder.decodeLevel;
+          // The envelope is fully read; the result is only as complete as
+          // the message inside it.
+          decodeResult.decoder.decodeLevel = decoded.decoder.decodeLevel;
           decodeResult.raw = { ...decodeResult.raw, ...decoded.raw };
           decodeResult.formatted.items.push(...decoded.formatted.items);
           decodeResult.remaining = decoded.remaining;

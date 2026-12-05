@@ -2,6 +2,7 @@ import { DateTimeUtils } from '../DateTimeUtils';
 import { DecoderPlugin } from '../DecoderPlugin';
 import { DecodeResult, Message, Options } from '../DecoderPluginInterface';
 import { Waypoint } from '../types/waypoint';
+import { CoordinateUtils } from '../utils/coordinate_utils';
 import { ResultFormatter } from '../utils/result_formatter';
 
 export class Label_10_Slash extends DecoderPlugin {
@@ -31,13 +32,13 @@ export class Label_10_Slash extends DecoderPlugin {
       return decodeResult;
     }
 
-    const lat = parts[1];
-    const lon = parts[2];
-    const position = {
-      latitude: (lat[0] === 'N' ? 1 : -1) * Number(lat.substring(1)),
-      longitude: (lon[0] === 'E' ? 1 : -1) * Number(lon.substring(1)),
-    };
-    ResultFormatter.position(decodeResult, position);
+    // DD.MMm / DDD.MMm: degrees, then minutes and tenths after the point
+    // ('N44.494' is 44 degrees 49.4 minutes), not decimal degrees.
+    const latitude = Label_10_Slash.decimalMinutes(parts[1], 'NS', 2);
+    const longitude = Label_10_Slash.decimalMinutes(parts[2], 'EW', 3);
+    if (latitude !== undefined && longitude !== undefined) {
+      ResultFormatter.position(decodeResult, { latitude, longitude });
+    }
     ResultFormatter.heading(decodeResult, Number(parts[5]));
     ResultFormatter.altitude(decodeResult, 100 * Number(parts[6]));
     ResultFormatter.arrivalAirport(decodeResult, parts[7]);
@@ -73,5 +74,23 @@ export class Label_10_Slash extends DecoderPlugin {
     decodeResult.decoded = true;
     decodeResult.decoder.decodeLevel = 'partial';
     return decodeResult;
+  }
+
+  private static decimalMinutes(
+    field: string,
+    hemispheres: string,
+    degreeDigits: number,
+  ): number | undefined {
+    const match = new RegExp(
+      `^([${hemispheres}])(\\d{${degreeDigits}})\\.(\\d{3})$`,
+    ).exec(field);
+    if (!match || Number(match[3]) >= 600) {
+      return undefined;
+    }
+    const value = Number(match[2]) * 100 + Number(match[3]) / 10;
+    return (
+      CoordinateUtils.getDirection(match[1]) *
+      CoordinateUtils.decimalMinutesToDecimalDegrees(value)
+    );
   }
 }

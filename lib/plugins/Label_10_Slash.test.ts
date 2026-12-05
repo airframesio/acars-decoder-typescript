@@ -1,3 +1,4 @@
+import { beforeEach, describe, expect, test } from '@jest/globals';
 import { MessageDecoder } from '../MessageDecoder';
 import { Label_10_Slash } from './Label_10_Slash';
 
@@ -29,7 +30,7 @@ describe('Label_10_Slash', () => {
     expect(decodeResult.decoder.decodeLevel).toBe('partial');
     expect(decodeResult.formatted.items.length).toBe(6);
     expect(decodeResult.formatted.items[0].label).toBe('Aircraft Position');
-    expect(decodeResult.formatted.items[0].value).toBe('39.182 N, 77.217 W');
+    expect(decodeResult.formatted.items[0].value).toBe('39.303 N, 77.362 W');
     expect(decodeResult.formatted.items[1].label).toBe('Heading');
     expect(decodeResult.formatted.items[1].value).toBe('180');
     expect(decodeResult.formatted.items[2].label).toBe('Altitude');
@@ -56,7 +57,7 @@ describe('Label_10_Slash', () => {
     expect(decodeResult.decoder.decodeLevel).toBe('partial');
     expect(decodeResult.formatted.items.length).toBe(7);
     expect(decodeResult.formatted.items[0].label).toBe('Aircraft Position');
-    expect(decodeResult.formatted.items[0].value).toBe('39.019 N, 78.468 W');
+    expect(decodeResult.formatted.items[0].value).toBe('39.032 N, 78.780 W');
     expect(decodeResult.formatted.items[1].label).toBe('Heading');
     expect(decodeResult.formatted.items[1].value).toBe('246');
     expect(decodeResult.formatted.items[2].label).toBe('Altitude');
@@ -74,6 +75,30 @@ describe('Label_10_Slash', () => {
     expect(decodeResult.formatted.items[6].label).toBe('Origin');
     expect(decodeResult.formatted.items[6].value).toBe('KTEB');
     expect(decodeResult.remaining.text).toBe('10/0.83/0073/00018/');
+  });
+
+  test('reads the position as degrees and decimal minutes', () => {
+    // N770MW, 2026-12-03 21:36:50 UTC. ADS-B for the same aircraft at
+    // 21:36:50 was 44.86155, -93.41943 at 43000 ft: 44 deg 51.7 min,
+    // 93 deg 25.2 min, not 44.517, -93.252 (21.9 nm away).
+    message.text =
+      '/N44.517/W093.252/10/0.78/335/430/KRRT/2214/0036/00016/KRRT /-----/----/-----/----/';
+    const decodeResult = plugin.decode(message);
+
+    expect(decodeResult.decoded).toBe(true);
+    expect(decodeResult.raw.position.latitude).toBeCloseTo(44.86167, 5);
+    expect(decodeResult.raw.position.longitude).toBeCloseTo(-93.42, 5);
+    expect(decodeResult.formatted.items[0].value).toBe('44.862 N, 93.420 W');
+    expect(decodeResult.raw.altitude).toBe(43000);
+  });
+
+  test('publishes no position when the minutes are out of range', () => {
+    message.text =
+      '/N44.617/W093.252/10/0.78/335/430/KRRT/2214/0036/00016/KRRT /-----/----/-----/----/';
+    const decodeResult = plugin.decode(message);
+
+    expect(decodeResult.decoded).toBe(true);
+    expect(decodeResult.raw.position).toBeUndefined();
   });
 
   test('decodes Label 10 Preamble / <invalid>', () => {
