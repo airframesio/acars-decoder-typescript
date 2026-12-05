@@ -43,6 +43,9 @@ All notable changes to this project will be documented in this file.
 
 ### Changed
 
+- `GAF_350` tables: the uplink `_` (one position per table) is now read, so GAF A350
+  uplinks that use it (such as `ISSUED AT DATE_TIME: 29-07-26_19:56 UTC`) decode in full
+  instead of not at all. No other position changes.
 - `Label_H1_Airbus_ACMS`: a CC date sent with its year (`DDMMYY`, Brussels Airlines) is read
   as a date instead of a clock, and the flight number is the field after the airports, not the
   last field (TAP and Brussels add fields after it). The CC line and the C0, C1 and CE lines
