@@ -13,6 +13,26 @@ export class Label_SQ extends DecoderPlugin {
   decode(message: Message, options: Options = {}): DecodeResult {
     const decodeResult = this.initResult(message, 'Ground Station Squitter');
 
+    // Older versions still expose the recognized header, without claiming
+    // their unresolved station/status body is a complete version-2 decode.
+    const older = message.text.match(/^0([01])X([AS])/);
+    if (older) {
+      decodeResult.raw.preamble = message.text.slice(0, 4);
+      decodeResult.raw.version = Number(older[1]);
+      decodeResult.raw.network = older[2];
+      decodeResult.formatted.items.push(
+        {
+          type: 'network',
+          code: 'NETT',
+          label: 'Network',
+          value: older[2] === 'A' ? 'ARINC' : 'SITA',
+        },
+        { type: 'version', code: 'VER', label: 'Version', value: older[1] },
+      );
+      decodeResult.remaining.text = message.text.slice(4) || message.text;
+      this.setDecodeLevel(decodeResult, true, 'partial');
+      return decodeResult;
+    }
     // Station positions are DDMM / DDDMM, not hundredths of a degree.
     // Keep the fixed widths: the digit before DDMM is the station number.
     const match = message.text.match(

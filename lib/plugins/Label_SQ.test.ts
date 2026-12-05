@@ -65,3 +65,18 @@ test('dispatches real squitters through MessageDecoder', () => {
   expect(r.decoder.name).toBe('label-sq');
   expect(r.raw.groundStation.coordinates.longitude).toBeCloseTo(144.85);
 });
+
+test.each([
+  ['01XAPERYPPH1ARINC', 1, 'A'],
+  ['00XS', 0, 'S'],
+])(
+  'preserves legacy header metadata without a false full decode: %s',
+  (text, version, network) => {
+    const r = decode(String(text));
+    expect(r.raw.version).toBe(version);
+    expect(r.raw.network).toBe(network);
+    expect(r.decoder.decodeLevel).toBe('partial');
+    expect(r.remaining.text).toBeTruthy();
+    expect(r.raw.groundStation).toBeUndefined();
+  },
+);
