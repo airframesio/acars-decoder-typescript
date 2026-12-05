@@ -52,6 +52,21 @@ describe('Label 16 AUTPOS', () => {
     expect(decodeResult.raw.altitude).toBe(15728);
   });
 
+  test.each([
+    ['SAT', '/SAT 0***\r\n/WND ******/TAT ****/TAS ****/CRZ ***'],
+    ['SAT', '/SAT *-05\r\n/WND ******/TAT ****/TAS ****/CRZ ***'],
+    ['WND', '/SAT ****\r\n/WND 1**2**/TAT ****/TAS ****/CRZ ***'],
+    ['TAT', '/SAT ****\r\n/WND ******/TAT 0***/TAS ****/CRZ ***'],
+    ['TAS', '/SAT ****\r\n/WND ******/TAT ****/TAS 1***/CRZ ***'],
+    ['CRZ', '/SAT ****\r\n/WND ******/TAT ****/TAS ****/CRZ 1**'],
+    ['every', '/SAT 0***\r\n/WND 1**2**/TAT 0***/TAS 1***/CRZ 1**'],
+  ])('a partly masked %s field keeps /ALT in feet', (_, airData) => {
+    message.text = `010798/AUTPOS/LLD N441547 W0931232\r\n/ALT 15728${airData}\r\n/FOB 026600\r\n/DAT 261202/TIM 002557`;
+    const decodeResult = plugin.decode(message);
+    expect(decodeResult.decoded).toBe(true);
+    expect(decodeResult.raw.altitude).toBe(15728);
+  });
+
   test('matches all values', () => {
     message.text =
       '289142/AUTPOS/LLD N395538 W0753341 \r\n/ALT 35000/SAT -057\r\n/WND 239065/TAT -027/TAS 476/CRZ 836\r\n/FOB 107600\r\n/DAT 260228/TIM 132714';
