@@ -42,11 +42,44 @@ describe('Label H1 Airbus ACMS reports', () => {
       part: 1,
       parts: 1,
     });
-    // The TB field and REP counters are kept, then the whole body.
-    expect(result.remaining.text).toBe(
-      'TB000000,00,00,1/CCG-EUYN,NOV30,204904,EGLL,EHAM,0048/C0TIA050BA210101/' +
-        'C171,16001,8100,50,0011,0,1100,48,X/CE0093,08359,250,439,6295,324,I21A21',
+    // C0, C1 and CE are read too; only the TB field and REP counters are left.
+    expect(result.raw.dmu_unit).toEqual({
+      vendor: 'Teledyne',
+      engine: 'IAE V2500',
+      software: 'A050BA210101',
+    });
+    expect(result.raw.flight_phase).toBe('71');
+    expect(result.raw.report_counter).toEqual({
+      counter: 160,
+      previous_report: '01',
+    });
+    expect(result.raw.trigger_code).toBe('8100');
+    expect(result.raw.pack_flow).toEqual(['50', '48']);
+    expect(result.raw.bleed_valves_open).toEqual([
+      'engine 1 pressure regulating',
+      'engine 1 high pressure',
+      'engine 2 high pressure',
+      'engine 2 pressure regulating',
+    ]);
+    expect(result.raw.crossfeed_open).toBe(false);
+    expect(result.raw.apu_bleed_open).toBeUndefined();
+    expect(result.raw.total_air_temperature).toBe(9.3);
+    expect(result.raw.altitude).toBe(8359);
+    expect(result.raw.calibrated_airspeed).toBe(250);
+    expect(result.raw.mach).toBe(0.439);
+    expect(result.raw.gross_weight).toBe(62950);
+    expect(result.raw.center_of_gravity).toBe(32.4);
+    expect(result.raw.dmu_software).toBe('I21A21');
+    const item = (code: string) =>
+      result.formatted.items.find((i) => i.code === code)?.value;
+    expect(item('PH')).toBe('Final approach');
+    expect(item('CODE')).toBe(
+      '8100 Requested from the ground (uplink), sent at once',
     );
+    expect(item('PACK')).toBe('0.50 kg/s / 0.48 kg/s');
+    expect(item('GWT')).toBe('62950 kg');
+    expect(item('DMUSW')).toBe('I21A21 (IAE V2500 engines)');
+    expect(result.remaining.text).toBe('TB000000,00,00,1');
   });
 
   test('reads the A350 H01 date and time as an absolute time', () => {
@@ -346,5 +379,155 @@ describe('Label H1 Airbus ACMS reports', () => {
   test('does not read the slashed form when the report numbers differ', () => {
     const text = 'A01/A32002,1,1/CCN112US,NOV30,231533,KSAT,KPHX,2252/';
     expect(plugin.decode({ label: 'H1', text }).decoded).toBe(false);
+  });
+});
+
+describe('Label H1 Airbus ACMS report header lines', () => {
+  let plugin: Label_H1_Airbus_ACMS;
+  const item = (
+    result: ReturnType<Label_H1_Airbus_ACMS['decode']>,
+    code: string,
+  ) => result.formatted.items.find((i) => i.code === code)?.value;
+
+  beforeEach(() => {
+    plugin = new Label_H1_Airbus_ACMS(new MessageDecoder());
+  });
+
+  test('names the trigger of a load report: red level hard landing with bounce', () => {
+    // A321neo G-TNEJ landing at Heathrow, first block of two
+    const text =
+      'A321,123841,1,2,TB000000/REP015,85,02,1/CCG-TNEJ,NOV22,090605,HECA,EGLL,0399/' +
+      'C0TFC050BA040101/C107,66301,4510,66,0011,0,1100,66,X/' +
+      'CE0090,00178,151,229,7466,258,F22A04/EC59D392,03379,06,0200,2199/EE59D394,03';
+    const result = plugin.decode({ label: 'H1', text });
+
+    expect(result.raw.trigger_code).toBe('4510');
+    expect(item(result, 'CODE')).toBe(
+      '4510 Red level hard landing with bounce',
+    );
+    expect(item(result, 'PH')).toBe('Descent');
+    expect(result.raw.report_counter).toEqual({
+      counter: 663,
+      previous_report: '01',
+    });
+    expect(result.raw.dmu_unit).toEqual({
+      vendor: 'Teledyne',
+      engine: 'CFM LEAP-1A',
+      software: 'C050BA040101',
+    });
+    expect(item(result, 'DMUSW')).toBe('F22A04 (CFM LEAP-1A engines)');
+    expect(result.raw.gross_weight).toBe(74660);
+    expect(result.raw.altitude).toBe(178);
+    // the engine lines are not read here
+    expect(result.remaining.text).toBe(
+      'TB000000,85,02,1/EC59D392,03379,06,0200,2199/EE59D394,03',
+    );
+  });
+
+  test('reads pounds, and a code no table names', () => {
+    // A321neo N550DN, set to pounds
+    const text =
+      'A321,041826,1,1,TB000000/REP015,84,02,4/CCN550DN,NOV29,145505,KMCO,KBOS,1901/' +
+      'C0TWP04005030002/C107,23002,7000,14,0X11,0,11X0,14,X/' +
+      'CE0113,-0016,133,199,1606,292,W52503';
+    const result = plugin.decode({ label: 'H1', text });
+
+    expect(item(result, 'CODE')).toBe(
+      '7000 Normal landing (sent after every landing)',
+    );
+    expect(item(result, 'GWT')).toBe('160600 lb');
+    expect(item(result, 'PACK')).toBe('14 (unscaled) / 14 (unscaled)');
+    expect(result.raw.altitude).toBe(-16);
+    // a valve position sent as X: the bleed digits are kept as sent
+    expect(result.raw.bleed_valves_open).toBeUndefined();
+    expect(result.remaining.text).toBe('TB000000,84,02,4/BLEED 0X11,11X0');
+    expect(item(result, 'DMUSW')).toBe(
+      'W52503 (Pratt & Whitney PW1100G engines)',
+    );
+  });
+
+  test('marks a tentative trigger reading and a unit that keeps no count', () => {
+    const text =
+      'A15/A32015,1,1/CCN126UW,NOV29,042333,KDFW,KMSN,1641/' +
+      'C108,00000,9900,12,0010,0,0100,12,X/CE0097,00973,102,157,1320,294,C32041/';
+    const result = plugin.decode({ label: 'H1', text });
+
+    expect(item(result, 'CODE')).toBe(
+      '9900 Landing (operator-programmed) (tentative)',
+    );
+    expect(result.raw.report_counter).toBeUndefined();
+    expect(item(result, 'PH')).toBe('Landing roll');
+    expect(item(result, 'BLEED')).toBe(
+      'engine 1 pressure regulating, engine 2 pressure regulating',
+    );
+  });
+
+  test('leaves an unknown trigger code as sent', () => {
+    const text =
+      'A320,064890,1,1,TB000000/REP047,00,00,1/CCG-EZRY,DEC01,094824,LFPG,EGPH,0087/' +
+      'C102,12301,5000,13,0111,0,0000,06,0/CE0068,-0031,---,---,6386,320,C51011';
+    const result = plugin.decode({ label: 'H1', text });
+
+    // REP047 is not a standard report, so 5000 has no meaning here
+    expect(item(result, 'CODE')).toBe('5000 (not identified)');
+    expect(result.raw.cas).toBeUndefined();
+    expect(result.raw.calibrated_airspeed).toBeUndefined();
+    expect(result.raw.apu_bleed_open).toBe(false);
+  });
+
+  test('reads a CC date sent as DDMMYY, and the flight before extra fields', () => {
+    // Brussels Airlines: date with year, then a field after the flight
+    const text =
+      'A320,025002,1,1,TB000000/REP950,00,00,1/CCOO-SNE,301126,054055,ESSA,EBBR,0007,1/' +
+      'C0TCF060BL100006/C1050505,044948,052817,223148/C2000000,044256,044837,044826/';
+    const result = plugin.decode({ label: 'H1', text });
+
+    expect(result.raw.tail).toBe('OO-SNE');
+    expect(result.raw.day).toBe(30);
+    expect(result.raw.month).toBe(11);
+    expect(result.raw.year).toBe(2026);
+    expect(result.raw.message_timestamp).toBe(5 * 3600 + 40 * 60 + 55);
+    expect(result.raw.departure_icao).toBe('ESSA');
+    expect(result.raw.arrival_icao).toBe('EBBR');
+    expect(result.raw.flight_number).toBe('0007');
+    // the field after the flight and the airline's own lines stay unread
+    expect(result.remaining.text).toBe(
+      'TB000000,00,00,1/1/C1050505,044948,052817,223148/C2000000,044256,044837,044826/',
+    );
+  });
+
+  test('takes the flight that follows the airports', () => {
+    // TAP: received as flight TP0932
+    const text =
+      'A78/A32078,1,1/C1CS-TNX,NOV24,154617,LPPT,LSZH,0932,10/C2101,61470,354,0349,7800/';
+    const result = plugin.decode({ label: 'H1', text });
+
+    expect(result.raw.tail).toBe('CS-TNX');
+    expect(result.raw.flight_number).toBe('0932');
+  });
+
+  test('keeps the fields before a flight read as the last field', () => {
+    // the airports do not read, so the flight is taken from the end
+    const text =
+      'A320,017838,1,1,TB000000/REP021,00,00,4/CCN385FR,NOV29,KSFO,KORKOR,4402/' +
+      'CE0097,00973,102,157,2800,294,C32041/';
+    const result = plugin.decode({ label: 'H1', text });
+
+    expect(result.raw.flight_number).toBe('4402');
+    expect(result.raw.departure_icao).toBeUndefined();
+    expect(result.raw.gross_weight).toBeUndefined();
+    expect(result.remaining.text).toBe('TB000000,00,00,4/KSFO,KORKOR/GW 2800');
+  });
+
+  test('reads a CC line without a clock', () => {
+    // Frontier: date, then the airports
+    const text =
+      'A320,017838,1,1,TB000000/REP021,00,00,4/CCN385FR,NOV29,KSFO,KLAS,4402/C10062,1,11,11/';
+    const result = plugin.decode({ label: 'H1', text });
+
+    expect(result.raw.departure_icao).toBe('KSFO');
+    expect(result.raw.arrival_icao).toBe('KLAS');
+    expect(result.raw.flight_number).toBe('4402');
+    expect(result.raw.message_timestamp).toBeUndefined();
   });
 });

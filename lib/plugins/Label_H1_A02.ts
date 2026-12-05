@@ -1,5 +1,11 @@
 import { DecoderPlugin } from '../DecoderPlugin';
 import { DecodeResult, Message, Options } from '../DecoderPluginInterface';
+import {
+  dmuCodeItems,
+  DmuMassUnit,
+  dmuMassUnit,
+  parseDmuC1,
+} from '../utils/airbus_dmu';
 import { CoordinateUtils } from '../utils/coordinate_utils';
 import { ResultFormatter } from '../utils/result_formatter';
 
@@ -296,10 +302,6 @@ const GROUPS: Group[] = [
   },
 ];
 
-// unit configuration (C1 field 4): gross weight and fuel flow units
-const POUNDS = ['09', '11'];
-const KILOGRAMS = ['42', '45', '46'];
-
 const NOT_AVAILABLE = /^[X-]+$/;
 const NUMBER = /^[N-]?\d+$/;
 const BLOCK = /^(CC|C1|CE|CN|EC|EE|N1|N2|S1|S2|T1|T2|V[1-8]|X[1-7])(.*)$/;
@@ -374,7 +376,9 @@ export class Label_H1_A02 extends DecoderPlugin {
     );
 
     this.flight(decodeResult, blocks['CC']);
-    const config = this.codes(decodeResult, blocks['C1']);
+    // Gross weight and fuel flow units follow from the gross weight value (CE field 5).
+    const unit = dmuMassUnit(blocks['CE']?.[4] ?? '');
+    unknown.push(...this.codes(decodeResult, blocks['C1'], unit));
     const iae = blocks['CE']?.[6]?.startsWith('I') ?? false;
 
     for (const group of GROUPS) {
@@ -403,7 +407,7 @@ export class Label_H1_A02 extends DecoderPlugin {
           continue;
         }
         if (field.key === 'gross_weight' || field.key === 'fuel_flow') {
-          this.unitField(decodeResult, field, values, config);
+          this.unitField(decodeResult, field, values, unit);
         } else if (field.key === 'longitude' || field.key === 'latitude') {
           // the pair of position fields is shown once, as a position
           if (field.key === 'latitude')
@@ -451,63 +455,16 @@ export class Label_H1_A02 extends DecoderPlugin {
     if (flight) ResultFormatter.flightNumber(decodeResult, flight);
   }
 
-  /** C1: flight phase, CNT, trigger code, unit configuration, bleed and APU flags */
+  /** C1: flight phase, report counter, trigger, pack flows, bleed and APU valves */
   private codes(
     decodeResult: DecodeResult,
     c1: string[] | undefined,
-  ): string | undefined {
-    if (!c1) return undefined;
-    const [phase, cnt, code, config, ...bleed] = c1;
-    if (phase)
-      ResultFormatter.raw(
-        decodeResult,
-        'flight_phase',
-        'PH',
-        'Flight Phase (PH)',
-        phase,
-      );
-    // constant on unrelated aircraft, so not the report counter it is documented as
-    if (cnt)
-      ResultFormatter.raw(
-        decodeResult,
-        'cnt',
-        'CNT',
-        'CNT (not a report counter)',
-        cnt,
-      );
-    if (code)
-      ResultFormatter.raw(
-        decodeResult,
-        'trigger_code',
-        'CODE',
-        'Report Trigger Code',
-        code,
-      );
-    if (config) {
-      const units = POUNDS.includes(config)
-        ? 'pounds'
-        : KILOGRAMS.includes(config)
-          ? 'kilograms'
-          : 'units not sent';
-      ResultFormatter.raw(
-        decodeResult,
-        'unit_config',
-        'UNITS',
-        'Unit Configuration',
-        `${config} (${units})`,
-        config,
-      );
-    }
-    if (bleed.length > 0) {
-      ResultFormatter.raw(
-        decodeResult,
-        'bleed_apu',
-        'BLEED',
-        'Bleed Status and APU',
-        bleed.join(','),
-      );
-    }
-    return config;
+    unit: DmuMassUnit | undefined,
+  ): string[] {
+    if (!c1) return [];
+    const codes = parseDmuC1(`C1${c1.join(',')}`, '02');
+    if (!codes) return [`C1${c1.join(',')}`];
+    return dmuCodeItems(decodeResult, codes, unit);
   }
 
   private field(decodeResult: DecodeResult, field: Field, values: string[]) {
@@ -534,25 +491,26 @@ export class Label_H1_A02 extends DecoderPlugin {
   }
 
   /**
-   * Gross weight (x100 lb or x10 kg) and fuel flow per engine (x10 lb/h or x1 kg/h): the unit
-   * configuration picks the units. Without a known one the values are shown as sent.
+   * Gross weight (x100 lb or x10 kg) and fuel flow per engine (x10 lb/h or x1 kg/h), in the
+   * unit the gross weight value shows. Without one the values are shown as sent.
    */
   private unitField(
     decodeResult: DecodeResult,
     field: Field,
     values: string[],
-    config: string | undefined,
+    unit: DmuMassUnit | undefined,
   ) {
     const weight = field.key === 'gross_weight';
-    const scale: Scale | undefined = POUNDS.includes(config ?? '')
-      ? weight
-        ? { multiplier: 100, decimals: 0, unit: ' lb' }
-        : { multiplier: 10, decimals: 0, unit: ' lb/h' }
-      : KILOGRAMS.includes(config ?? '')
+    const scale: Scale | undefined =
+      unit === 'lb'
         ? weight
-          ? { multiplier: 10, decimals: 0, unit: ' kg' }
-          : { decimals: 0, unit: ' kg/h' }
-        : undefined;
+          ? { multiplier: 100, decimals: 0, unit: ' lb' }
+          : { multiplier: 10, decimals: 0, unit: ' lb/h' }
+        : unit === 'kg'
+          ? weight
+            ? { multiplier: 10, decimals: 0, unit: ' kg' }
+            : { decimals: 0, unit: ' kg/h' }
+          : undefined;
     if (scale) {
       this.field(decodeResult, { ...field, scale }, values);
     } else {
@@ -560,7 +518,7 @@ export class Label_H1_A02 extends DecoderPlugin {
         decodeResult,
         {
           ...field,
-          label: `${field.label} (unscaled, unit configuration not sent)`,
+          label: `${field.label} (unscaled, unit not known)`,
         },
         values,
       );
