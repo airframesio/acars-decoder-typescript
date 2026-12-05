@@ -1,41 +1,4 @@
-import { DecoderPlugin } from '../DecoderPlugin';
-import { DecodeResult, Message, Options } from '../DecoderPluginInterface';
-import {
-  dmuCodeItems,
-  DmuMassUnit,
-  dmuMassUnit,
-  parseDmuC1,
-} from '../utils/airbus_dmu';
-import { CoordinateUtils } from '../utils/coordinate_utils';
-import { ResultFormatter } from '../utils/result_formatter';
-
-/**
- * A field of an A02 block. `scale` is given only where the scaling is settled; every other
- * value is shown as sent, and `unscaled` marks the ones whose scaling is still open so they are
- * not read as finished numbers.
- */
-interface Field {
-  key: string;
-  label: string;
-  scale?: Scale;
-  unscaled?: true;
-  /** a raw field with a single value (altitude, mach, gross weight): keep the first block's */
-  first?: true;
-}
-
-interface Scale {
-  divisor?: number;
-  multiplier?: number;
-  decimals: number;
-  unit: string;
-}
-
-interface Group {
-  blocks: string[];
-  /** blocks laid out for CFM engines only; IAE engines send them in another layout */
-  cfm?: true;
-  fields: Field[];
-}
+import { AcmsLegacyReport, Field, Group } from './AcmsLegacyReport';
 
 const tenths = (unit: string) => ({ divisor: 10, decimals: 1, unit });
 const whole = (unit: string) => ({ divisor: 1, decimals: 0, unit });
@@ -55,7 +18,7 @@ const VIBRATION: Field[] = [
   },
 ];
 
-const GROUPS: Group[] = [
+export const A02_GROUPS: Group[] = [
   {
     blocks: ['CE', 'CN'],
     fields: [
@@ -302,262 +265,27 @@ const GROUPS: Group[] = [
   },
 ];
 
-const NOT_AVAILABLE = /^[X-]+$/;
-const NUMBER = /^[N-]?\d+$/;
 const BLOCK = /^(CC|C1|CE|CN|EC|EE|N1|N2|S1|S2|T1|T2|V[1-8]|X[1-7])(.*)$/;
 
-const signed = (value: string) =>
-  /^[N-]/.test(value) ? -Number(value.slice(1)) : Number(value);
-
 /**
- * Airbus ACMS cruise performance report <02> (A02), sent on H1 by A319, A320 and A321s
- * (AMM 31-37-73). A header, then `/`-separated blocks: CC flight, C1 report codes, CE/CN air
- * data, and per-engine pairs EC/EE, N1/N2, S1/S2, T1/T2, V1-V8, then aircraft X1-X7. The engine
- * blocks follow the CFMI Advanced EVMU layout; aircraft with IAE engines send them in another
- * layout, shown as sent. Field names and order follow the AMM, checked against 11 reports from
- * at least 7 operators; a value is scaled only where its scaling is settled, and every other
- * value is shown as sent.
+ * Airbus ACMS cruise performance report <02> (A02), sent on H1 by A319, A320
+ * and A321s. Header, then `/`-separated blocks: CC flight, C1 report codes,
+ * CE/CN air data, per-engine pairs EC/EE, N1/N2, S1/S2, T1/T2, V1-V8, then
+ * aircraft X1-X7. The engine blocks follow the CFMI Advanced EVMU layout;
+ * aircraft with IAE engines send them in another layout, shown as sent.
  */
-export class Label_H1_A02 extends DecoderPlugin {
+export class Label_H1_A02 extends AcmsLegacyReport {
   name = 'label-h1-a02';
+
+  protected reportNumber = '02';
+  protected description = 'Cruise Performance Report';
+  protected blockRegex = BLOCK;
+  protected groups = A02_GROUPS;
 
   qualifiers() {
     return {
       labels: ['H1'],
       preambles: ['A02/A'],
     };
-  }
-
-  decode(message: Message, options: Options = {}): DecodeResult {
-    const decodeResult = this.initResult(message, 'Cruise Performance Report');
-
-    const text = message.text.replace(/\r?\n/g, '');
-    const parts = text.split('/');
-    // A02/A31902,1,1: aircraft type, report number again, page and pages
-    const header = parts[1]?.match(/^A(\d{3})02,(\d+),(\d+)$/);
-    if (parts[0] !== 'A02' || !header) {
-      return this.failUnknown(decodeResult, message.text, options);
-    }
-
-    // a complete report ends with '/'; a copy of the first block alone is cut short
-    const cut = !text.endsWith('/');
-    const blocks: Record<string, string[]> = {};
-    const unknown: string[] = [];
-    parts.slice(2).forEach((part, i, all) => {
-      if (part === '') return;
-      const m = part.match(BLOCK);
-      // a block sent twice keeps its first copy
-      if (!m || (cut && i === all.length - 1) || blocks[m[1]]) {
-        unknown.push(part);
-        return;
-      }
-      const fields = m[2].split(',');
-      if (fields[fields.length - 1] === '') fields.pop();
-      blocks[m[1]] = fields;
-    });
-    if (Object.keys(blocks).length === 0 && unknown.length === 0) {
-      return this.failUnknown(decodeResult, message.text, options);
-    }
-
-    ResultFormatter.raw(
-      decodeResult,
-      'aircraft_type',
-      'ACTYPE',
-      'Aircraft Type',
-      `A${header[1]}`,
-    );
-    ResultFormatter.raw(
-      decodeResult,
-      'page',
-      'PAGE',
-      'Page',
-      `${header[2]} of ${header[3]}`,
-      Number(header[2]),
-    );
-
-    this.flight(decodeResult, blocks['CC']);
-    // Gross weight and fuel flow units follow from the gross weight value (CE field 5).
-    const unit = dmuMassUnit(blocks['CE']?.[4] ?? '');
-    unknown.push(...this.codes(decodeResult, blocks['C1'], unit));
-    const iae = blocks['CE']?.[6]?.startsWith('I') ?? false;
-
-    for (const group of GROUPS) {
-      const present = group.blocks.filter((b) => blocks[b]);
-      if (present.length === 0) continue;
-      if (group.cfm && iae) {
-        for (const b of present) {
-          ResultFormatter.raw(
-            decodeResult,
-            `iae_${b.toLowerCase()}`,
-            b,
-            `${b} (IAE layout, unscaled)`,
-            blocks[b].join(','),
-          );
-        }
-        continue;
-      }
-      const width = Math.max(...present.map((b) => blocks[b].length));
-      for (let i = 0; i < width; i++) {
-        const field = group.fields[i];
-        const values = present
-          .map((b) => blocks[b][i])
-          .filter((v) => v !== undefined);
-        if (!field) {
-          unknown.push(values.join(','));
-          continue;
-        }
-        if (field.key === 'gross_weight' || field.key === 'fuel_flow') {
-          this.unitField(decodeResult, field, values, unit);
-        } else if (field.key === 'longitude' || field.key === 'latitude') {
-          // the pair of position fields is shown once, as a position
-          if (field.key === 'latitude')
-            this.position(decodeResult, present, blocks);
-        } else {
-          this.field(decodeResult, field, values);
-        }
-      }
-    }
-
-    if (unknown.length > 0)
-      ResultFormatter.unknownArr(decodeResult, unknown, '/');
-    this.setDecodeLevel(decodeResult, true);
-    return decodeResult;
-  }
-
-  private flight(decodeResult: DecodeResult, cc: string[] | undefined) {
-    if (!cc) return;
-    // registration (some send it after a '.'), date (no year), time, origin, destination, flight
-    const [registration, date, time, origin, destination, flight] = cc;
-    if (registration)
-      ResultFormatter.tail(decodeResult, registration.replace(/^\.+/, ''));
-    if (date)
-      ResultFormatter.raw(
-        decodeResult,
-        'report_date',
-        'DATE',
-        'Report Date',
-        date,
-      );
-    if (time && /^([01]\d|2[0-3])[0-5]\d[0-5]\d$/.test(time)) {
-      ResultFormatter.raw(
-        decodeResult,
-        'report_time',
-        'TIME',
-        'Report Time',
-        `${time.slice(0, 2)}:${time.slice(2, 4)}:${time.slice(4, 6)}`,
-        time,
-      );
-    } else if (time) {
-      ResultFormatter.unknown(decodeResult, time, '/');
-    }
-    if (origin) ResultFormatter.departureAirport(decodeResult, origin);
-    if (destination) ResultFormatter.arrivalAirport(decodeResult, destination);
-    if (flight) ResultFormatter.flightNumber(decodeResult, flight);
-  }
-
-  /** C1: flight phase, report counter, trigger, pack flows, bleed and APU valves */
-  private codes(
-    decodeResult: DecodeResult,
-    c1: string[] | undefined,
-    unit: DmuMassUnit | undefined,
-  ): string[] {
-    if (!c1) return [];
-    const codes = parseDmuC1(`C1${c1.join(',')}`, '02');
-    if (!codes) return [`C1${c1.join(',')}`];
-    return dmuCodeItems(decodeResult, codes, unit);
-  }
-
-  private field(decodeResult: DecodeResult, field: Field, values: string[]) {
-    const shown = values.map((v) => this.value(v, field));
-    ResultFormatter.raw(
-      decodeResult,
-      field.key,
-      field.key.toUpperCase(),
-      field.unscaled ? `${field.label} (unscaled)` : field.label,
-      shown.map((s) => s.text).join(' / '),
-      shown.length === 1 || field.first
-        ? shown[0].value
-        : shown.map((s) => s.value),
-    );
-  }
-
-  private value(value: string, field: Field): { text: string; value: unknown } {
-    if (NOT_AVAILABLE.test(value))
-      return { text: 'not available', value: undefined };
-    const scale = field.scale;
-    if (!scale || !NUMBER.test(value)) return { text: value, value };
-    const n = (signed(value) * (scale.multiplier ?? 1)) / (scale.divisor ?? 1);
-    return { text: `${n.toFixed(scale.decimals)}${scale.unit}`, value: n };
-  }
-
-  /**
-   * Gross weight (x100 lb or x10 kg) and fuel flow per engine (x10 lb/h or x1 kg/h), in the
-   * unit the gross weight value shows. Without one the values are shown as sent.
-   */
-  private unitField(
-    decodeResult: DecodeResult,
-    field: Field,
-    values: string[],
-    unit: DmuMassUnit | undefined,
-  ) {
-    const weight = field.key === 'gross_weight';
-    const scale: Scale | undefined =
-      unit === 'lb'
-        ? weight
-          ? { multiplier: 100, decimals: 0, unit: ' lb' }
-          : { multiplier: 10, decimals: 0, unit: ' lb/h' }
-        : unit === 'kg'
-          ? weight
-            ? { multiplier: 10, decimals: 0, unit: ' kg' }
-            : { decimals: 0, unit: ' kg/h' }
-          : undefined;
-    if (scale) {
-      this.field(decodeResult, { ...field, scale }, values);
-    } else {
-      this.field(
-        decodeResult,
-        {
-          ...field,
-          label: `${field.label} (unscaled, unit not known)`,
-        },
-        values,
-      );
-    }
-  }
-
-  /** X6/X7 fields 2 and 3: longitude W0822 and latitude N410, tenths of a degree */
-  private position(
-    decodeResult: DecodeResult,
-    present: string[],
-    blocks: Record<string, string[]>,
-  ) {
-    const positions = present.map((b) => {
-      const lon = blocks[b][1]?.match(/^([EW])(\d{4})$/);
-      const lat = blocks[b][2]?.match(/^([NS])(\d{3})$/);
-      if (!lon || !lat) return undefined;
-      const latitude = (lat[1] === 'S' ? -1 : 1) * (Number(lat[2]) / 10);
-      const longitude = (lon[1] === 'W' ? -1 : 1) * (Number(lon[2]) / 10);
-      if (Math.abs(latitude) > 90 || Math.abs(longitude) > 180) {
-        return undefined;
-      }
-      return { latitude, longitude };
-    });
-    if (positions.some((p) => p === undefined)) {
-      ResultFormatter.unknown(
-        decodeResult,
-        present.map((b) => `${blocks[b][1]},${blocks[b][2]}`).join(','),
-        '/',
-      );
-      return;
-    }
-    const valid = positions as { latitude: number; longitude: number }[];
-    ResultFormatter.raw(
-      decodeResult,
-      'position',
-      'POS',
-      'Aircraft Position',
-      valid.map((p) => CoordinateUtils.coordinateString(p)).join(' / '),
-      valid[0],
-    );
   }
 }
