@@ -1,7 +1,8 @@
 /**
  * Character tables for airline operations (AOC) messages: labels 1L (downlink), 3L and 4L
  * (uplink) from the Lufthansa group, Austrian, Eurowings, Air Dolomiti and the German Air Force,
- * and labels 37 (downlink) and 40 (uplink) from Southwest.
+ * labels 37 (downlink) and 40 (uplink) from Southwest, and business-aviation traffic from
+ * ARINCDirect, Satcom Direct and FDF (labels 41 and 42 uplinks, and keyed downlink reports).
  *
  * Each table set has nine tables (codes 1-9). Every table is a permutation of the set's
  * alphabet: position i holds the plain character sent as alphabet[i]. Positions not yet seen in
@@ -10,6 +11,15 @@
  *
  * Each set notes the dates it was seen in traffic. An airline that replaces its tables would
  * need the old set kept, alongside the new one, to decode older messages.
+ *
+ * Prior work: M. Smith, D. Moser, M. Strohmeier, V. Lenders and I. Martinovic, "Economy Class
+ * Crypto: Exploring Weak Cipher Usage in Avionic Communications via ACARS", Financial
+ * Cryptography and Data Security (FC 2017), LNCS 10322, pp. 285-301,
+ * https://doi.org/10.1007/978-3-319-70972-7_15. That paper described a substitution scheme of
+ * this kind (nine fixed tables picked by a key digit, in use since the mid-2000s) and was
+ * published in 2017 after the avionics vendor was notified. The tables here were recovered
+ * independently from received traffic nearly a decade later, one of many projects to have
+ * done so since.
  *
  * Generated from tables recovered from received traffic; regenerate rather than hand-edit.
  */
@@ -21,6 +31,7 @@ export const AOC_CIPHER_ALPHABETS = {
   A44: ' ()*+,-0123456789:ABCDEFGHIJKLMNOPQRSTUVWXYZ',
   B44: ' (),-./0123456789:ABCDEFGHIJKLMNOPQRSTUVWXYZ',
   C92: ' !"#$%&\'()*+,-0123456789;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~',
+  P95: ' !"#$%&\'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~',
 } as const;
 
 export interface AocCipherTableSet {
@@ -52,7 +63,8 @@ export type AocCipherFleet =
   | 'OS_OE'
   | 'GAF_319'
   | 'GAF_350'
-  | 'SWA';
+  | 'SWA'
+  | 'BIZJET';
 
 export const AOC_CIPHER_TABLE_SETS: Record<AocCipherFleet, AocCipherTableSet> =
   {
@@ -220,6 +232,27 @@ export const AOC_CIPHER_TABLE_SETS: Record<AocCipherFleet, AocCipherTableSet> =
         ':.02468ACEGIKMOQSUWY )-/13579BDFHJLNPRTVXZ(,',
         '1MDS/JQ.OWZ79LNR532-6(: ,APEFTVIKYB08H)U4CXG',
         '6LQMSR UZYVX(7:3-5KPTACB)021,894NODGJEFIHW./',
+      ],
+    },
+    /**
+     * Seen 2025-12-06 to 2026-12-04. One table per message, chosen by a two-digit key 01-09 sent in clear
+     * (00 = plain). Uplinks use the tables forward. Key 03 sends "@" and "|" alike; it reads as "@".
+     */
+    BIZJET: {
+      note: 'Business aviation datalink: ARINCDirect, Satcom Direct and FDF (labels 41 and 42 uplinks; 17, 41-44, 48, 49, 4A, 4E, 88 and 8X downlinks)',
+      alphabet: 'P95',
+      stepping: false,
+      uplinkInverse: false,
+      tables: [
+        'nd=CQz¤48pOw]@;¤ PG+SHE¤oJ|cmt?9M1¤FV5RITDl)6Uf.:q\\3Xgu!¤y*xLvZNYs,BKra_i%/¤0(W¤¤7[-¤hj¤eA¤&bk2',
+        '(uxf d/_=9F|02gW3R¤1Uyz-q6BOZ¤¤pn8¤vjS¤<e,;asbPGt5¤h.w+)EJ@]¤7?:X\\rk*T>"HQcIV4¤KYCNMDlLo[!i¤A¤m',
+        '¤L[=.(Dy2YoE-4KqOFJ@i<!¤M8)u¤wS¤H¤¤d5bs\\CB3?N¤+I7¤mVT>9 U;*vafkxZcQhR6Wn¤\'"etP/Gl,g¤1jXA0r_:]¤p',
+        ')2¤./Wc0Ew¤9yK]Ao"?-\'*:B@r8<sOi¤C|h¤T!5S4;nIXQN[ka>qj¤,b6=Hz1 J_V7xmlp+f&RuMZ3UdPLDv¤¤YG¤\\Ft(ge',
+        'QqFYV@WZe,¤v/_lM;¤HASpK.&2¤*[x: o<95w?C+¤TPzR)-OyD¤XI(¤\'EghrcNJB7>dm38bUG|0j\\¤f6tua]n4"=1iks!L¤',
+        '2<Tg¤ebd75(¤.x1pjD-KRSM,¤48 HsQG[Z*3WO\\t¤J/;EN+Xh:)Fu!¤|aq¤Vk%zC9L¤PY\'60=UiovrmB?_@I]"&lAnfywc>',
+        'L:qvA j¤R,P.kM0*3s>Q2CFXo¤¤15\\dOa¤i"8Nu;h!n[(7?Ug+/zW6reSIwtJE)Y=¤¤fcm¤&p-x9K4Z¤<]DVb¤|_BTyGlH@',
+        'J(\'?x¤gm>¤-pPnfyBi_¤\\*rD)]A<|EcUdZ :kvt¤bqY70a¤hL;Vz[¤sC@1,.Fo+u46=8R2H¤¤QXw"T/&jNlO9S5¤MGKeI3W',
+        'JRj(gHdqK%[N6LM¤D8p>0.3¤1k¤Qx@n¤s¤5/|zrET;_?Sc4CBXaeYf)Fw¤9¤O]iv:t=,UG" 2*A!\'bZWluI7m-hyo<\\+PV¤',
       ],
     },
   };
