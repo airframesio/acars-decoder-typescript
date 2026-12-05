@@ -138,7 +138,12 @@ export function parseCcFields(fields: string[]): CcBlock {
   const first = fields[0].replace(/^\.+/, '');
   const invalid: string[] = [];
 
-  if (isCcDate(first) && fields.length <= 5) {
+  // date-first layout: [date, time, origin, destination, flight]. A date in
+  // the second position means registration-first (possibly cut), even with
+  // five fields left.
+  const secondIsDate = fields[1] !== undefined && isCcDate(fields[1]);
+
+  if (isCcDate(first) && !secondIsDate && fields.length <= 5) {
     if (fields[1] !== undefined && !isCcTimeShape(fields[1])) {
       invalid.push(fields[1]);
     }
@@ -148,6 +153,8 @@ export function parseCcFields(fields: string[]): CcBlock {
     if (fields[3] !== undefined && !CC_ICAO.test(fields[3])) {
       invalid.push(fields[3]);
     }
+    // extra values beyond the recognized layout are kept, not dropped
+    for (let k = 5; k < fields.length; k++) invalid.push(fields[k]);
     return {
       date: first,
       time:
@@ -184,6 +191,8 @@ export function parseCcFields(fields: string[]): CcBlock {
   if (fields[4] !== undefined && !CC_ICAO.test(fields[4])) {
     invalid.push(fields[4]);
   }
+  // extra values beyond the six-field layout are kept, not dropped
+  for (let k = 6; k < fields.length; k++) invalid.push(fields[k]);
 
   return {
     registration,
@@ -298,6 +307,8 @@ export function parseCutSegment(
   if (!part.endsWith(',') && fields.length > 0) {
     truncatedLastValue = fields.pop();
   }
-  if (fields.length === 0) return undefined;
+  // a recognized block whose only value was cut mid-field is still reported,
+  // with its id and partial value, so the caller can flag the truncation
+  if (fields.length === 0 && truncatedLastValue === undefined) return undefined;
   return { id: match[1], fields, truncatedLastValue };
 }

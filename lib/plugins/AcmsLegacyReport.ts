@@ -1,11 +1,11 @@
 import { DecoderPlugin } from '../DecoderPlugin';
 import { DecodeResult, Message, Options } from '../DecoderPluginInterface';
 import {
+  isCcFields,
   isCcTime,
   isMasked,
   parseCcFields,
   parseCutSegment,
-  rejoinSplitCc,
 } from '../utils/acms_cc';
 import { CoordinateUtils } from '../utils/coordinate_utils';
 import { ResultFormatter } from '../utils/result_formatter';
@@ -99,22 +99,33 @@ export abstract class AcmsLegacyReport extends DecoderPlugin {
     let text = message.text.replace(/\r?\n/g, '');
     let headerRest: string | undefined;
     let serial: string | undefined;
+    let maintenance: Record<string, unknown> | undefined;
     if (this.modernHeader) {
       const modern = this.modernHeader.exec(text);
       if (modern && Number(modern[5]) === Number(this.reportNumber)) {
         serial = modern[2];
         headerRest = `REP${modern[5]},${modern[6]}`;
+        maintenance = {
+          family: 'airbus_acms',
+          report: `REP${modern[5]}`,
+          serial: modern[2],
+          aircraft_type: `A${modern[1]}`,
+          part: Number(modern[3]),
+          parts: Number(modern[4]),
+        };
         // rewrite as the legacy shape so the same header regex applies; the
-        // modern body may end with ':' instead of '/'
+        // modern body may end with ':' instead of '/', which also marks a
+        // complete report
         text = `A${this.reportNumber}/A${modern[1]}${this.reportNumber},${modern[3]},${modern[4]}/${text
           .slice(modern[0].length)
-          .replace(/:$/, '')}`;
+          .replace(/:$/, '/')}`;
       }
     }
     const parts = text.split('/');
-    // A02/A31902,1,1: aircraft type, report number again, page and pages
+    // A02/A31902,1,1: aircraft type (digits or letters, e.g. A32N), report
+    // number again, page and pages
     const header = parts[1]?.match(
-      new RegExp(`^A(\\d{3})${this.reportNumber},(\\d+),(\\d+)$`),
+      new RegExp(`^A([0-9A-Z]{3})${this.reportNumber},(\\d+),(\\d+)$`),
     );
     if (parts[0] !== `A${this.reportNumber}` || !header) {
       return this.failUnknown(decodeResult, message.text, options);
@@ -131,12 +142,53 @@ export abstract class AcmsLegacyReport extends DecoderPlugin {
     const blocks: Record<string, string[]> = {};
     const unknown: string[] = [];
     let ccRaw: string | undefined;
+    let ccIndex = -1;
     let truncatedLastValue: string | undefined;
     let truncatedLastBlockId: string | undefined;
     let reportTruncated = false;
 
     segments.forEach((part, i) => {
       if (part === '') return;
+
+      // A CC registration whose dash was sent as '/' (EI-DEI emits
+      // `CCEI/DEI,…`) is repaired only on the segment immediately after the
+      // bare CC prefix, and before block dispatch: the continuation may start
+      // with a block-like id (e.g. `CEAB,…`). The joined fields must pass the
+      // strict six-field shape, so a date-like value is never accepted. When
+      // the continuation is the cut final segment, only the first five fields
+      // must validate; the last value may be partial.
+      if (
+        ccRaw !== undefined &&
+        blocks['CC'] &&
+        blocks['CC'].length < 6 &&
+        i === ccIndex + 1
+      ) {
+        const joined = `${ccRaw}/${part}`;
+        const jm = joined.match(/^CC(.*)$/);
+        if (jm) {
+          const f = jm[1].split(',');
+          if (f[f.length - 1] === '') f.pop();
+          if (f.length > 0) f[0] = f[0].replace('/', '-');
+          const complete = i !== cutIndex || part.endsWith(',');
+          if (
+            f.length === 6 &&
+            isCcFields(complete ? f : [...f.slice(0, 5), 'x'])
+          ) {
+            let stored = f;
+            if (!complete) {
+              stored = f.slice(0, 5);
+              truncatedLastValue = f[5];
+              truncatedLastBlockId = 'CC';
+              reportTruncated = true;
+            }
+            blocks['CC'] = this.fields(stored.join(','));
+            ccRaw = `CC${stored.join(',')}`;
+            return;
+          }
+        }
+        // not a valid repair: fall through to normal dispatch
+      }
+
       const m = part.match(this.blockRegex);
 
       // Final segment of a cut report: decode only fields proven complete.
@@ -147,7 +199,10 @@ export abstract class AcmsLegacyReport extends DecoderPlugin {
           return;
         }
         blocks[cutSegment.id] = cutSegment.fields;
-        if (cutSegment.id === 'CC') ccRaw = part;
+        if (cutSegment.id === 'CC') {
+          ccRaw = part;
+          ccIndex = i;
+        }
         reportTruncated = true;
         if (cutSegment.truncatedLastValue !== undefined) {
           truncatedLastValue = cutSegment.truncatedLastValue;
@@ -163,24 +218,13 @@ export abstract class AcmsLegacyReport extends DecoderPlugin {
           return;
         }
         blocks[m[1]] = this.fields(m[2]);
-        if (m[1] === 'CC') ccRaw = part;
+        if (m[1] === 'CC') {
+          ccRaw = part;
+          ccIndex = i;
+        }
         return;
       }
 
-      // Not a block id: try to repair a CC registration whose dash was sent
-      // as '/' (EI-DEI emits `CCEI/DEI,…`). The repaired block must pass the
-      // strict six-field shape, so a date-like value is never accepted.
-      if (ccRaw !== undefined && blocks['CC'] && blocks['CC'].length < 6) {
-        const repaired = rejoinSplitCc(ccRaw, part);
-        const repairedMatch = repaired?.match(this.blockRegex);
-        if (repaired && repairedMatch && repairedMatch[1] === 'CC') {
-          blocks['CC'] = this.fields(repairedMatch[2]);
-          ccRaw = repaired;
-          // The rejoin consumed the cut final segment: the report is still cut.
-          if (i === cutIndex) reportTruncated = true;
-          return;
-        }
-      }
       unknown.push(part);
     });
     if (Object.keys(blocks).length === 0 && unknown.length === 0) {
@@ -201,6 +245,18 @@ export abstract class AcmsLegacyReport extends DecoderPlugin {
         'SER',
         'Aircraft Serial',
         serial,
+      );
+    }
+    if (maintenance) {
+      // keep the structured envelope metadata that the generic ACMS plugin
+      // emitted before this report got its own field-level decoder
+      ResultFormatter.raw(
+        decodeResult,
+        'maintenance',
+        'MAINT',
+        'ACMS Report',
+        `${maintenance.report} serial ${maintenance.serial}`,
+        maintenance,
       );
     }
     if (headerRest) unknown.push(headerRest);
@@ -430,15 +486,44 @@ export abstract class AcmsLegacyReport extends DecoderPlugin {
     present: string[],
     blocks: Record<string, string[]>,
   ) {
-    // A masked coordinate is information sent by the aircraft ("not available"),
-    // not an unknown value: report it explicitly instead of leaving it in
-    // remaining. An out-of-range coordinate is a different case (invalid value)
-    // and stays in remaining.
-    if (
-      present.some(
-        (b) => isMasked(blocks[b][1] ?? '') || isMasked(blocks[b][2] ?? ''),
-      )
-    ) {
+    // Each coordinate pair is classified independently: a masked pair is
+    // information sent by the aircraft ("not available"), an out-of-range or
+    // unreadable pair is invalid and stays in remaining, and a complete valid
+    // pair is decoded even when its sibling pair is cut or masked.
+    const valid: { latitude: number; longitude: number }[] = [];
+    let masked = false;
+    const invalid: string[] = [];
+    for (const b of present) {
+      const lonRaw = blocks[b][1] ?? '';
+      const latRaw = blocks[b][2] ?? '';
+      if (isMasked(lonRaw) || isMasked(latRaw)) {
+        masked = true;
+        continue;
+      }
+      const lon = lonRaw.match(/^([EW])(\d{4})$/);
+      const lat = latRaw.match(/^([NS])(\d{3})$/);
+      if (!lon || !lat) {
+        invalid.push(`${lonRaw},${latRaw}`);
+        continue;
+      }
+      const latitude = (lat[1] === 'S' ? -1 : 1) * (Number(lat[2]) / 10);
+      const longitude = (lon[1] === 'W' ? -1 : 1) * (Number(lon[2]) / 10);
+      if (Math.abs(latitude) > 90 || Math.abs(longitude) > 180) {
+        invalid.push(`${lonRaw},${latRaw}`);
+        continue;
+      }
+      valid.push({ latitude, longitude });
+    }
+    if (valid.length > 0) {
+      ResultFormatter.raw(
+        decodeResult,
+        'position',
+        'POS',
+        'Aircraft Position',
+        valid.map((p) => CoordinateUtils.coordinateString(p)).join(' / '),
+        valid[0],
+      );
+    } else if (masked) {
       decodeResult.raw.position = undefined;
       decodeResult.formatted.items.push({
         type: 'aircraft_position',
@@ -446,35 +531,7 @@ export abstract class AcmsLegacyReport extends DecoderPlugin {
         label: 'Aircraft Position',
         value: 'not available (masked by aircraft)',
       });
-      return;
     }
-    const positions = present.map((b) => {
-      const lon = blocks[b][1]?.match(/^([EW])(\d{4})$/);
-      const lat = blocks[b][2]?.match(/^([NS])(\d{3})$/);
-      if (!lon || !lat) return undefined;
-      const latitude = (lat[1] === 'S' ? -1 : 1) * (Number(lat[2]) / 10);
-      const longitude = (lon[1] === 'W' ? -1 : 1) * (Number(lon[2]) / 10);
-      if (Math.abs(latitude) > 90 || Math.abs(longitude) > 180) {
-        return undefined;
-      }
-      return { latitude, longitude };
-    });
-    if (positions.some((p) => p === undefined)) {
-      ResultFormatter.unknown(
-        decodeResult,
-        present.map((b) => `${blocks[b][1]},${blocks[b][2]}`).join(','),
-        '/',
-      );
-      return;
-    }
-    const valid = positions as { latitude: number; longitude: number }[];
-    ResultFormatter.raw(
-      decodeResult,
-      'position',
-      'POS',
-      'Aircraft Position',
-      valid.map((p) => CoordinateUtils.coordinateString(p)).join(' / '),
-      valid[0],
-    );
+    for (const v of invalid) ResultFormatter.unknown(decodeResult, v, '/');
   }
 }

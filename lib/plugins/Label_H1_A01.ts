@@ -14,7 +14,7 @@ const A01_GROUPS: Group[] = A02_GROUPS.filter(
   if (group.blocks.includes('EC')) {
     return {
       ...group,
-      fields: group.fields.filter((field) => field.key !== 'quality_aircraft'),
+      fields: group.fields.filter((field) => field?.key !== 'quality_aircraft'),
     };
   }
   if (group.blocks.includes('CN')) {

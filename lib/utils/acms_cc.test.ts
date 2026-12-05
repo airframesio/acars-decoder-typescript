@@ -223,7 +223,7 @@ describe('ACMS CC helpers', () => {
       ).toBeUndefined();
     });
 
-    test('rejects a segment that already carries a block id', () => {
+    test('rejects a segment that already carries a block id (full-CC guard)', () => {
       expect(rejoinSplitCc('CCEI', 'DEI,NOV10,072926,EIDW,EDDM,0000')).toBe(
         'CCEI-DEI,NOV10,072926,EIDW,EDDM,0000',
       );
@@ -255,9 +255,16 @@ describe('ACMS CC helpers', () => {
       expect(parseCutSegment('C0ABC,1,2', BLOCK)).toBeUndefined();
     });
 
-    test('returns undefined when no field is complete', () => {
+    test('returns undefined when the block id is bare (no value at all)', () => {
       expect(parseCutSegment('EE', BLOCK)).toBeUndefined();
-      expect(parseCutSegment('EE779833', BLOCK)).toBeUndefined();
+    });
+
+    test('reports a recognized block whose only value was cut mid-field', () => {
+      expect(parseCutSegment('EE779833', BLOCK)).toEqual({
+        id: 'EE',
+        fields: [],
+        truncatedLastValue: '779833',
+      });
     });
   });
 });

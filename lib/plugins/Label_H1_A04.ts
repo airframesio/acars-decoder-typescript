@@ -1,5 +1,6 @@
 import { AcmsLegacyReport, Field, Group } from './AcmsLegacyReport';
 import { DecodeResult, Message, Options } from '../DecoderPluginInterface';
+import { ResultFormatter } from '../utils/result_formatter';
 import { A02_GROUPS } from './Label_H1_A02';
 
 const tenths = (unit: string) => ({ divisor: 10, decimals: 1, unit });
@@ -149,12 +150,23 @@ export class Label_H1_A04 extends AcmsLegacyReport {
   }
 
   decode(message: Message, options: Options = {}): DecodeResult {
-    // transport markers, never content: `#DFB` (joined blocks) and a leading
-    // ground-station prefix `/QUKAXBA HFDPWCR.` — strip both before the
-    // header check
+    // transport markers, never content: `#DFB` may appear at every block
+    // boundary of a joined report, and a leading ground-station prefix
+    // `/QUKAXBA HFDPWCR.` may precede the envelope. Strip them for parsing;
+    // the station prefix stays visible in `remaining`, and the result keeps
+    // the original message.
+    const stationPrefix = /^\/[A-Z0-9]{5,8} [A-Z0-9]{5,8}\./.exec(
+      message.text,
+    )?.[0];
     const text = message.text
-      .replace(/^#DFB/, '')
-      .replace(/^\/[A-Z0-9]{5,8} [A-Z0-9]{5,8}\./, '');
-    return super.decode({ ...message, text }, options);
+      .split('#DFB')
+      .join('')
+      .slice(stationPrefix?.length ?? 0);
+    const result = super.decode({ ...message, text }, options);
+    if (result.decoded) {
+      result.message = message;
+      if (stationPrefix) ResultFormatter.unknown(result, stationPrefix, '/');
+    }
+    return result;
   }
 }

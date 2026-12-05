@@ -197,7 +197,78 @@ describe('Label H1 A04', () => {
     expect(decodeResult.decoded).toBe(true);
     expect(decodeResult.raw.tail).toBe('G-GATP');
     expect(decodeResult.raw.aircraft_serial).toBe('072748');
+    // structured envelope metadata is preserved for consumers of raw.maintenance
+    expect(decodeResult.raw.maintenance).toMatchObject({
+      family: 'airbus_acms',
+      report: 'REP004',
+      serial: '072748',
+      aircraft_type: 'A320',
+    });
+    // the station prefix stays visible in remaining, the original message is kept
+    expect(decodeResult.remaining.text).toContain('/QUKAXBA HFDPWCR.');
+    expect(decodeResult.message.text).toBe(message.text);
     expect(item(decodeResult, 'Calibrated Airspeed')).toBe('148 knots');
+  });
+
+  test('decodes a complete modern REP004 whose body ends with ":"', () => {
+    // A321 N932AM body, ':' terminator instead of '/'
+    message.text =
+      'A321,129712,1,1,TB000000/REP004,00,00,4/CCN932AM,OCT22,213315,KLAX,KORD,1998/C105,97604,4000,12,0010,0,0100,11,X/CE0225,00389,173,263,1816,265,I61L03/:';
+    const decodeResult = plugin.decode(message);
+
+    expect(decodeResult.decoded).toBe(true);
+    expect(decodeResult.raw.report_truncated).toBeUndefined();
+    expect(decodeResult.raw.tail).toBe('N932AM');
+    expect(decodeResult.raw.flight_number).toBe('1998');
+    expect(item(decodeResult, 'Calibrated Airspeed')).toBe('173 knots');
+  });
+
+  test('decodes a modern REP004 with an alphanumeric aircraft type (A32N)', () => {
+    message.text =
+      'A32N,000354,1,1,TB000000/REP004,00,00,1/CCD-AEB,OCT22,213558,LEMD,LPPT,0539/C105,23015,4000,06,0000,0,0000,01,X/CE0175,02945,159,254,7429,282,C63015/';
+    const decodeResult = plugin.decode(message);
+
+    expect(decodeResult.decoded).toBe(true);
+    expect(decodeResult.raw.aircraft_type).toBe('A32N');
+    expect(decodeResult.raw.tail).toBe('D-AEB');
+    expect(decodeResult.raw.maintenance).toMatchObject({
+      report: 'REP004',
+      aircraft_type: 'A32N',
+    });
+  });
+
+  test('strips repeated #DFB markers at block boundaries', () => {
+    message.text =
+      '#DFBA04/A32104,1,1/CCEC-JDR,OCT22,214509,LEMD,LPPT,0539/#DFBC105,23015,4000,06,0000,0,0000,01,X/#DFBCE0175,02945,159,254,7429,282,C63015/';
+    const decodeResult = plugin.decode(message);
+
+    expect(decodeResult.decoded).toBe(true);
+    expect(decodeResult.raw.tail).toBe('EC-JDR');
+    expect(item(decodeResult, 'Calibrated Airspeed')).toBe('159 knots');
+    expect(decodeResult.remaining.text ?? '').not.toContain('#DFB');
+  });
+
+  test('dispatches a genuine CE block after a bare CC prefix (no repair)', () => {
+    message.text = 'A04/A32104,1,1/CCEI/CE0175,02945,159,254,7429,282,C63015/';
+    const decodeResult = plugin.decode(message);
+
+    expect(decodeResult.decoded).toBe(true);
+    // the CE-looking segment was dispatched as air data, not consumed as a
+    // CC continuation
+    expect(item(decodeResult, 'Calibrated Airspeed')).toBe('159 knots');
+    expect(decodeResult.raw.tail).toBeUndefined();
+  });
+
+  test('does not repair a split CC across an intervening block', () => {
+    message.text =
+      'A04/A32104,1,1/CCEI/C105,23015,4000,06,0000,0,0000,01,X/DEI,NOV10,072926,EIDW,EDDM,0000/CE0175,02945,159,254,7429,282,C63015/';
+    const decodeResult = plugin.decode(message);
+
+    expect(decodeResult.decoded).toBe(true);
+    // not adjacent to the CC prefix: no EI-DEI repair
+    expect(decodeResult.raw.tail).toBeUndefined();
+    expect(decodeResult.remaining.text).toContain('DEI,NOV10');
+    expect(item(decodeResult, 'Calibrated Airspeed')).toBe('159 knots');
   });
 
   test('does not decode an A02 report or another modern report', () => {
