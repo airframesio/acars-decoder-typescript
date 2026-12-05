@@ -41,10 +41,10 @@ export class Label_16_POSA1 extends DecoderPlugin {
       longitude: (Number(position[4]) / 1000) * (position[3] === 'W' ? -1 : 1),
     });
     const waypoint = fields[1].trim();
-    const time = DateTimeUtils.convertHHMMSSToTod(fields[2]);
+    const time = DateTimeUtils.convertHHMMSSToTod(fields[2].trim());
     ResultFormatter.altitude(decodeResult, Number(fields[3]) * 100);
     const nextWaypoint = fields[4].trim();
-    const nextTime = DateTimeUtils.convertHHMMSSToTod(fields[5]);
+    const nextTime = DateTimeUtils.convertHHMMSSToTod(fields[5].trim());
 
     ResultFormatter.route(decodeResult, {
       waypoints: [
@@ -55,8 +55,9 @@ export class Label_16_POSA1 extends DecoderPlugin {
     // The three-digit field is flight level (390 => 39,000 ft), not track.
     ResultFormatter.timestamp(decodeResult, time);
     const oat = fields[7].trim();
+    const oatValue = Number(oat.replace(/^M/, '-').replace(/^P/, '+'));
     const knownOat =
-      /^[+-]?\d{1,3}$/.test(oat) && Number(oat) >= -100 && Number(oat) <= 60;
+      /^[MP+-]?\d{1,3}$/.test(oat) && oatValue >= -100 && oatValue <= 60;
     if (knownOat) ResultFormatter.temperature(decodeResult, oat);
     ResultFormatter.unknownArr(
       decodeResult,

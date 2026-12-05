@@ -104,8 +104,25 @@ test.each(['POSA1N99999W 84424', 'POSA1N27296W999999', 'POSA1N27296W 84424'])(
 test('accepts a longitude below ten degrees without leading zero padding', () => {
   const r = new Label_16_POSA1(new MessageDecoder()).decode({
     label: '16',
-    text: 'POSA1N53676E  5967,NOR-09,000433,389,NOR-12,003312,,-61,34,160,844',
+    text: 'POSA1N53676E  5967,NOR-09, 000433 ,389,NOR-12, 003312 ,,-61,34,160,844',
   });
   expect(r.raw.position).toEqual({ latitude: 53.676, longitude: 5.967 });
   expect(r.raw.altitude).toBe(38900);
+});
+
+test.each([
+  ['M46', -46],
+  ['P12', 12],
+  ['+12', 12],
+])('normalizes a validated OAT sign %s', (oat, value) => {
+  const r = new Label_16_POSA1(new MessageDecoder()).decode({
+    label: '16',
+    text:
+      'POSA1N53676E  5967,NOR-09, 000433 ,389,NOR-12, 000000 ,,' +
+      oat +
+      ',34,160,844',
+  });
+  expect(r.raw.message_timestamp).toBe(273);
+  expect(r.raw.route?.waypoints?.[1].time).toBe(0);
+  expect(r.raw.outside_air_temperature).toBe(value);
 });
