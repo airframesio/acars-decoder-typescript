@@ -98,6 +98,7 @@ export * from './Label_H1_WRN';
 export * from './Label_H1_Maintenance';
 export * from './Label_H1_Airbus_ACMS';
 export * from './Label_H2_02E';
+export * from './Label_H2_AMDAR';
 export * from './Label_HX';
 export * from './Label_MA';
 export * from './Label_SQ';

@@ -111,6 +111,7 @@ const pluginClasses = [
   Plugins.Label_H1_Airbus_ACMS,
   Plugins.Label_H1_Maintenance_Link,
   Plugins.Label_H2_02E,
+  Plugins.Label_H2_AMDAR,
   Plugins.Label_HX,
   Plugins.Label_58,
   Plugins.Label_8B_OFFRP,
