@@ -20,6 +20,28 @@ describe('Label QS', () => {
     });
   });
 
+  test('does not decode a message too short to hold two airport codes', () => {
+    message.text = 'AA';
+    const result = plugin.decode(message);
+
+    expect(result.decoded).toBe(false);
+    expect(result.decoder.decodeLevel).toBe('none');
+    expect(result.raw.departure_icao).toBeUndefined();
+    expect(result.raw.arrival_icao).toBeUndefined();
+  });
+
+  test('keeps airports and ignores a non-numeric time field without throwing', () => {
+    for (const text of ['KJFKKBOSABC', 'KJFKKBOSABCD']) {
+      message.text = text;
+      const result = plugin.decode(message);
+
+      expect(result.decoded).toBe(true);
+      expect(result.raw.departure_icao).toBe(text.substring(0, 4));
+      expect(result.raw.arrival_icao).toBe(text.substring(4, 8));
+      expect(result.raw.in_time).toBeUndefined();
+    }
+  });
+
   test('decodes a typical IN report fully', () => {
     message.text = 'KJFKKBOS1015';
     const result = plugin.decode(message);

@@ -164,33 +164,63 @@ export function decodeAocCipherBody(
   fleet: AocCipherFleet,
   stepping: boolean = AOC_CIPHER_TABLE_SETS[fleet].stepping,
 ): AocCipherDecoded {
+  const steps = stepping && header.step !== 0;
+  const { text, unread } = decodeTables(
+    fleet,
+    header.kind,
+    header.table,
+    steps ? header.step : 0,
+    header.body,
+  );
+  return { header, fleet, stepping: steps, text, unread };
+}
+
+/**
+ * Decodes text written in one table of a set, for senders whose header is read elsewhere
+ * (Southwest's labels 37 and 40). `table` 0 is plain text.
+ */
+export function decodeAocCipherText(
+  fleet: AocCipherFleet,
+  kind: 'downlink' | 'uplink',
+  table: number,
+  body: string,
+): { text: string; unread: number } {
+  return decodeTables(fleet, kind, table, 0, body);
+}
+
+function decodeTables(
+  fleet: AocCipherFleet,
+  kind: 'downlink' | 'uplink',
+  table: number,
+  step: number,
+  body: string,
+): { text: string; unread: number } {
   const set = AOC_CIPHER_TABLE_SETS[fleet];
   const l = lookup(fleet);
-  const tables =
-    header.kind === 'uplink' && set.uplinkInverse ? l.inverse : l.forward;
-  const steps = stepping && header.step !== 0;
-  let k = header.table;
+  const tables = kind === 'uplink' && set.uplinkInverse ? l.inverse : l.forward;
+  const literals = set.literals?.[kind];
+  let k = table;
   let seen = new Set<string>();
   let text = '';
   let unread = 0;
-  for (const c of header.body) {
-    if (k === 0 || !l.alphabet.includes(c)) {
-      text += c;
-    } else {
-      const p = tables[k].get(c);
-      if (p === undefined) unread++;
-      text += p ?? AOC_CIPHER_UNREAD;
-    }
-    if (steps && c !== '\r' && c !== '\n' && c !== '\t') {
+  for (const c of body) {
+    let p: string | undefined;
+    if (k === 0) p = c;
+    else if (l.alphabet.includes(c)) p = tables[k].get(c);
+    else if (!literals || c === '\r' || c === '\n') p = c;
+    else p = literals[c];
+    if (p === undefined) unread++;
+    text += p ?? AOC_CIPHER_UNREAD;
+    if (step && c !== '\r' && c !== '\n' && c !== '\t') {
       if (seen.has(c)) {
-        k = (k + header.step) % 10;
+        k = (k + step) % 10;
         seen = new Set();
       } else {
         seen.add(c);
       }
     }
   }
-  return { header, fleet, stepping: steps, text, unread };
+  return { text, unread };
 }
 
 // --- picking the table set ------------------------------------------------------------------

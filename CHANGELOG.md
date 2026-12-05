@@ -19,6 +19,60 @@ All notable changes to this project will be documented in this file.
   `aoc_tables`, `waypoint`, `next_waypoint`, `station`, `event_time`, `airports`,
   `aoc_uplink`, `aoc_command` and `aoc_id`; anything not yet read stays in `remaining`.
   MIAM-wrapped 3L uplinks now decode through it as well.
+- `Label_H1_Airbus_ACMS`: the C0, C1 and CE lines that A318-A321 reports share are read
+  wherever they appear. C0 gives the unit's maker and engine; C1 the flight phase, report
+  counter and previous report, trigger, pack flows, open bleed valves, crossfeed and APU bleed
+  valve; CE total air temperature, altitude, calibrated airspeed, Mach, gross weight, centre of
+  gravity and the DMU software, whose first letter names the engine maker. Trigger codes are
+  named from a table per report (`lib/utils/airbus_dmu_triggers.ts`), so `4510` in a load
+  report reads as a red level hard landing with bounce; readings inferred from traffic are
+  marked tentative and a code with no reading is shown as not identified. `raw` gets
+  `flight_phase`, `report_counter`, `trigger_code`, `pack_flow`, `bleed_valves_open`,
+  `crossfeed_open`, `apu_bleed_open`, `total_air_temperature`, `altitude`,
+  `calibrated_airspeed`, `mach`, `gross_weight`, `center_of_gravity`, `dmu_software` and
+  `dmu_unit`.
+
+### Changed
+
+- `Label_H1_Airbus_ACMS`: a CC date sent with its year (`DDMMYY`, Brussels Airlines) is read
+  as a date instead of a clock, and the flight number is the field after the airports, not the
+  last field (TAP and Brussels add fields after it). The CC line and the C0, C1 and CE lines
+  leave `remaining` once read; fields they could not read stay there.
+- `Label_H1_A02`: C1 field 4 is the left pack flow, not a unit configuration, so
+  `unit_config` is gone. Gross weight and fuel flow units now come from the gross weight
+  value, which is hundreds of pounds or tens of kilograms in ranges that do not overlap, so
+  reports sent with no pack flow get units too. CNT is the report counter and the number of
+  the previous report (`report_counter`, replacing `cnt`); the trigger is named, and
+  `bleed_apu` is replaced by the bleed, crossfeed and APU bleed valve fields.
+
+### Changed
+
+- `Label_37_SWA` and `Label_40_SWA` decode through the shared table decoder in
+  `lib/utils/aoc_cipher.ts`. Southwest's tables are now the `SWA` set in
+  `lib/utils/aoc_cipher_tables.ts`: one set of nine tables, which label 40 reads backwards, in
+  place of the two copies in `lib/utils/swa_compressed.ts`. A table set can now list the
+  characters outside its alphabet that it sends as literals, which Southwest's set does.
+  Decoded output is unchanged. Each table set notes the dates it was seen in traffic.
+
+### Fixed (output values change)
+
+- `Label_10_Slash`: the position is degrees and decimal minutes (`/N44.517/W093.252/` is
+  44° 51.7′ N, 93° 25.2′ W = 44.862, -93.420), not decimal degrees. It was read as 44.517,
+  -93.252, about 20 nm from the aircraft. A position whose minutes are 60 or more is no
+  longer published.
+
+Stored positions from earlier versions for label 10 slash reports will move even though the
+message text is the same.
+
+### Fixed (output values change)
+
+- `Label_32_APR`: the V03 position is degrees and decimal minutes (`N044.523,W092.527` is
+  44° 52.3′ N, 92° 52.7′ W = 44.872, -92.878). It was read as decimal degrees (44.523,
+  -92.527), a median of 18 nm from the aircraft. V04, which is signed decimal degrees, is
+  unchanged.
+
+Stored positions from earlier versions for label 32 APR V03 reports will move even though the
+message text is the same.
 
 ### Fixed (output values change)
 

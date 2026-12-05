@@ -65,9 +65,33 @@ describe('airline position reports', () => {
     expect(r.raw.departure_day).toBe(30);
     expect(r.raw.departure_icao).toBe('KMIA');
     expect(r.raw.arrival_icao).toBe('PANC');
-    expect(r.raw.position).toEqual({ latitude: 50.028, longitude: -113.507 });
+    // 50 deg 02.8 min N, 113 deg 50.7 min W
+    expect(r.raw.position.latitude).toBeCloseTo(50.04667, 5);
+    expect(r.raw.position.longitude).toBeCloseTo(-113.845, 5);
     expect(r.raw.altitude).toBe(34001);
     expect(r.remaining.text).toBe('1,545');
+  });
+
+  test('32 Cathay APR V03 position is degrees and decimal minutes', () => {
+    // B-LJN, received 2026-11-26 08:11:56 UTC near KMSP. ADS-B for the same
+    // aircraft at 08:11:54: 44.87174, -92.87816, 33,000 ft.
+    const r = decode(
+      '32',
+      'APR,V03,CX 329020261125 2,PANC,KORD,N044.523,W092.527,33012, 197',
+    );
+    expect(r.decoder.name).toBe('label-32-apr');
+    expect(r.raw.position.latitude).toBeCloseTo(44.87167, 5);
+    expect(r.raw.position.longitude).toBeCloseTo(-92.87833, 5);
+    expect(r.raw.altitude).toBe(33012);
+  });
+
+  test('32 APR V03 with minutes of 60 or more is not decoded', () => {
+    expect(
+      decode(
+        '32',
+        'APR,V03,CX 329020261125 2,PANC,KORD,N044.623,W092.527,33012, 197',
+      ).decoded,
+    ).toBe(false);
   });
 
   test('32 APR with an impossible date is not decoded', () => {

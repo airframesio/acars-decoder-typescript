@@ -63,6 +63,28 @@ describe('Label QP', () => {
     expect(result.raw.out_time).toBeUndefined();
   });
 
+  test('does not decode a message too short to hold two airport codes', () => {
+    message.text = 'AA';
+    const result = plugin.decode(message);
+
+    expect(result.decoded).toBe(false);
+    expect(result.decoder.decodeLevel).toBe('none');
+    expect(result.raw.departure_icao).toBeUndefined();
+    expect(result.raw.arrival_icao).toBeUndefined();
+  });
+
+  test('keeps airports and ignores a non-numeric time field without throwing', () => {
+    for (const text of ['KSFOKLASABC', 'KSDLKLASABCD']) {
+      message.text = text;
+      const result = plugin.decode(message);
+
+      expect(result.decoded).toBe(true);
+      expect(result.raw.departure_icao).toBe(text.substring(0, 4));
+      expect(result.raw.arrival_icao).toBe(text.substring(4, 8));
+      expect(result.raw.out_time).toBeUndefined();
+    }
+  });
+
   test('decodes an OUT report with door times', () => {
     // https://app.airframes.io/messages/8187562743
     message.text = 'KMSNKDFW1304 205     /DC 1304/PB 1304/CC 1304/PC 1253';

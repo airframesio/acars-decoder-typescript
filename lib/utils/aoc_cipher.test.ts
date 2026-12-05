@@ -2,6 +2,7 @@ import { describe, expect, test } from '@jest/globals';
 import {
   decodeAocCipher,
   decodeAocCipherBody,
+  decodeAocCipherText,
   parseAocCipherHeader,
 } from './aoc_cipher';
 import {
@@ -97,6 +98,60 @@ describe('aoc_cipher', () => {
       fleet: null,
       text: 'EDDH,EDDM',
       unread: 0,
+    });
+  });
+
+  describe('text in one table', () => {
+    const alphabet = AOC_CIPHER_ALPHABETS.B44;
+    const t = AOC_CIPHER_TABLE_SETS.SWA.tables[3];
+    // What a downlink sends for a plain character in table 4.
+    const send = (s: string) =>
+      [...s].map((c) => alphabet[t.indexOf(c)]).join('');
+
+    test('reads a downlink, keeping line breaks', () => {
+      expect(
+        decodeAocCipherText(
+          'SWA',
+          'downlink',
+          4,
+          `${send('POS')}\n${send('02')}`,
+        ),
+      ).toEqual({ text: 'POS\n02', unread: 0 });
+    });
+
+    test('reads an uplink with the same table backwards', () => {
+      // An uplink sends the plain character found at the position of the downlink's.
+      const up = [...'ETA 1200'].map((c) => t[alphabet.indexOf(c)]).join('');
+      expect(decodeAocCipherText('SWA', 'uplink', 4, up).text).toBe('ETA 1200');
+    });
+
+    test("reads a set's literals by direction and leaves other characters unread", () => {
+      expect(decodeAocCipherText('SWA', 'downlink', 4, '>*')).toEqual({
+        text: '+*',
+        unread: 0,
+      });
+      expect(decodeAocCipherText('SWA', 'uplink', 4, '?_')).toEqual({
+        text: '?_',
+        unread: 0,
+      });
+      expect(decodeAocCipherText('SWA', 'downlink', 4, '?')).toEqual({
+        text: AOC_CIPHER_UNREAD,
+        unread: 1,
+      });
+    });
+
+    test('passes characters outside the alphabet when a set lists no literals', () => {
+      expect(decodeAocCipherText('OS_OE', 'downlink', 1, '?')).toEqual({
+        text: '?',
+        unread: 0,
+      });
+    });
+
+    test('table 0 is plain text', () => {
+      expect(decodeAocCipherText('SWA', 'uplink', 0, 'GATE B4')).toEqual({
+        text: 'GATE B4',
+        unread: 0,
+      });
     });
   });
 
