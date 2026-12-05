@@ -10,6 +10,40 @@ import {
 } from '../utils/report_checks';
 import { ResultFormatter } from '../utils/result_formatter';
 
+// `N4449.21 W 9254.49`: DDMM.mm and DDDMM.mm with each part's leading zeros
+// sent as spaces, so the field keeps its width.
+const FIXED_DDM_REGEX =
+  /^([NS])([ \d]{2})([ \d]{2})\.(\d{2}) ([EW])([ \d]{3})([ \d]{2})\.(\d{2})$/;
+
+// A space-padded part: spaces only before the digits ('  ' is zero).
+function padded(part: string): number {
+  return /^ *\d*$/.test(part) ? Number(part.trim() || '0') : NaN;
+}
+
+function fixedWidthPosition(
+  m: RegExpExecArray,
+): { latitude: number; longitude: number } | undefined {
+  const latDeg = padded(m[2]);
+  const latMin = padded(m[3]);
+  const lonDeg = padded(m[6]);
+  const lonMin = padded(m[7]);
+  if (
+    [latDeg, latMin, lonDeg, lonMin].some(Number.isNaN) ||
+    latMin >= 60 ||
+    lonMin >= 60
+  ) {
+    return undefined;
+  }
+  return {
+    latitude:
+      CoordinateUtils.getDirection(m[1]) *
+      (latDeg + (latMin + Number(m[4]) / 100) / 60),
+    longitude:
+      CoordinateUtils.getDirection(m[5]) *
+      (lonDeg + (lonMin + Number(m[8]) / 100) / 60),
+  };
+}
+
 export class Label_16_TOD extends DecoderPlugin {
   name = 'label-16-tod';
 
@@ -140,7 +174,12 @@ export class Label_16_TOD extends DecoderPlugin {
     const temp = fields[4].split('/');
     const posFields = temp[0].trim().split(/\s+/);
     let position: { latitude: number; longitude: number } | undefined;
-    if (posFields.length === 4) {
+    // Degrees and decimal minutes in fixed width, leading zeros sent as
+    // spaces: `N45 1.25 W 9228.04` is N4501.25 W09228.04.
+    const fixed = FIXED_DDM_REGEX.exec(temp[0].trim());
+    if (fixed) {
+      position = fixedWidthPosition(fixed);
+    } else if (posFields.length === 4) {
       position = {
         latitude:
           CoordinateUtils.getDirection(posFields[0]) * Number(posFields[1]),
@@ -167,7 +206,7 @@ export class Label_16_TOD extends DecoderPlugin {
     }
     if (position && isValidPosition(position.latitude, position.longitude)) {
       ResultFormatter.position(decodeResult, position);
-    } else if (posFields.length === 4 || posFields.length === 2) {
+    } else if (fixed || posFields.length === 4 || posFields.length === 2) {
       ResultFormatter.unknown(decodeResult, temp[0]);
     }
     // Other position fields are redacted (`N . MMMM.MMM`).

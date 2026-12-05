@@ -74,6 +74,17 @@ message text is the same.
 Stored positions from earlier versions for label 32 APR V03 reports will move even though the
 message text is the same.
 
+### Fixed (output values change)
+
+- `Label_16_TOD`: positions in degrees and decimal minutes whose leading zeros are sent as
+  spaces (`N45 1.25 W 9228.04` is N4501.25 W09228.04 = 45.021, -92.467) are now read.
+  Before, `N45 1.25 W 9228.04` was read as latitude 1.25, longitude -9228.04 (1.17.0) or
+  rejected by the range check, and `N4449.21 W 9254.49` was dropped without being left in
+  `remaining`. A field of this form whose minutes are 60 or more, or out of range, is left
+  in `remaining`.
+
+Reports of this form that had no position from earlier versions now have one.
+
 ## 1.17.0
 
 ### Added
