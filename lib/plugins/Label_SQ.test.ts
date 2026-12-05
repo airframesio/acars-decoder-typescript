@@ -1,95 +1,67 @@
-import { beforeEach, describe, expect, test } from '@jest/globals';
 import { MessageDecoder } from '../MessageDecoder';
 import { Label_SQ } from './Label_SQ';
 
-describe('Label_SQ', () => {
-  let plugin: Label_SQ;
-  const message = { label: 'SQ', text: '' };
+const decode = (text: string) =>
+  new Label_SQ(new MessageDecoder()).decode({ label: 'SQ', text });
 
-  beforeEach(() => {
-    const decoder = new MessageDecoder();
-    plugin = new Label_SQ(decoder);
+// Observed in the 2026-12-04 database corpus: LAS, MEL, MAN and PHL.
+test.each([
+  [
+    '02XALASKLAS13605N11509WV136975/ARINC',
+    36 + 5 / 60,
+    -(115 + 9 / 60),
+    'KLAS1',
+  ],
+  ['02XSMELYMML03741S14451EV136975/', -(37 + 41 / 60), 144 + 51 / 60, 'YMML0'],
+  ['02XSMANEGCC05320N00216WV136975/', 53 + 20 / 60, -(2 + 16 / 60), 'EGCC0'],
+  [
+    '02XAPHLKPHL23952N07514WV136975/ARINC',
+    39 + 52 / 60,
+    -(75 + 14 / 60),
+    'KPHL2',
+  ],
+])('decodes station minutes: %s', (text, latitude, longitude, station) => {
+  const r = decode(String(text));
+  expect(r.decoder.decodeLevel).toBe('full');
+  expect(r.raw.groundStation.coordinates.latitude).toBeCloseTo(
+    Number(latitude),
+    6,
+  );
+  expect(r.raw.groundStation.coordinates.longitude).toBeCloseTo(
+    Number(longitude),
+    6,
+  );
+  expect(r.raw.vdlFrequency).toBe(136.975);
+  expect(r.formatted.description).toBe('Ground Station Squitter');
+  expect(r.formatted.items.find((i) => i.code === 'GNDSTN')?.value).toBe(
+    station,
+  );
+});
+
+test('keeps the observed B separator without guessing its meaning', () => {
+  const r = decode('02XALGWEGKK15109N00012WB136975/ARINC');
+  expect(r.raw.groundStation.coordinates.latitude).toBeCloseTo(51.15);
+  expect(r.raw.groundStation.coordinates.longitude).toBeCloseTo(-0.2);
+  expect(r.remaining.text).toBe('B');
+  expect(r.decoder.decodeLevel).toBe('partial');
+});
+
+test.each([
+  '02XAJFKKJFK34075N07398WV136975/',
+  '02XAJFKKJFK39101N07310WV136975/',
+  '02XAJFKKJFK34045N18100WV136975/',
+  '02XAJFKKJFK34045N07310WV999999/',
+  '02XAMESSAGE',
+  'V2AA01XAJFKKJFK34075N7398WV136975/extra',
+])('rejects malformed squitters: %s', (text) => {
+  expect(decode(text).decoded).toBe(false);
+});
+
+test('dispatches real squitters through MessageDecoder', () => {
+  const r = new MessageDecoder().decode({
+    label: 'SQ',
+    text: '02XSMELYMML03741S14451EV136975/',
   });
-
-  test('matches Label SQ qualifiers', () => {
-    expect(plugin.decode).toBeDefined();
-    expect(plugin.name).toBe('label-sq');
-    expect(plugin.qualifiers).toBeDefined();
-    expect(plugin.qualifiers()).toEqual({
-      labels: ['SQ'],
-    });
-  });
-
-  it('decodes version 2 ARINC ground station squitter with coordinates and frequency', () => {
-    message.text =
-      'V2AA' +
-      '0' +
-      '1X' +
-      'A' +
-      'JFK' +
-      'KJFK' +
-      '3' +
-      '4075' +
-      'N' +
-      '7398' +
-      'W' +
-      'V136975' +
-      '/extra';
-    const res = plugin.decode(message);
-
-    expect(res.decoded).toBe(true);
-    expect(res.decoder.name).toBe('label-sq');
-    expect(res.decoder.decodeLevel).toBe('full');
-
-    expect(res.raw.preamble).toBe(message.text.substring(0, 4));
-    expect(res.raw.version).toBe(2);
-    expect(res.raw.network).toBe('A');
-
-    expect(res.raw.groundStation).toBeDefined();
-    expect(res.raw.groundStation.number).toBe('3');
-    expect(res.raw.groundStation.iataCode).toBe('JFK');
-    expect(res.raw.groundStation.icaoCode).toBe('KJFK');
-
-    expect(res.raw.groundStation.coordinates.latitude).toBeCloseTo(40.75, 5);
-    expect(res.raw.groundStation.coordinates.longitude).toBeCloseTo(-73.98, 5);
-
-    expect(res.raw.vdlFrequency).toBeCloseTo(136.975, 6);
-
-    const items = res.formatted.items;
-    expect(items.find((i) => i.code === 'NETT')?.value).toBe('ARINC');
-    expect(items.find((i) => i.code === 'VER')?.value).toBe('2');
-    expect(items.find((i) => i.code === 'GNDSTN')?.value).toBe('KJFK3');
-    expect(items.find((i) => i.code === 'IATA')?.value).toBe('JFK');
-    expect(items.find((i) => i.code === 'ICAO')?.value).toBe('KJFK');
-    expect(items.find((i) => i.code === 'VDLFRQ')?.value).toContain('136.975');
-  });
-
-  it('maps SITA network and handles absence of regex match gracefully', () => {
-    message.text = 'V2AS' + '0' + 'XXXXNOTMATCHING';
-    const res = plugin.decode(message);
-
-    expect(res.decoded).toBe(true);
-    expect(res.raw.version).toBe(2);
-    expect(res.raw.network).toBe('S');
-
-    const items = res.formatted.items;
-    expect(items.find((i) => i.code === 'NETT')?.value).toBe('SITA');
-    expect(items.find((i) => i.code === 'VER')?.value).toBe('2');
-
-    expect(res.raw.groundStation).toBeUndefined();
-    expect(res.raw.vdlFrequency).toBeUndefined();
-  });
-
-  it('handles non-version-2 payloads (no regex path)', () => {
-    message.text = 'V1AA' + 'WHATEVER';
-    const res = plugin.decode(message);
-
-    expect(res.decoded).toBe(true);
-    expect(res.raw.version).toBe(1);
-    expect(res.raw.network).toBe('A');
-
-    const items = res.formatted.items;
-    expect(items.find((i) => i.code === 'NETT')?.value).toBe('ARINC');
-    expect(items.find((i) => i.code === 'VER')?.value).toBe('1');
-  });
+  expect(r.decoder.name).toBe('label-sq');
+  expect(r.raw.groundStation.coordinates.longitude).toBeCloseTo(144.85);
 });
