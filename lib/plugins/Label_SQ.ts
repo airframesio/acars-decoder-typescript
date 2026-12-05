@@ -36,7 +36,7 @@ export class Label_SQ extends DecoderPlugin {
     // Station positions are DDMM / DDDMM, not hundredths of a degree.
     // Keep the fixed widths: the digit before DDMM is the station number.
     const match = message.text.match(
-      /^02X([AS])([A-Z0-9]{3})([A-Z0-9]{4})(\d)(\d{2})(\d{2})([NS])(\d{3})(\d{2})([EW])([VB])(\d{6})\/([^\r\n]*)\s*$/,
+      /^02X([AS])([A-Z]{3})([A-Z]{4})(\d)(\d{2})(\d{2})([NS])(\d{3})(\d{2})([EW])([VB])(\d{6})\/([^\r\n]*)\s*$/,
     );
     if (!match) return this.failUnknown(decodeResult, message.text, options);
     const [
@@ -87,7 +87,7 @@ export class Label_SQ extends DecoderPlugin {
         (decodeResult.remaining.text || '') + '/' + suffix;
     }
 
-    var formattedNetwork = 'Unknown';
+    let formattedNetwork = 'Unknown';
     if (decodeResult.raw.network == 'A') {
       formattedNetwork = 'ARINC';
     } else if (decodeResult.raw.network == 'S') {
