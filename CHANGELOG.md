@@ -74,6 +74,16 @@ message text is the same.
 Stored positions from earlier versions for label 32 APR V03 reports will move even though the
 message text is the same.
 
+### Fixed (output values change)
+
+- `Label_16_AUTPOS`: when every air data field is blanked (`/SAT ****`, `/WND ******`,
+  `/TAT ****`, `/TAS ****`, `/CRZ ***`), `/ALT` is four times the altitude in feet
+  (`/ALT 62912` is 15,728 ft); it was reported as 62,912 ft. Reports that carry air data are
+  unchanged.
+
+Stored altitudes from earlier versions for those AUTPOS reports will change even though the
+message text is the same.
+
 ## 1.17.0
 
 ### Added
