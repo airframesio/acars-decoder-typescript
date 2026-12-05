@@ -174,6 +174,17 @@ describe('Label H1 Preamble FLR', () => {
     );
   });
 
+  test('stores no timestamp for a truncated fault record', () => {
+    message.text = 'FLR/FR26113023590034510006 ';
+    const decodeResult = plugin.decode(message);
+
+    expect(decodeResult.decoded).toBe(false);
+    expect(decodeResult.raw.message_timestamp).toBeUndefined();
+    expect(decodeResult.formatted.items.map((item) => item.code)).not.toContain(
+      'TIMESTAMP',
+    );
+  });
+
   test('keeps several reporting systems', () => {
     message.text = 'FLR/FR24030409560034423306RA1/IDEFCS 1 ,EFCS 2 ';
     const decodeResult = plugin.decode(message);
