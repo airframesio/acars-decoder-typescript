@@ -499,6 +499,31 @@ describe('Label 80', () => {
     expect(decodeResult.raw.position.longitude).toBeCloseTo(-93.595, 5);
   });
 
+  test('reads a southern and eastern 3C01 POS position', () => {
+    message.text =
+      '3C01 POS S33561E151105  ,,170459,               ,      ,               ,P55,045,0055';
+    const decodeResult = plugin.decode(message);
+
+    expect(decodeResult.decoded).toBe(true);
+    expect(decodeResult.raw.position.latitude).toBeCloseTo(-33.935, 5);
+    expect(decodeResult.raw.position.longitude).toBeCloseTo(151.175, 5);
+  });
+
+  test.each([
+    ['latitude minutes of 60 or more', 'N44614W093357'],
+    ['longitude minutes of 60 or more', 'N44082W093657'],
+    ['southern latitude minutes of 60 or more', 'S33661E151105'],
+    ['eastern longitude minutes of 60 or more', 'S33561E151605'],
+    ['a latitude over 90 degrees', 'N91000E151105'],
+    ['a longitude over 180 degrees', 'S33561E181000'],
+  ])('3C01 POS with %s publishes no position', (_, coords) => {
+    message.text = `3C01 POS ${coords}  ,,170459,               ,      ,               ,P55,045,0055`;
+    const decodeResult = plugin.decode(message);
+
+    expect(decodeResult.raw.position).toBeUndefined();
+    expect(decodeResult.remaining.text).toContain(coords);
+  });
+
   test('publishes no position when the integer minutes are out of range', () => {
     message.text =
       '3N01 POSRPT 0121/03 KMSP/RJTT .N504DN\r\n/POS N44614W093085/ALT 029';

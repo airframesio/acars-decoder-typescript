@@ -62,6 +62,34 @@ const DMS_POS_REGEX =
 
 // Airline Defined
 // 3N01 POSRPT
+// Packed degrees and decimal minutes in tenths: 'N44082W093357' is
+// 44 deg 08.2 min N, 93 deg 35.7 min W. Minutes must be under 60 and the
+// position within range, otherwise undefined.
+const PACKED_DM_REGEX = /^([NS])(\d{2})(\d{2})(\d) ?([EW])(\d{3})(\d{2})(\d)$/;
+
+function packedDecimalMinutes(
+  field: string,
+): { latitude: number; longitude: number } | undefined {
+  const m = PACKED_DM_REGEX.exec(field.trim());
+  if (!m || Number(m[3]) >= 60 || Number(m[7]) >= 60) {
+    return undefined;
+  }
+  const latitude =
+    (m[1] === 'S' ? -1 : 1) *
+    CoordinateUtils.decimalMinutesToDecimalDegrees(
+      Number(m[2]) * 100 + Number(`${m[3]}.${m[4]}`),
+    );
+  const longitude =
+    (m[5] === 'W' ? -1 : 1) *
+    CoordinateUtils.decimalMinutesToDecimalDegrees(
+      Number(m[6]) * 100 + Number(`${m[7]}.${m[8]}`),
+    );
+  if (Math.abs(latitude) > 90 || Math.abs(longitude) > 180) {
+    return undefined;
+  }
+  return { latitude, longitude };
+}
+
 export class Label_80 extends DecoderPlugin {
   name = 'label-80';
 
@@ -407,11 +435,14 @@ export class Label_80 extends DecoderPlugin {
     const header = csvParts[0].trim().split(WS_REGEX);
     ResultFormatter.unknown(results, header[0], ' ');
     ResultFormatter.unknown(results, header[1], ' ');
-    // 'N44082W093357' is DDMMm / DDDMMm (44 deg 08.2 min), not thousandths
-    ResultFormatter.position(
-      results,
-      CoordinateUtils.decodeStringCoordinatesDecimalMinutes(header[2]),
-    );
+    // 'N44082W093357' is DDMMm / DDDMMm (44 deg 08.2 min), not thousandths.
+    // A field that does not parse, or is out of range, stays in remaining.
+    const position = packedDecimalMinutes(header[2]);
+    if (position) {
+      ResultFormatter.position(results, position);
+    } else if (header[2]) {
+      ResultFormatter.unknown(results, header[2], ' ');
+    }
     ResultFormatter.unknown(results, csvParts[1]);
     ResultFormatter.timestamp(
       results,
