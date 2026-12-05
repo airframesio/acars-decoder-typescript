@@ -9,11 +9,12 @@ All notable changes to this project will be documented in this file.
 - `Label_41_42_Bizjet` (`label-41-42-bizjet`): uplinks on labels 41 (`MSG01`-`MSG09`) and 42
   (`TWX`, `WTA`, `SIG` and `MWX` replies). Business-aviation datalink services send them keyed
   with a two-digit table key; the body is read with a new `BIZJET` set in
-  `lib/utils/aoc_cipher_tables.ts`. Key `00`, and `MSG01` with no key (also used by airlines),
-  are plain. The decoded header gives the day and time the message was written and its kind;
-  a header whose day or time is impossible is not decoded. A message cut off by a second header
-  keeps both parts (`raw.parts`) and decodes as partial, as does any character no table
-  position covers yet (`AOC_CIPHER_UNREAD`). `raw` gets `message_type`, `table_key`,
+  `lib/utils/aoc_cipher_tables.ts`. Key `00`, and a type sent with no key (usual for `MSG01`,
+  which airlines also use), are plain. The decoded header gives the day and time the message
+  was written and its kind; a header whose day or time is impossible is not decoded, and a
+  message that ends inside the kind gives no kind and decodes as partial. A message cut off
+  by a second header keeps both parts (`raw.parts`) and decodes as partial, as does any
+  character no table position covers yet (`AOC_CIPHER_UNREAD`). `raw` gets `message_type`, `table_key`,
   `message_timestamp`, `message_kind`, `part_cut` and `text`.
 - `Label_1L_3L_4L_AocCipher` (`label-1l-3l-4l-aoc-cipher`): airline operations (AOC)
   messages from the Lufthansa group, Austrian, Eurowings, Air Dolomiti and the German Air
