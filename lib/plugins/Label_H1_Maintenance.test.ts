@@ -807,3 +807,41 @@ describe('Label H1 maintenance reports', () => {
     });
   });
 });
+
+test.each(['APM', ' #CFBAPM'.trim()])(
+  'accepts separated APM airports while preserving the richer shared profile: %s',
+  (prefix) => {
+    const r = new MessageDecoder().decode({
+      label: 'H1',
+      text:
+        prefix +
+        ' 6 HL8573 KAL075 RKSI CYVR 200426221336\n,ACMF0021,.837,,,285.2,,,-28.81,,,35001,,,432443,,,5681,5697,,,84.72,84.72,,,UNKNOWN',
+    });
+    expect(r.decoder.name).toBe('label-h1-maintenance');
+    expect(r.raw.message_timestamp).toBe(
+      Date.UTC(2026, 3, 20, 22, 13, 36) / 1000,
+    );
+    expect(r.raw.mach).toBe(0.837);
+    expect(r.raw.altitude).toBe(35001);
+    expect(r.raw.total_air_temperature).toBe(-28.81);
+    expect(r.raw.gross_weight).toBe(432443);
+    expect(r.raw.maintenance?.parameters).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ name: 'ENG 1 N1', value: 84.72 }),
+        expect.objectContaining({ name: 'ENG 1 FUEL FLOW', value: 5681 }),
+      ]),
+    );
+    expect(r.remaining.text).toContain('UNKNOWN');
+  },
+);
+test.each(['310426120000', '200426246000'])(
+  'rejects invalid APM calendar/clock: %s',
+  (stamp) => {
+    expect(
+      new Label_H1_Maintenance(new MessageDecoder()).decode({
+        label: 'H1',
+        text: 'APM 1 N123AB TEST1 KJFKKLAX' + stamp + ',\n,ACMF0021,.837',
+      }).decoded,
+    ).toBe(false);
+  },
+);
