@@ -17,6 +17,9 @@ export class Label_QR extends DecoderPlugin {
     decodeResult.decoder.name = this.name;
     decodeResult.formatted.description = 'ON Report';
 
+    // both ICAO codes must be present; a shorter message would emit empty airports
+    if (message.text.length < 8) return decodeResult;
+
     ResultFormatter.departureAirport(
       decodeResult,
       message.text.substring(0, 4),
