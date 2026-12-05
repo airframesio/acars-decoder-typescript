@@ -32,7 +32,7 @@ describe('Label H1 Preamble FLR', () => {
     expect(decodeResult.formatted.description).toBe('Fault Log Report');
     expect(decodeResult.message).toBe(message);
     expect(decodeResult.raw.message_timestamp).toBe(1709551380);
-    expect(decodeResult.formatted.items.length).toBe(3);
+    expect(decodeResult.formatted.items.length).toBe(4);
     expect(decodeResult.formatted.items[0].type).toBe('fault');
     expect(decodeResult.formatted.items[0].code).toBe('FR');
     expect(decodeResult.formatted.items[0].label).toBe('Fault Report');
@@ -54,7 +54,7 @@ describe('Label H1 Preamble FLR', () => {
     expect(decodeResult.formatted.description).toBe('Fault Log Report');
     expect(decodeResult.message).toBe(message);
     expect(decodeResult.raw.message_timestamp).toBe(1709550240);
-    expect(decodeResult.formatted.items.length).toBe(3);
+    expect(decodeResult.formatted.items.length).toBe(4);
     expect(decodeResult.formatted.items[0].type).toBe('fault');
     expect(decodeResult.formatted.items[0].code).toBe('FR');
     expect(decodeResult.formatted.items[0].label).toBe('Fault Report');
@@ -75,7 +75,7 @@ describe('Label H1 Preamble FLR', () => {
     expect(decodeResult.formatted.description).toBe('Fault Log Report');
     expect(decodeResult.message).toBe(message);
     expect(decodeResult.raw.message_timestamp).toBe(1709546160);
-    expect(decodeResult.formatted.items.length).toBe(3);
+    expect(decodeResult.formatted.items.length).toBe(4);
     expect(decodeResult.formatted.items[0].type).toBe('fault');
     expect(decodeResult.formatted.items[0].code).toBe('FR');
     expect(decodeResult.formatted.items[0].label).toBe('Fault Report');
@@ -94,7 +94,7 @@ describe('Label H1 Preamble FLR', () => {
     expect(decodeResult.formatted.description).toBe('Fault Log Report');
     expect(decodeResult.message).toBe(message);
     expect(decodeResult.raw.message_timestamp).toBe(1709546580);
-    expect(decodeResult.formatted.items.length).toBe(3);
+    expect(decodeResult.formatted.items.length).toBe(4);
     expect(decodeResult.formatted.items[0].type).toBe('fault');
     expect(decodeResult.formatted.items[0].code).toBe('FR');
     expect(decodeResult.formatted.items[0].label).toBe('Fault Report');
@@ -116,7 +116,7 @@ describe('Label H1 Preamble FLR', () => {
     expect(decodeResult.formatted.description).toBe('Fault Log Report');
     expect(decodeResult.message).toBe(message);
     expect(decodeResult.raw.message_timestamp).toBe(1709556000);
-    expect(decodeResult.formatted.items.length).toBe(3);
+    expect(decodeResult.formatted.items.length).toBe(4);
     expect(decodeResult.formatted.items[0].type).toBe('fault');
     expect(decodeResult.formatted.items[0].code).toBe('FR');
     expect(decodeResult.formatted.items[0].label).toBe('Fault Report');
@@ -154,6 +154,24 @@ describe('Label H1 Preamble FLR', () => {
       value: 'DME 1',
     });
     expect(decodeResult.remaining.text).toBe('06');
+  });
+
+  test('lists the message timestamp among the formatted items', () => {
+    message.text = 'FLR/FR24030409560034423306RA1/IDEFCS 1 ,EFCS 2 ';
+    const decodeResult = plugin.decode(message);
+    expect(decodeResult.formatted.items.map((item) => item.code)).toContain(
+      'TIMESTAMP',
+    );
+  });
+
+  test('stores no timestamp for an impossible record date', () => {
+    message.text = 'FLR/FR26113100060029000006HYD Y SYS LO PR\r';
+    const decodeResult = plugin.decode(message);
+    expect(decodeResult.decoded).toBe(true);
+    expect(decodeResult.raw.message_timestamp).toBeUndefined();
+    expect(decodeResult.formatted.items.map((item) => item.code)).not.toContain(
+      'TIMESTAMP',
+    );
   });
 
   test('keeps several reporting systems', () => {
