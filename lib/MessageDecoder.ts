@@ -118,6 +118,7 @@ const pluginClasses = [
   Plugins.Label_11_INRANG,
   Plugins.Label_14_PPR,
   Plugins.Label_3A_ETA,
+  Plugins.Label_81_MVA,
   Plugins.Label_81_TRAKK,
   Plugins.Label_FPR,
   Plugins.Label_C1_Part117,
