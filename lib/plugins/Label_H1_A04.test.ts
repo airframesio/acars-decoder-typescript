@@ -15,10 +15,8 @@ describe('Label H1 A04', () => {
 
   test('matches qualifiers', () => {
     expect(plugin.name).toBe('label-h1-a04');
-    expect(plugin.qualifiers()).toEqual({
-      labels: ['H1'],
-      preambles: ['A04/A', '#DFBA04/A'],
-    });
+    // no preamble: the modern REP004 envelope has no fixed prefix
+    expect(plugin.qualifiers()).toEqual({ labels: ['H1'] });
   });
 
   test('decodes a full CFM L2 report (kg units)', () => {
@@ -153,13 +151,71 @@ describe('Label H1 A04', () => {
     expect(item(decodeResult, 'Calibrated Airspeed')).toBe('181 knots');
   });
 
-  test('does not decode an A02 report or the modern REP004 envelope', () => {
+  test('decodes the modern REP004 envelope (M1 body, part-number blocks in remaining)', () => {
+    // EI-SCB, A320, EKCH-ESSA
+    message.text =
+      'A320,006831,1,1,TB000000/REP004,65,02,1/CCEI-SCB,OCT22,220347,EKCH,ESSA,1428/C0SF028561880004/C105,65210,4000,05,0000,0,0000,00,X/CE0130,00528,158,240,5981,346,F22088/C22500M34P06/C32590M00P13/C42590M01P10/';
+    const decodeResult = plugin.decode(message);
+
+    expect(decodeResult.decoded).toBe(true);
+    expect(decodeResult.formatted.description).toBe('Engine Take-Off Report');
+    expect(decodeResult.raw.aircraft_type).toBe('A320');
+    expect(decodeResult.raw.aircraft_serial).toBe('006831');
+    expect(decodeResult.raw.tail).toBe('EI-SCB');
+    expect(decodeResult.raw.departure_icao).toBe('EKCH');
+    expect(item(decodeResult, 'Calibrated Airspeed')).toBe('158 knots');
+    // GW 5981 reads as x10 kg
+    expect(item(decodeResult, 'Gross Weight')).toBe('59810 kg');
+    // modern-only blocks and REP counters stay in remaining
+    expect(decodeResult.remaining.text).toContain('C0SF028561880004');
+    expect(decodeResult.remaining.text).toContain('C22500M34P06');
+    expect(decodeResult.remaining.text).toContain('REP004,65,02,1');
+  });
+
+  test('decodes a modern REP004 with a full engine body (cut at 220 chars)', () => {
+    // N932AM, A321, KLAX-KORD, IAE engine layout; truncated inside T2
+    message.text =
+      'A321,129712,1,1,TB000000/REP004,00,00,4/CCN932AM,OCT22,213315,KLAX,KORD,1998/C0TIA05AAL031001/C105,97604,4000,12,0010,0,0100,11,X/CE0225,00389,173,263,1816,265,I61L03/EC017759,07182,02999,23/EE016475,07400,03098,23/N101,00,00,00,00,00,00,00,01,5450,5450/N201,00,00,00,00,00,00,00,01,5440,5430/S11479,5450,0895,0926,1014,1604,1480/S21480,5440,0900,0928,1034,1603,1480/T14148,5385,025,15184,----,22';
+    const decodeResult = plugin.decode(message);
+
+    expect(decodeResult.decoded).toBe(true);
+    expect(decodeResult.raw.tail).toBe('N932AM');
+    expect(decodeResult.raw.report_truncated).toBe(true);
+    expect(decodeResult.raw.truncated_last_value).toBe('22');
+    // IAE engine blocks shown as sent
+    expect(decodeResult.raw.iae_ec).toBe('017759,07182,02999,23');
+    // complete fields before the cut are still decoded
+    expect(item(decodeResult, 'Calibrated Airspeed')).toBe('173 knots');
+  });
+
+  test('decodes a modern REP004 behind a ground-station prefix', () => {
+    // G-GATP, A320, EGKK-LDDU
+    message.text =
+      '/QUKAXBA HFDPWCR.A320,072748,1,1,TB000000/REP004,00,00,1/CCG-GATP,OCT25,070403,EGKK,LDDU,0034/C105,85704,4000,45,0010,0,0100,45,X/CE0123,01356,148,244,6550,310,C52088/';
+    const decodeResult = plugin.decode(message);
+
+    expect(decodeResult.decoded).toBe(true);
+    expect(decodeResult.raw.tail).toBe('G-GATP');
+    expect(decodeResult.raw.aircraft_serial).toBe('072748');
+    expect(item(decodeResult, 'Calibrated Airspeed')).toBe('148 knots');
+  });
+
+  test('does not decode an A02 report or another modern report', () => {
     message.text =
       'A02/A32002,1,1/CCN757UW,OCT30,014329,KORD,KDCA,2769/C106,80038,5000,11,0010,0,0100,11,X/';
     expect(plugin.decode(message).decoded).toBe(false);
     message.text =
-      'A321,129712,1,1,TB000000/REP004,00,00,4/CCN922US,OCT22,213558,KTPA,KCLT,1982/';
+      'A321,129712,1,1,TB000000/REP002,81,01,1/CCN922US,OCT22,213558,KTPA,KCLT,1982/';
     expect(plugin.decode(message).decoded).toBe(false);
+  });
+
+  test('is picked by the message decoder for the modern REP004 envelope', () => {
+    const decoder = new MessageDecoder();
+    const decodeResult = decoder.decode({
+      label: 'H1',
+      text: 'A320,006831,1,1,TB000000/REP004,65,02,1/CCEI-SCB,OCT22,220347,EKCH,ESSA,1428/C105,65210,4000,05,0000,0,0000,00,X/CE0130,00528,158,240,5981,346,F22088/',
+    });
+    expect(decodeResult.decoder.name).toBe('label-h1-a04');
   });
 
   test('is picked by the message decoder', () => {

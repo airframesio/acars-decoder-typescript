@@ -120,8 +120,10 @@ const BLOCK = /^(CC|C1|CE|EC|EE|N1|N2|S1|S2|T1|T2|V1|V2|X1|X2)(.*)$/;
  * report codes, CE air data, per-engine EC/EE, N1/N2, S1/S2, T1/T2, V1/V2,
  * X1/X2. Engine blocks follow the CFM layout; IAE aircraft send them in
  * another layout, shown as sent. Fields whose identity is not established
- * stay in `remaining`. The modern `REP004` envelope is a separate entry point,
- * not handled here.
+ * stay in `remaining`. The modern envelope `A3xx,<serial>,<part>,<parts>,TB…/
+ * REP004,…/body` is rewritten to the legacy shape, so the same groups apply;
+ * its `C0` software block, `C2`-`C9` part numbers and REP counters stay in
+ * `remaining`.
  */
 export class Label_H1_A04 extends AcmsLegacyReport {
   name = 'label-h1-a04';
@@ -130,6 +132,9 @@ export class Label_H1_A04 extends AcmsLegacyReport {
   protected description = 'Engine Take-Off Report';
   protected blockRegex = BLOCK;
   protected groups = A04_GROUPS;
+  // modern envelope: A320,006831,1,1,TB000000/REP004,65,02,1/CC…/…
+  protected modernHeader =
+    /^A(3[0-9A-Z]{2}),(\d{6}),(\d+),(\d+),[A-Z0-9]{8}\/REP(\d{3}),([^/]*)\//;
 
   // Unit-configuration codes (C1 field 4) for this report: gross weight and
   // fuel flow are x100 lb / x10 lb/h in the pound set, x10 kg / x1 kg/h in the
@@ -138,18 +143,18 @@ export class Label_H1_A04 extends AcmsLegacyReport {
   protected readonly kilogramConfigs = ['00', '01', '03', '06', '07', '53'];
 
   qualifiers() {
-    return {
-      labels: ['H1'],
-      preambles: ['A04/A', '#DFBA04/A'],
-    };
+    // no preamble: the modern `A3xx,…/REP004,…` envelope has no fixed prefix,
+    // so this plugin is tried for every H1 message and fails fast on others
+    return { labels: ['H1'] };
   }
 
   decode(message: Message, options: Options = {}): DecodeResult {
-    // `#DFB` marks blocks joined on the ground; it is a transport marker,
-    // never content: strip it before the header check.
-    return super.decode(
-      { ...message, text: message.text.replace(/^#DFB/, '') },
-      options,
-    );
+    // transport markers, never content: `#DFB` (joined blocks) and a leading
+    // ground-station prefix `/QUKAXBA HFDPWCR.` — strip both before the
+    // header check
+    const text = message.text
+      .replace(/^#DFB/, '')
+      .replace(/^\/[A-Z0-9]{5,8} [A-Z0-9]{5,8}\./, '');
+    return super.decode({ ...message, text }, options);
   }
 }

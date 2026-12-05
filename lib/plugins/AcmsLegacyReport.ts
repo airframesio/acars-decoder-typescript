@@ -84,11 +84,33 @@ export abstract class AcmsLegacyReport extends DecoderPlugin {
    */
   protected readonly poundConfigs: string[] = POUNDS;
   protected readonly kilogramConfigs: string[] = KILOGRAMS;
+  /**
+   * Modern envelope header, when the report also exists in the
+   * `A3xx,<serial>,<part>,<parts>,TB…/REP<nnn>,…/body` form: captures type,
+   * serial, part, parts, report number and the REP fields. A match whose
+   * report number differs from `reportNumber` is left untouched. Undefined by
+   * default (legacy-only reports).
+   */
+  protected modernHeader?: RegExp;
 
   decode(message: Message, options: Options = {}): DecodeResult {
     const decodeResult = this.initResult(message, this.description);
 
-    const text = message.text.replace(/\r?\n/g, '');
+    let text = message.text.replace(/\r?\n/g, '');
+    let headerRest: string | undefined;
+    let serial: string | undefined;
+    if (this.modernHeader) {
+      const modern = this.modernHeader.exec(text);
+      if (modern && Number(modern[5]) === Number(this.reportNumber)) {
+        serial = modern[2];
+        headerRest = `REP${modern[5]},${modern[6]}`;
+        // rewrite as the legacy shape so the same header regex applies; the
+        // modern body may end with ':' instead of '/'
+        text = `A${this.reportNumber}/A${modern[1]}${this.reportNumber},${modern[3]},${modern[4]}/${text
+          .slice(modern[0].length)
+          .replace(/:$/, '')}`;
+      }
+    }
     const parts = text.split('/');
     // A02/A31902,1,1: aircraft type, report number again, page and pages
     const header = parts[1]?.match(
@@ -172,6 +194,16 @@ export abstract class AcmsLegacyReport extends DecoderPlugin {
       'Aircraft Type',
       `A${header[1]}`,
     );
+    if (serial) {
+      ResultFormatter.raw(
+        decodeResult,
+        'aircraft_serial',
+        'SER',
+        'Aircraft Serial',
+        serial,
+      );
+    }
+    if (headerRest) unknown.push(headerRest);
     ResultFormatter.raw(
       decodeResult,
       'page',
