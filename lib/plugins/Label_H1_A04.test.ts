@@ -1,0 +1,173 @@
+import { beforeEach, describe, expect, test } from '@jest/globals';
+import { MessageDecoder } from '../MessageDecoder';
+import { Label_H1_A04 } from './Label_H1_A04';
+
+describe('Label H1 A04', () => {
+  let plugin: Label_H1_A04;
+  const message = { label: 'H1', text: '' };
+  const item = (result: ReturnType<Label_H1_A04['decode']>, label: string) =>
+    result.formatted.items.find((i) => i.label === label)?.value;
+
+  beforeEach(() => {
+    const decoder = new MessageDecoder();
+    plugin = new Label_H1_A04(decoder);
+  });
+
+  test('matches qualifiers', () => {
+    expect(plugin.name).toBe('label-h1-a04');
+    expect(plugin.qualifiers()).toEqual({
+      labels: ['H1'],
+      preambles: ['A04/A', '#DFBA04/A'],
+    });
+  });
+
+  test('decodes a full CFM L2 report (kg units)', () => {
+    // EC-JDR, A321, LEMD-LPPT
+    message.text =
+      'A04/A32104,1,1/CCEC-JDR,OCT22,214509,LEMD,LPPT,0539/C105,23015,4000,06,0000,0,0000,01,X/CE0175,02945,159,254,7429,282,C63015/EC577181,46804,08706,30213,23/EE697101,47233,10659,28102,23/N105,00,00,01,00,04,00,00,7930/N205,00,00,01,00,04,00,00,7770/S10910,0910,0982,7930,3996,3432,0979/S20911,0911,0983,7770,4048,3432,0979/T15385,1205,406,131,----,012,000/T25370,1176,193,131,----,006,004/V103,06,332,028,02,01,00000/V204,03,180,296,03,00,00000/V3053,072,1,1,00060,00010,2221/V4053,071,1,1,00060,00010,2221/X114015,0130,099,038,1335/X213906,0135,100,037,1333/';
+    const decodeResult = plugin.decode(message);
+
+    expect(decodeResult.decoded).toBe(true);
+    expect(decodeResult.formatted.description).toBe('Engine Take-Off Report');
+    expect(decodeResult.raw.aircraft_type).toBe('A321');
+    expect(decodeResult.raw.tail).toBe('EC-JDR');
+    expect(decodeResult.raw.report_date).toBe('OCT22');
+    expect(item(decodeResult, 'Report Time')).toBe('21:45:09');
+    expect(decodeResult.raw.departure_icao).toBe('LEMD');
+    expect(decodeResult.raw.arrival_icao).toBe('LPPT');
+    expect(decodeResult.raw.flight_number).toBe('0539');
+    // CE air data
+    expect(item(decodeResult, 'Total Air Temperature')).toBe('17.5 C');
+    expect(item(decodeResult, 'Pressure Altitude')).toBe('2945 feet');
+    expect(item(decodeResult, 'Calibrated Airspeed')).toBe('159 knots');
+    expect(item(decodeResult, 'Mach')).toBe('0.254');
+    // gross weight and fuel flow use the C1 unit configuration
+    expect(item(decodeResult, 'Gross Weight')).toBe('74290 kg');
+    expect(decodeResult.raw.cg).toBe('282');
+    expect(decodeResult.raw.dmu_software).toBe('C63015');
+    // EC/EE fields; a trailing unidentified value stays in remaining
+    expect(decodeResult.raw.engine_serial).toEqual(['577181', '697101']);
+    expect(decodeResult.raw.engine_hours).toEqual(['46804', '47233']);
+    expect(decodeResult.raw.engine_running_time).toEqual(['08706', '10659']);
+    expect(decodeResult.raw.engine_cycles).toEqual(['30213', '28102']);
+    // N1/N2 block: flags, then EGT at [8]
+    expect(decodeResult.raw.summary_egt).toEqual([793, 777]);
+    expect(decodeResult.raw.delta_flag_3).toEqual(['01', '01']);
+    // S1/S2: N1, N1 command, N2, EGT, fuel flow, P3
+    expect(decodeResult.raw.n1).toEqual([91, 91.1]);
+    expect(decodeResult.raw.n1_command).toEqual([91, 91.1]);
+    expect(decodeResult.raw.n2).toEqual([98.2, 98.3]);
+    expect(decodeResult.raw.egt).toEqual([793, 777]);
+    expect(item(decodeResult, 'Fuel Flow')).toBe('3996 kg/h / 4048 kg/h');
+    expect(item(decodeResult, 'P3 Burner Pressure')).toBe(
+      '343.2 psia / 343.2 psia',
+    );
+    // T1/T2: T3, T25, TAT, static pressure, VSV, VBV
+    expect(item(decodeResult, 'T3 Compressor Discharge Temperature')).toBe(
+      '538.5 C / 537.0 C',
+    );
+    expect(item(decodeResult, 'T25 Compressor Inlet Temperature')).toBe(
+      '120.5 C / 117.6 C',
+    );
+    expect(item(decodeResult, 'Total Air Temperature (T block)')).toBe(
+      '40.6 C / 19.3 C',
+    );
+    expect(item(decodeResult, 'Static Pressure')).toBe('13.1 psi / 13.1 psi');
+    expect(item(decodeResult, 'VSV Position (Variable Stator Vanes)')).toBe(
+      '12 deg / 6 deg',
+    );
+    expect(item(decodeResult, 'VBV Position (Variable Bleed Valve)')).toBe(
+      '0 % / 4 %',
+    );
+    // V1/V2 share the A02 vibration layout
+    expect(item(decodeResult, 'Fan Phase Angle (PHA)')).toBe(
+      '332 degrees / 180 degrees',
+    );
+    // only the AOA position of X1/X2 is decoded
+    expect(item(decodeResult, 'Angle of Attack (AOA)')).toBe(
+      '9.9 deg / 10.0 deg',
+    );
+    // undecoded parts stay in remaining: V3/V4, S[6], EC[4], X[0,1,3..5], T[4]
+    expect(decodeResult.decoder.decodeLevel).toBe('partial');
+    expect(decodeResult.remaining.text).toContain(
+      'V3053,072,1,1,00060,00010,2221',
+    );
+    expect(decodeResult.remaining.text).toContain(
+      'V4053,071,1,1,00060,00010,2221',
+    );
+    expect(decodeResult.remaining.text).toContain('0979');
+    expect(decodeResult.remaining.text).toContain('23');
+    expect(decodeResult.remaining.text).toContain('14015');
+    expect(decodeResult.remaining.text).toContain('----');
+  });
+
+  test('decodes a full IAE L1 report (lb units) with engine blocks shown as sent', () => {
+    // N922US, A321, KTPA-KCLT, IAE engine layout
+    message.text =
+      'A04/A32104,1,1/CCN922US,OCT22,213558,KTPA,KCLT,1982/C105,68940,4000,11,0010,0,0100,11,X/CE0285,00355,172,262,1655,280,I62024/EC018215,02633,01043,23/EE010845,02634,01043,23/N101,00,00,00,00,00,00,01,5325,5320/N201,00,00,00,00,00,00,01,5520,5520/S11413,5325,0879,0926,0936,1601,1413/S21413,5520,0879,0929,0959,1599,1413/T13906,5335,027,15238,0296,21535/T23848,5317,021,15238,0298,21636/V103D01,00408,08000,234,104,0132,1,1/V203D01,00408,08000,205,111,0095,1,1/V3013,000,166,092,3520,0/V4016,000,054,098,3506,0/';
+    const decodeResult = plugin.decode(message);
+
+    expect(decodeResult.decoded).toBe(true);
+    expect(decodeResult.raw.tail).toBe('N922US');
+    expect(decodeResult.raw.aircraft_type).toBe('A321');
+    expect(item(decodeResult, 'Gross Weight')).toBe('165500 lb');
+    expect(item(decodeResult, 'Total Air Temperature')).toBe('28.5 C');
+    // IAE engine blocks are shown as sent, not mapped field-by-field
+    expect(decodeResult.raw.iae_ec).toBe('018215,02633,01043,23');
+    expect(decodeResult.raw.iae_ee).toBe('010845,02634,01043,23');
+    expect(decodeResult.raw.iae_s1).toBe('1413,5325,0879,0926,0936,1601,1413');
+    expect(decodeResult.raw.iae_t1).toBe('3906,5335,027,15238,0296,21535');
+    expect(decodeResult.raw.iae_v1).toBe('03D01,00408,08000,234,104,0132,1,1');
+    // V3/V4 are not in the block set and stay in remaining
+    expect(decodeResult.remaining.text).toContain('V3013,000,166,092,3520,0');
+    expect(decodeResult.remaining.text).toContain('V4016,000,054,098,3506,0');
+  });
+
+  test('recovers the complete fields of a cut final block (220-char limit)', () => {
+    // N922US, cut inside the N1 block (220-char limit)
+    message.text =
+      'A04/A32104,1,1/CCN922US,OCT22,213558,KTPA,KCLT,1982/C105,68940,4000,11,0010,0,0100,11,X/CE0285,00355,172,262,1655,280,I62024/EC018215,02633,01043,23/EE010845,02634,01043,23/N101,00,00,00,00,00,00,01,5325,53';
+    const decodeResult = plugin.decode(message);
+
+    expect(decodeResult.decoded).toBe(true);
+    expect(decodeResult.raw.tail).toBe('N922US');
+    expect(decodeResult.raw.truncated_last_value).toBe('53');
+    expect(decodeResult.raw.report_truncated).toBe(true);
+    expect(item(decodeResult, 'N1 last value (possibly cut mid-field)')).toBe(
+      '53',
+    );
+    // the complete fields of the cut N1 block are still recovered
+    expect(decodeResult.raw.iae_n1).toBe('01,00,00,00,00,00,00,01,5325');
+  });
+
+  test('decodes a #DFB-prefixed joined-blocks message', () => {
+    // N544UW, '#DFB' prefix, cut final block
+    message.text =
+      '#DFBA04/A32104,1,1/CCN544UW,OCT22,213702,KDFW,KPDX,2028/C105,46640,4000,11,0010,0,0000,11,X/CE0315,00609,181,277,1806,255,I62024/EC015284,03026,01195,23/EE018175,03026,01195,23/N101,00,00,00,00,00,00,01,5890,58';
+    const decodeResult = plugin.decode(message);
+
+    expect(decodeResult.decoded).toBe(true);
+    expect(decodeResult.raw.tail).toBe('N544UW');
+    expect(decodeResult.raw.report_truncated).toBe(true);
+    expect(decodeResult.raw.truncated_last_value).toBe('58');
+    expect(item(decodeResult, 'Calibrated Airspeed')).toBe('181 knots');
+  });
+
+  test('does not decode an A02 report or the modern REP004 envelope', () => {
+    message.text =
+      'A02/A32002,1,1/CCN757UW,OCT30,014329,KORD,KDCA,2769/C106,80038,5000,11,0010,0,0100,11,X/';
+    expect(plugin.decode(message).decoded).toBe(false);
+    message.text =
+      'A321,129712,1,1,TB000000/REP004,00,00,4/CCN922US,OCT22,213558,KTPA,KCLT,1982/';
+    expect(plugin.decode(message).decoded).toBe(false);
+  });
+
+  test('is picked by the message decoder', () => {
+    const decoder = new MessageDecoder();
+    const decodeResult = decoder.decode({
+      label: 'H1',
+      text: 'A04/A32104,1,1/CCN922US,OCT22,213558,KTPA,KCLT,1982/C105,68940,4000,11,0010,0,0100,11,X/CE0285,00355,172,262,1655,280,I62024/',
+    });
+    expect(decodeResult.decoder.name).toBe('label-h1-a04');
+  });
+});

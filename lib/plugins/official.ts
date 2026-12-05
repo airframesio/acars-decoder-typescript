@@ -82,6 +82,7 @@ export * from './Label_ColonComma';
 export * from './Label_H1_76401';
 export * from './Label_H1_A01';
 export * from './Label_H1_A02';
+export * from './Label_H1_A04';
 export * from './Label_H1_ATIS';
 export * from './Label_H1_EZF';
 export * from './Label_H1_FLR';

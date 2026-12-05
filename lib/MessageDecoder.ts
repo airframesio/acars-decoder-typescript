@@ -94,6 +94,7 @@ const pluginClasses = [
   Plugins.Label_H1_76401,
   Plugins.Label_H1_A01,
   Plugins.Label_H1_A02,
+  Plugins.Label_H1_A04,
   Plugins.Label_H1_ATIS,
   Plugins.Label_H1_EZF,
   Plugins.Label_H1_FLR,

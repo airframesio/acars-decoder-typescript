@@ -1,0 +1,155 @@
+import { AcmsLegacyReport, Field, Group } from './AcmsLegacyReport';
+import { DecodeResult, Message, Options } from '../DecoderPluginInterface';
+import { A02_GROUPS } from './Label_H1_A02';
+
+const tenths = (unit: string) => ({ divisor: 10, decimals: 1, unit });
+const whole = (unit: string) => ({ divisor: 1, decimals: 0, unit });
+
+// CE air data: same positional layout as the A02 `CE` (A04 carries no `CN`)
+const CE_GROUP: Group = { ...A02_GROUPS[0], blocks: ['CE'] };
+
+// EC/EE on CFM: serial number, flight hours, running time, cycles. A trailing
+// status code, when present, is not identified and stays in `remaining`.
+// IAE sends a shorter layout, shown as sent.
+const EC_FIELDS: Field[] = [
+  { key: 'engine_serial', label: 'Engine Serial Number' },
+  { key: 'engine_hours', label: 'Engine Flight Hours (EHRS)', unscaled: true },
+  {
+    key: 'engine_running_time',
+    label: 'Engine Running Time (ERT)',
+    unscaled: true,
+  },
+  { key: 'engine_cycles', label: 'Engine Cycles (ECYC)', unscaled: true },
+];
+
+// N1/N2 block: binary flags, then EGT at [8]
+const N_FIELDS: (Field | undefined)[] = [];
+for (let i = 0; i < 8; i++) {
+  N_FIELDS[i] = {
+    key: `delta_flag_${i}`,
+    label: `Delta flag ${i} (unscaled)`,
+    unscaled: true,
+  };
+}
+N_FIELDS[8] = {
+  key: 'summary_egt',
+  label: 'EGT (N block)',
+  scale: tenths(' C'),
+};
+
+// S1/S2 (CFM): N1, N1 command, N2, EGT, fuel flow, P3. A trailing 7th value,
+// when present, is not identified and stays in `remaining`.
+const S_FIELDS: Field[] = [
+  { key: 'n1', label: 'N1', scale: tenths(' %') },
+  { key: 'n1_command', label: 'N1 Command', scale: tenths(' %') },
+  { key: 'n2', label: 'N2', scale: tenths(' %') },
+  { key: 'egt', label: 'EGT', scale: tenths(' C') },
+  { key: 'fuel_flow', label: 'Fuel Flow' },
+  {
+    key: 'p3',
+    label: 'P3 Burner Pressure',
+    scale: { divisor: 10, decimals: 1, unit: ' psia' },
+  },
+];
+
+// T1/T2 (CFM): T3, T25, TAT, static pressure, an unidentified position [4]
+// (kept in `remaining`), VSV position (deg), VBV position (%)
+const T_FIELDS: (Field | undefined)[] = [
+  {
+    key: 't3',
+    label: 'T3 Compressor Discharge Temperature',
+    scale: tenths(' C'),
+  },
+  {
+    key: 't25',
+    label: 'T25 Compressor Inlet Temperature',
+    scale: tenths(' C'),
+  },
+  {
+    key: 'tat_t',
+    label: 'Total Air Temperature (T block)',
+    scale: tenths(' C'),
+  },
+  {
+    key: 'static_pressure',
+    label: 'Static Pressure',
+    scale: { divisor: 10, decimals: 1, unit: ' psi' },
+  },
+  undefined,
+  {
+    key: 'vsv',
+    label: 'VSV Position (Variable Stator Vanes)',
+    scale: whole(' deg'),
+  },
+  {
+    key: 'vbv',
+    label: 'VBV Position (Variable Bleed Valve)',
+    scale: whole(' %'),
+  },
+];
+
+// V1/V2 (CFM): same EVMU vibration layout as the A02 V1/V2 group
+const V_GROUP: Group = A02_GROUPS.find((g) => g.blocks.includes('V1'))!;
+
+// X1/X2: only the AOA at [2] is decoded; the other positions stay in `remaining`
+const X_FIELDS: (Field | undefined)[] = [];
+X_FIELDS[2] = {
+  key: 'aoa',
+  label: 'Angle of Attack (AOA)',
+  scale: { divisor: 10, decimals: 1, unit: ' deg' },
+};
+
+const A04_GROUPS: Group[] = [
+  CE_GROUP,
+  { blocks: ['EC', 'EE'], cfm: true, fields: EC_FIELDS },
+  { blocks: ['N1', 'N2'], cfm: true, fields: N_FIELDS },
+  { blocks: ['S1', 'S2'], cfm: true, fields: S_FIELDS },
+  { blocks: ['T1', 'T2'], cfm: true, fields: T_FIELDS },
+  V_GROUP,
+  { blocks: ['X1', 'X2'], cfm: true, fields: X_FIELDS },
+];
+
+// Blocks outside this list (V3, V4, …) are not decoded: they land in
+// `remaining` as raw segments instead of being dropped or mislabeled.
+const BLOCK = /^(CC|C1|CE|EC|EE|N1|N2|S1|S2|T1|T2|V1|V2|X1|X2)(.*)$/;
+
+/**
+ * Airbus ACMS engine take-off report <04> (A04), sent on H1 by A319/A320/A321,
+ * legacy envelope `A04/A3xx04,…` (optionally prefixed `#DFB` when blocks were
+ * joined on the ground). Header, then `/`-separated blocks: CC flight, C1
+ * report codes, CE air data, per-engine EC/EE, N1/N2, S1/S2, T1/T2, V1/V2,
+ * X1/X2. Engine blocks follow the CFM layout; IAE aircraft send them in
+ * another layout, shown as sent. Fields whose identity is not established
+ * stay in `remaining`. The modern `REP004` envelope is a separate entry point,
+ * not handled here.
+ */
+export class Label_H1_A04 extends AcmsLegacyReport {
+  name = 'label-h1-a04';
+
+  protected reportNumber = '04';
+  protected description = 'Engine Take-Off Report';
+  protected blockRegex = BLOCK;
+  protected groups = A04_GROUPS;
+
+  // Unit-configuration codes (C1 field 4) for this report: gross weight and
+  // fuel flow are x100 lb / x10 lb/h in the pound set, x10 kg / x1 kg/h in the
+  // kilogram set.
+  protected readonly poundConfigs = ['09', '10', '11', '12', '13', 'XX'];
+  protected readonly kilogramConfigs = ['00', '01', '03', '06', '07', '53'];
+
+  qualifiers() {
+    return {
+      labels: ['H1'],
+      preambles: ['A04/A', '#DFBA04/A'],
+    };
+  }
+
+  decode(message: Message, options: Options = {}): DecodeResult {
+    // `#DFB` marks blocks joined on the ground; it is a transport marker,
+    // never content: strip it before the header check.
+    return super.decode(
+      { ...message, text: message.text.replace(/^#DFB/, '') },
+      options,
+    );
+  }
+}

@@ -35,10 +35,14 @@ export interface Group {
   blocks: string[];
   /** blocks laid out for CFM engines only; IAE engines send them in another layout */
   cfm?: true;
-  fields: Field[];
+  /**
+   * Fields by position. A hole (`undefined`) marks a position whose identity is
+   * not established: its values go to `remaining`, never decoded blind.
+   */
+  fields: (Field | undefined)[];
 }
 
-// unit configuration (C1 field 4): gross weight and fuel flow units
+// default unit configuration codes (C1 field 4): gross weight and fuel flow units
 const POUNDS = ['09', '11'];
 const KILOGRAMS = ['42', '45', '46'];
 
@@ -67,6 +71,13 @@ export abstract class AcmsLegacyReport extends DecoderPlugin {
   protected abstract blockRegex: RegExp;
   /** Field groups, in transfer order. */
   protected abstract groups: Group[];
+  /**
+   * Unit-configuration codes (C1 field 4) read as pounds / kilograms for
+   * `gross_weight` and `fuel_flow`. Reports may use other code sets; subclasses
+   * override with the codes that apply to their report.
+   */
+  protected readonly poundConfigs: string[] = POUNDS;
+  protected readonly kilogramConfigs: string[] = KILOGRAMS;
 
   decode(message: Message, options: Options = {}): DecodeResult {
     const decodeResult = this.initResult(message, this.description);
@@ -324,9 +335,9 @@ export abstract class AcmsLegacyReport extends DecoderPlugin {
         code,
       );
     if (config) {
-      const units = POUNDS.includes(config)
+      const units = this.poundConfigs.includes(config)
         ? 'pounds'
-        : KILOGRAMS.includes(config)
+        : this.kilogramConfigs.includes(config)
           ? 'kilograms'
           : 'units not sent';
       ResultFormatter.raw(
@@ -384,11 +395,11 @@ export abstract class AcmsLegacyReport extends DecoderPlugin {
     config: string | undefined,
   ) {
     const weight = field.key === 'gross_weight';
-    const scale: Scale | undefined = POUNDS.includes(config ?? '')
+    const scale: Scale | undefined = this.poundConfigs.includes(config ?? '')
       ? weight
         ? { multiplier: 100, decimals: 0, unit: ' lb' }
         : { multiplier: 10, decimals: 0, unit: ' lb/h' }
-      : KILOGRAMS.includes(config ?? '')
+      : this.kilogramConfigs.includes(config ?? '')
         ? weight
           ? { multiplier: 10, decimals: 0, unit: ' kg' }
           : { decimals: 0, unit: ' kg/h' }
