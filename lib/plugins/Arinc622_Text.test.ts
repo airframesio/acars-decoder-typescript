@@ -349,3 +349,16 @@ describe('ARINC 622 character applications', () => {
     expect(r.decoder.decodeLevel).toBe('partial');
   });
 });
+
+test('routes period-delimited PDC through the shared clearance parser with unverified integrity', () => {
+  const r = new MessageDecoder().decode({
+    label: 'A3',
+    text: 'RIOCGYA.DC1.CLD 2227 260419 SBGR PDC692\nIBE0272 CLRD TO LEMD OFF 10L VIA AMVUL6A\nSQUAWK 4447 ADT 2220 NEXT FREQ 126.900 ATIS Z APP 120.454D02',
+  });
+  expect(r.decoder.name).toBe('arinc-622-text');
+  expect(r.decoded).toBe(true);
+  expect(r.decoder.decodeLevel).toBe('partial');
+  expect(r.raw.departure_icao).toBe('SBGR');
+  expect(r.raw.arrival_icao).toBe('LEMD');
+  expect(r.raw.text).toContain('SQUAWK 4447');
+});
