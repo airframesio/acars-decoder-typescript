@@ -239,4 +239,52 @@ describe('Label 16 Time of Day', () => {
     expect(decodeResult.formatted.items[2].value).toBe('18:09:00');
     expect(decodeResult.remaining.text).toBe(' 216');
   });
+
+  // Received near KMSP; each position is within 0.3 nm of the same
+  // aircraft's ADS-B position a few seconds before.
+  test.each([
+    // C-FEIX 2026-11-27 21:15:00 UTC, ADS-B 21:14:57 44.82001, -92.90824
+    ['211457, 3876,2119, 3242,N4449.21 W 9254.49', 44.82017, -92.90817],
+    // C-FEJB 2026-11-12 02:55:19 UTC, ADS-B 02:55:15 45.02220, -91.68666
+    ['025516,25159,0311, 3111,N45 1.33 W 9141.19', 45.02217, -91.6865],
+    // C-FEJB 2026-11-12 03:10:18 UTC, ADS-B 03:10:15 44.85434, -93.13171
+    ['031016, 1894,0311, 2953,N4451.26 W 93 7.91', 44.85433, -93.13183],
+    // C-FRQN 2026-11-20 02:51:29 UTC, ADS-B 02:51:22 45.04936, -92.05703
+    ['025126,19079,0305, 3090,N45 2.99 W 92 3.85', 45.04983, -92.06417],
+    // C-FEJB 2026-12-03 04:06:45 UTC, ADS-B 04:06:43 45.01286, -91.56300
+    ['040642,24193,0431, 2629,N45  .76 W 9133.58', 45.01267, -91.55967],
+  ])('reads the space-padded position %s', (text, latitude, longitude) => {
+    message.text = text;
+    const decodeResult = plugin.decode(message);
+
+    expect(decodeResult.decoded).toBe(true);
+    expect(decodeResult.raw.position.latitude).toBeCloseTo(latitude, 5);
+    expect(decodeResult.raw.position.longitude).toBeCloseTo(longitude, 5);
+    expect(decodeResult.remaining.text).toBe(text.split(',')[3]);
+  });
+
+  test.each([
+    ['latitude minutes of 60 or more', 'N4461.21 W 9254.49'],
+    ['longitude minutes of 60 or more', 'N4449.21 W 9264.49'],
+    ['southern latitude minutes of 60 or more', 'S3361.21 E15105.49'],
+    ['eastern longitude minutes of 60 or more', 'S3356.21 E15160.49'],
+    ['a latitude over 90 degrees', 'N91 0.00 E15105.49'],
+    ['a longitude over 180 degrees', 'S3356.21 E181 0.00'],
+    ['a space between digits', 'N4 49.21 W 9254.49'],
+  ])('keeps a space-padded position with %s in remaining', (_, pos) => {
+    message.text = `211457, 3876,2119, 3242,${pos}`;
+    const decodeResult = plugin.decode(message);
+
+    expect(decodeResult.decoded).toBe(true);
+    expect(decodeResult.raw.position).toBeUndefined();
+    expect(decodeResult.remaining.text).toBe(` 3242,${pos}`);
+  });
+
+  test('reads a southern and eastern space-padded position', () => {
+    message.text = '211457, 3876,2119, 3242,S33 6.21 E151 5.49';
+    const decodeResult = plugin.decode(message);
+
+    expect(decodeResult.raw.position.latitude).toBeCloseTo(-33.1035, 5);
+    expect(decodeResult.raw.position.longitude).toBeCloseTo(151.0915, 5);
+  });
 });
