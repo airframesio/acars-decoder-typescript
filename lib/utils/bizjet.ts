@@ -3,7 +3,8 @@
  * Satcom Direct, FDF) send them keyed; the plain MSG01 form is also used by airlines, mostly JetBlue.
  *
  *   label 41:  MSG0t kk <body>      t = message type (1-9), kk = table key 01-09, or 00 for plain.
- *                                   MSG01 usually has no key and is plain, but can carry one.
+ *                                   Any type can also be sent with no key, as plain text (the
+ *                                   usual form for MSG01).
  *   label 42:  TWX03 kk <body>      a reply to a request, named by the request type and its
  *                                   version: TWX (terminal weather), WTA (winds aloft), SIG
  *                                   (SIGMETs), MWX (weather).
@@ -34,7 +35,10 @@ export interface BizjetPart {
   text: string;
   /** Characters no table position covers. */
   unread: number;
-  /** False when a later part starts before this one ends. */
+  /**
+   * False when a later part starts before this one ends, or when the message ends inside the
+   * kind (no comma or line break after it): then no kind is given and the rest is the text.
+   */
   complete: boolean;
 }
 
@@ -82,7 +86,7 @@ function starts41(text: string): Start[] {
       (key === undefined || m[1] === '1') &&
       validStart(undefined, text, at + 5)
     ) {
-      // No key (usual for MSG01): plain, header right after the type.
+      // No key (usual for MSG01, also seen on MSG02-MSG05): plain, header right after the type.
       out.push({ start: at, bodyStart: at + 5, type });
     }
   }
@@ -122,13 +126,16 @@ export function decodeBizjet(
     const body = decodeBody(s.key, text.substring(s.bodyStart, end));
     const h = header(body.text)!;
     // After the header: the kind, ended by a comma or a line break, then the text.
+    // A kind with no terminator was cut off: it is kept as text, not given as the kind.
     const rest = body.text.substring(8);
     const k = rest.search(/[,\r\n]/);
-    const kind = (k < 0 ? rest : rest.substring(0, k)).trim();
-    let after = k < 0 ? '' : rest.substring(k);
-    after = after.startsWith(',')
-      ? after.substring(1)
-      : after.replace(/^\r?\n\t?/, '');
+    const kind = k < 0 ? '' : rest.substring(0, k).trim();
+    let after = k < 0 ? rest : rest.substring(k);
+    if (k >= 0) {
+      after = after.startsWith(',')
+        ? after.substring(1)
+        : after.replace(/^\r?\n\t?/, '');
+    }
     return {
       type: s.type,
       key: s.key,
@@ -136,7 +143,7 @@ export function decodeBizjet(
       kind,
       text: after,
       unread: body.unread,
-      complete: i + 1 === starts.length,
+      complete: i + 1 === starts.length && k >= 0,
     };
   });
 }

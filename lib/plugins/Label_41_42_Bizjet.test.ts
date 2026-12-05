@@ -47,6 +47,27 @@ describe('Label_41_42_Bizjet', () => {
     expect(r.raw.text).toBe('GIVE ME A CALL BACK\r\n');
   });
 
+  test('decodes a plain MSG02 with no key', () => {
+    const r = decode(
+      '41',
+      'MSG02,302055,MESSAGE,30-NOV-26 20:55Z\n\tFR: GDFS\n\tTO: T7ARG\n\tEMAIL SENT TO OPS',
+    );
+    expect(r.decoder.decodeLevel).toBe('full');
+    expect(r.raw.message_type).toBe('MSG02');
+    expect(r.raw.table_key).toBe(0);
+    expect(r.raw.message_kind).toBe('MESSAGE');
+    expect(r.raw.text).toMatch(/^30-NOV-26 20:55Z\n\tFR: GDFS\n/);
+  });
+
+  test('reports a message that ends inside the kind as cut', () => {
+    const r = decode('41', 'MSG01,301200,MESSAGE');
+    expect(r.decoded).toBe(true);
+    expect(r.decoder.decodeLevel).toBe('partial');
+    expect(r.raw.message_kind).toBeUndefined();
+    expect(r.raw.part_cut).toBe(true);
+    expect(r.raw.text).toBe('MESSAGE');
+  });
+
   test('decodes a keyed MSG01', () => {
     const r = decode(
       '41',

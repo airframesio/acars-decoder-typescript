@@ -98,7 +98,8 @@ export class Label_41_42_Bizjet extends DecoderPlugin {
     }
     if (p.kind) item('message_kind', 'KIND', 'Message Kind', p.kind, p.kind);
     if (!p.complete) {
-      item('part_cut', 'CUT', 'Part', 'cut off by the next part', true);
+      const why = p.kind ? 'cut off by the next part' : 'ends inside the kind';
+      item('part_cut', 'CUT', 'Part', why, true);
     }
     if (first) {
       ResultFormatter.text(decodeResult, p.text);
