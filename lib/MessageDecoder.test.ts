@@ -403,7 +403,6 @@ describe('MessageDecoder with malformed messages', () => {
       'label-12-pos',
     ],
     ['5Z', '/B3 ATLI', 'label-5z-slash'],
-    ['5Z', '/ET EXP TIME A 20 122559/EON 1336 AUTO', 'label-5z-slash'],
     [
       '4T',
       'AGFSR AC0620/07/08/YYZYHZ/0340Z/453/.4W/350/ /0063/0035/ /281065/----/ /512/0240/0253/----/----',
@@ -483,4 +482,12 @@ describe('MessageDecoder with malformed messages', () => {
       false,
     );
   });
+});
+
+test('rejects the former malformed ET crash case through normal fallthrough', () => {
+  const text = '/ET EXP TIME A 20 122559/EON 1336 AUTO';
+  const r = new MessageDecoder().decode({ label: '5Z', text });
+  expect(r.decoded).toBe(false);
+  expect(r.message?.text).toBe(text);
+  expect(r.error).toBe('No known decoder plugin for this message');
 });
