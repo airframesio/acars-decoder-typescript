@@ -84,3 +84,43 @@ describe('Label 5U weather request', () => {
     }
   });
 });
+
+test.each(['OS KHRL/WXRKHRL,', 'OS KHRL/WXRKHRL,KDFW'])(
+  'handles operations weather station lists: %s',
+  (text) => {
+    const r = new MessageDecoder().decode({ label: '5U', text });
+    expect(r.decoder.name).toBe('label-5u-wxrq');
+    expect(r.raw.weather_request?.stations).toContain('KHRL');
+    expect(r.raw.departure_icao).toBeUndefined();
+    expect(r.raw.arrival_icao).toBeUndefined();
+    expect(r.raw.ops_station).toBe('KHRL');
+  },
+);
+test('preserves the unresolved 3LFRB product code', () => {
+  const r = new MessageDecoder().decode({
+    label: '5U',
+    text: '3LFRB/EINN/BIKF',
+  });
+  expect(r.raw.weather_request?.stations).toEqual(['EINN', 'BIKF']);
+  expect(r.raw.departure_icao).toBeUndefined();
+  expect(r.decoder.decodeLevel).toBe('partial');
+  expect(r.remaining.text).toBe('3LFRB');
+});
+test.each(['OS KHRL/WXR', '3LFRB/EINN/', 'OS KHRL/WXRKHRL,BOGUS'])(
+  'rejects incomplete/invalid station lists: %s',
+  (text) => {
+    expect(
+      new Label_5U_WXRQ(new MessageDecoder()).decode({ label: '5U', text })
+        .decoded,
+    ).toBe(false);
+  },
+);
+
+test.each([
+  ['OS PHKO/WXRKOA \n,', 'KOA'],
+  ['OS EGLL /WXREGLL', 'EGLL'],
+])('accepts archived request padding: %s', (text, station) => {
+  const r = new MessageDecoder().decode({ label: '5U', text });
+  expect(r.raw.weather_request?.stations).toEqual([station]);
+  expect(r.raw.arrival_icao).toBeUndefined();
+});
