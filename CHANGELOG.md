@@ -54,6 +54,16 @@ All notable changes to this project will be documented in this file.
   characters outside its alphabet that it sends as literals, which Southwest's set does.
   Decoded output is unchanged. Each table set notes the dates it was seen in traffic.
 
+### Fixed (output values change)
+
+- `Label_10_Slash`: the position is degrees and decimal minutes (`/N44.517/W093.252/` is
+  44° 51.7′ N, 93° 25.2′ W = 44.862, -93.420), not decimal degrees. It was read as 44.517,
+  -93.252, about 20 nm from the aircraft. A position whose minutes are 60 or more is no
+  longer published.
+
+Stored positions from earlier versions for label 10 slash reports will move even though the
+message text is the same.
+
 ## 1.17.0
 
 ### Added
