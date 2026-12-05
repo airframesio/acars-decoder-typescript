@@ -48,6 +48,7 @@ const pluginClasses = [
   Plugins.Label_16_Honeywell,
   Plugins.Label_16_N_Space,
   Plugins.Label_16_POSA1,
+  Plugins.Label_17_Route,
   Plugins.Label_16_TOD,
   Plugins.Label_16_Slash_POS,
   Plugins.Label_16_Waypoint_POS,
