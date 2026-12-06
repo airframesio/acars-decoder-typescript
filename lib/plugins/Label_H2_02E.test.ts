@@ -154,6 +154,24 @@ describe('Label_H2 02E', () => {
     );
   });
 
+  test('does not claim a full decode when nothing was parsed', () => {
+    message.text = '02EFOO Q';
+    const decodeResult = plugin.decode(message);
+
+    expect(decodeResult.decoded).toBe(false);
+    expect(decodeResult.decoder.decodeLevel).toBe('none');
+    expect(decodeResult.remaining.text).toBe('02EFOO');
+  });
+
+  test('does not claim a full decode when only the Q sentinel is present', () => {
+    message.text = 'Q';
+    const decodeResult = plugin.decode(message);
+
+    expect(decodeResult.decoded).toBe(false);
+    expect(decodeResult.decoder.decodeLevel).toBe('none');
+    expect(decodeResult.remaining.text).toBe('Q');
+  });
+
   test('decodes invalid message', () => {
     message.text = '02E20INVALID MESSAGE TEXT';
     const decodeResult = plugin.decode(message);
