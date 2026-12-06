@@ -11,7 +11,7 @@ const CE_GROUP: Group = { ...A02_GROUPS[0], blocks: ['CE'] };
 
 // EC/EE on CFM: serial number, flight hours, running time, cycles. A trailing
 // status code, when present, is not identified and stays in `remaining`.
-// IAE sends a shorter layout, shown as sent.
+// Other engine makers send a different layout, shown as sent.
 const EC_FIELDS: Field[] = [
   { key: 'engine_serial', label: 'Engine Serial Number' },
   { key: 'engine_hours', label: 'Engine Flight Hours (EHRS)', unscaled: true },
@@ -92,14 +92,6 @@ const T_FIELDS: (Field | undefined)[] = [
 // V1/V2 (CFM): same EVMU vibration layout as the A02 V1/V2 group
 const V_GROUP: Group = A02_GROUPS.find((g) => g.blocks.includes('V1'))!;
 
-// X1/X2: only the AOA at [2] is decoded; the other positions stay in `remaining`
-const X_FIELDS: (Field | undefined)[] = [];
-X_FIELDS[2] = {
-  key: 'aoa',
-  label: 'Angle of Attack (AOA)',
-  scale: { divisor: 10, decimals: 1, unit: ' deg' },
-};
-
 const A04_GROUPS: Group[] = [
   CE_GROUP,
   { blocks: ['EC', 'EE'], cfm: true, fields: EC_FIELDS },
@@ -107,20 +99,22 @@ const A04_GROUPS: Group[] = [
   { blocks: ['S1', 'S2'], cfm: true, fields: S_FIELDS },
   { blocks: ['T1', 'T2'], cfm: true, fields: T_FIELDS },
   V_GROUP,
-  { blocks: ['X1', 'X2'], cfm: true, fields: X_FIELDS },
 ];
 
 // Blocks outside this list (V3, V4, …) are not decoded: they land in
 // `remaining` as raw segments instead of being dropped or mislabeled.
-const BLOCK = /^(CC|C1|CE|EC|EE|N1|N2|S1|S2|T1|T2|V1|V2|X1|X2)(.*)$/;
+// X1/X2 are not in the block set: no position is decoded (the [2] value caps
+// at 100, valve-like, not a settled angle of attack), so the blocks stay in
+// `remaining` as raw segments
+const BLOCK = /^(CC|C1|CE|EC|EE|N1|N2|S1|S2|T1|T2|V1|V2)(.*)$/;
 
 /**
  * Airbus ACMS engine take-off report <04> (A04), sent on H1 by A319/A320/A321,
  * legacy envelope `A04/A3xx04,…` (optionally prefixed `#DFB` when blocks were
  * joined on the ground). Header, then `/`-separated blocks: CC flight, C1
  * report codes, CE air data, per-engine EC/EE, N1/N2, S1/S2, T1/T2, V1/V2,
- * X1/X2. Engine blocks follow the CFM layout; IAE aircraft send them in
- * another layout, shown as sent. Fields whose identity is not established
+ * X1/X2. Engine blocks follow the CFM layout; other engine makers send them
+ * in another layout, shown as sent. Fields whose identity is not established
  * stay in `remaining`. The modern envelope `A3xx,<serial>,<part>,<parts>,TB…/
  * REP004,…/body` is rewritten to the legacy shape, so the same groups apply;
  * its `C0` software block, `C2`-`C9` part numbers and REP counters stay in

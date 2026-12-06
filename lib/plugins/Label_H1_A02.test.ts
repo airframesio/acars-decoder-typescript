@@ -112,10 +112,12 @@ describe('Label H1 A02', () => {
     expect(item(decodeResult, 'Total Air Temperature')).toBe('4.4 C / 5.0 C');
     expect(decodeResult.raw.gross_weight).toBe(126200);
     expect(decodeResult.raw.n1).toBeUndefined();
-    expect(item(decodeResult, 'N1 (IAE layout, unscaled)')).toBe(
+    expect(item(decodeResult, 'N1 (not decoded engine-maker layout)')).toBe(
       '1097,1097,3899,0721,0847,0303,11937',
     );
-    expect(item(decodeResult, 'V3 (IAE layout, unscaled)')).toBe('000,000,016');
+    expect(item(decodeResult, 'V3 (not decoded engine-maker layout)')).toBe(
+      '000,000,016',
+    );
     expect(decodeResult.raw.true_heading).toEqual([255.6, 255.6]);
   });
 
@@ -145,7 +147,8 @@ describe('Label H1 A02', () => {
     const decodeResult = plugin.decode(message);
 
     expect(decodeResult.decoded).toBe(true);
-    expect(decodeResult.decoder.decodeLevel).toBe('full');
+    // a cut report is never 'full', even when every complete field was decoded
+    expect(decodeResult.decoder.decodeLevel).toBe('partial');
     expect(decodeResult.raw.gross_weight).toBe(178300);
     expect(decodeResult.raw.engine_serial).toEqual(['779867', '779833']);
     expect(decodeResult.raw.engine_hours).toEqual(['03259', '03259']);
@@ -160,7 +163,7 @@ describe('Label H1 A02', () => {
     const decodeResult = plugin.decode(message);
 
     expect(decodeResult.decoded).toBe(true);
-    expect(decodeResult.decoder.decodeLevel).toBe('full');
+    expect(decodeResult.decoder.decodeLevel).toBe('partial');
     expect(decodeResult.raw.tail).toBe('N757UW');
     expect(decodeResult.raw.report_date).toBe('OCT30');
     expect(decodeResult.raw.wing_fuel).toBe(1609);
@@ -282,15 +285,14 @@ describe('Label H1 A02', () => {
     expect(decodeResult.raw.report_date).toBe('NOV10');
   });
 
-  test('leaves a CC that cannot be repaired in remaining', () => {
+  test('rejects a CC that cannot be repaired (malformed CC line)', () => {
     message.text = 'A02/A32002,1,1/CCEI/FOO,BAR/';
     const decodeResult = plugin.decode(message);
 
-    expect(decodeResult.decoded).toBe(true);
-    expect(decodeResult.decoder.decodeLevel).toBe('partial');
-    expect(decodeResult.raw.tail).toBeUndefined();
-    expect(decodeResult.raw.cc_first_field).toBe('EI');
-    expect(decodeResult.remaining.text).toBe('FOO,BAR');
+    // the unrepaired CC leaves a bare 'EI', which is neither a registration
+    // nor a date: the report is unknown, not decoded with a bogus CC
+    expect(decodeResult.decoded).toBe(false);
+    expect(decodeResult.decoder.decodeLevel).toBe('none');
   });
 
   test('reports a masked position explicitly instead of remaining', () => {
@@ -312,7 +314,7 @@ describe('Label H1 A02', () => {
     const decodeResult = plugin.decode(message);
 
     expect(decodeResult.decoded).toBe(true);
-    expect(decodeResult.decoder.decodeLevel).toBe('full');
+    expect(decodeResult.decoder.decodeLevel).toBe('partial');
     expect(decodeResult.raw.tail).toBe('N108UW');
     expect(decodeResult.remaining.text).toBeUndefined();
   });

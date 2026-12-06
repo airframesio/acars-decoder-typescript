@@ -272,7 +272,8 @@ const BLOCK = /^(CC|C1|CE|CN|EC|EE|N1|N2|S1|S2|T1|T2|V[1-8]|X[1-7])(.*)$/;
  * and A321s. Header, then `/`-separated blocks: CC flight, C1 report codes,
  * CE/CN air data, per-engine pairs EC/EE, N1/N2, S1/S2, T1/T2, V1-V8, then
  * aircraft X1-X7. The engine blocks follow the CFMI Advanced EVMU layout;
- * aircraft with IAE engines send them in another layout, shown as sent.
+ * aircraft with another engine maker send them in another layout, shown as
+ * sent.
  */
 export class Label_H1_A02 extends AcmsLegacyReport {
   name = 'label-h1-a02';

@@ -81,11 +81,8 @@ describe('Label H1 A04', () => {
     expect(item(decodeResult, 'Fan Phase Angle (PHA)')).toBe(
       '332 degrees / 180 degrees',
     );
-    // only the AOA position of X1/X2 is decoded
-    expect(item(decodeResult, 'Angle of Attack (AOA)')).toBe(
-      '9.9 deg / 10.0 deg',
-    );
-    // undecoded parts stay in remaining: V3/V4, S[6], EC[4], X[0,1,3..5], T[4]
+    // X1/X2 stays whole in remaining (no position decoded)
+    // undecoded parts stay in remaining: V3/V4, S[6], EC[4], X1/X2, T[4]
     expect(decodeResult.decoder.decodeLevel).toBe('partial');
     expect(decodeResult.remaining.text).toContain(
       'V3053,072,1,1,00060,00010,2221',
@@ -96,6 +93,7 @@ describe('Label H1 A04', () => {
     expect(decodeResult.remaining.text).toContain('0979');
     expect(decodeResult.remaining.text).toContain('23');
     expect(decodeResult.remaining.text).toContain('14015');
+    expect(decodeResult.remaining.text).toContain('X114015,0130,099,038,1335');
     expect(decodeResult.remaining.text).toContain('----');
   });
 
@@ -111,11 +109,17 @@ describe('Label H1 A04', () => {
     expect(item(decodeResult, 'Gross Weight')).toBe('165500 lb');
     expect(item(decodeResult, 'Total Air Temperature')).toBe('28.5 C');
     // IAE engine blocks are shown as sent, not mapped field-by-field
-    expect(decodeResult.raw.iae_ec).toBe('018215,02633,01043,23');
-    expect(decodeResult.raw.iae_ee).toBe('010845,02634,01043,23');
-    expect(decodeResult.raw.iae_s1).toBe('1413,5325,0879,0926,0936,1601,1413');
-    expect(decodeResult.raw.iae_t1).toBe('3906,5335,027,15238,0296,21535');
-    expect(decodeResult.raw.iae_v1).toBe('03D01,00408,08000,234,104,0132,1,1');
+    expect(decodeResult.raw.undecoded_ec).toBe('018215,02633,01043,23');
+    expect(decodeResult.raw.undecoded_ee).toBe('010845,02634,01043,23');
+    expect(decodeResult.raw.undecoded_s1).toBe(
+      '1413,5325,0879,0926,0936,1601,1413',
+    );
+    expect(decodeResult.raw.undecoded_t1).toBe(
+      '3906,5335,027,15238,0296,21535',
+    );
+    expect(decodeResult.raw.undecoded_v1).toBe(
+      '03D01,00408,08000,234,104,0132,1,1',
+    );
     // V3/V4 are not in the block set and stay in remaining
     expect(decodeResult.remaining.text).toContain('V3013,000,166,092,3520,0');
     expect(decodeResult.remaining.text).toContain('V4016,000,054,098,3506,0');
@@ -135,7 +139,7 @@ describe('Label H1 A04', () => {
       '53',
     );
     // the complete fields of the cut N1 block are still recovered
-    expect(decodeResult.raw.iae_n1).toBe('01,00,00,00,00,00,00,01,5325');
+    expect(decodeResult.raw.undecoded_n1).toBe('01,00,00,00,00,00,00,01,5325');
   });
 
   test('decodes a #DFB-prefixed joined-blocks message', () => {
@@ -183,7 +187,7 @@ describe('Label H1 A04', () => {
     expect(decodeResult.raw.report_truncated).toBe(true);
     expect(decodeResult.raw.truncated_last_value).toBe('22');
     // IAE engine blocks shown as sent
-    expect(decodeResult.raw.iae_ec).toBe('017759,07182,02999,23');
+    expect(decodeResult.raw.undecoded_ec).toBe('017759,07182,02999,23');
     // complete fields before the cut are still decoded
     expect(item(decodeResult, 'Calibrated Airspeed')).toBe('173 knots');
   });
@@ -248,27 +252,43 @@ describe('Label H1 A04', () => {
     expect(decodeResult.remaining.text ?? '').not.toContain('#DFB');
   });
 
-  test('dispatches a genuine CE block after a bare CC prefix (no repair)', () => {
+  test('rejects a bare CC prefix that cannot be repaired (malformed CC line)', () => {
     message.text = 'A04/A32104,1,1/CCEI/CE0175,02945,159,254,7429,282,C63015/';
     const decodeResult = plugin.decode(message);
 
-    expect(decodeResult.decoded).toBe(true);
-    // the CE-looking segment was dispatched as air data, not consumed as a
-    // CC continuation
-    expect(item(decodeResult, 'Calibrated Airspeed')).toBe('159 knots');
-    expect(decodeResult.raw.tail).toBeUndefined();
+    // 'CCEI' alone is not a valid CC line: no registration, no date, so the
+    // whole report is unknown rather than decoded with a bogus CC
+    expect(decodeResult.decoded).toBe(false);
+    expect(decodeResult.decoder.decodeLevel).toBe('none');
   });
 
-  test('does not repair a split CC across an intervening block', () => {
+  test('rejects a split CC that cannot be rejoined across an intervening block', () => {
     message.text =
       'A04/A32104,1,1/CCEI/C105,23015,4000,06,0000,0,0000,01,X/DEI,NOV10,072926,EIDW,EDDM,0000/CE0175,02945,159,254,7429,282,C63015/';
     const decodeResult = plugin.decode(message);
 
+    // not adjacent to the CC prefix: no EI-DEI repair, and the bare CC left
+    // behind is malformed
+    expect(decodeResult.decoded).toBe(false);
+    expect(decodeResult.decoder.decodeLevel).toBe('none');
+  });
+
+  test('shows W-engine (PW1100G) blocks as sent, not with the CFM layout', () => {
+    // A320neo, DMU software W... : engine blocks have a different layout
+    message.text =
+      'A32N,000354,1,1,TB000000/REP004,00,00,1/CCD-AEB,OCT22,213558,LEMD,LPPT,0539/C105,23015,4000,06,0000,0,0000,01,X/CE0175,02945,159,254,7429,282,W22012/EC123456,01,02,03,04/S1111,222,333,444,555,666,777/';
+    const decodeResult = plugin.decode(message);
+
     expect(decodeResult.decoded).toBe(true);
-    // not adjacent to the CC prefix: no EI-DEI repair
-    expect(decodeResult.raw.tail).toBeUndefined();
-    expect(decodeResult.remaining.text).toContain('DEI,NOV10');
-    expect(item(decodeResult, 'Calibrated Airspeed')).toBe('159 knots');
+    expect(decodeResult.raw.undecoded_ec).toBe('123456,01,02,03,04');
+    expect(decodeResult.raw.undecoded_s1).toBe('111,222,333,444,555,666,777');
+    expect(decodeResult.raw.n1).toBeUndefined();
+  });
+
+  test('rejects a report with a malformed CC line', () => {
+    message.text =
+      'A04/A32001,1,1/CCB....R,52,000068,A./C171,12345,4000,06,0000,0,0000,01,X/CE0911,00618,271,XXX,XXXX,XXX,C63015/';
+    expect(plugin.decode(message).decoded).toBe(false);
   });
 
   test('does not decode an A02 report or another modern report', () => {

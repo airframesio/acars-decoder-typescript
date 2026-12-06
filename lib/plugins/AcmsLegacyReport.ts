@@ -39,7 +39,7 @@ export interface Scale {
 
 export interface Group {
   blocks: string[];
-  /** blocks laid out for CFM engines only; IAE engines send them in another layout */
+  /** blocks laid out for CFM engines only; other engine makers use another layout */
   cfm?: true;
   /**
    * Fields by position. A hole (`undefined`) marks a position whose identity is
@@ -66,7 +66,8 @@ const signed = (value: string) =>
  *
  * Subclasses provide the report number (`01`, `02`, …), the block set, the
  * field groups and the human-readable description. The flight (`CC`) block,
- * the 220-character truncation handling and the IAE fallback are shared.
+ * the 220-character truncation handling and the other-engine-maker fallback
+ * are shared.
  */
 export abstract class AcmsLegacyReport extends DecoderPlugin {
   /** Two-digit report number taken from the header, e.g. `01` or `02`. */
@@ -230,6 +231,13 @@ export abstract class AcmsLegacyReport extends DecoderPlugin {
     if (Object.keys(blocks).length === 0 && unknown.length === 0) {
       return this.failUnknown(decodeResult, message.text, options);
     }
+    // a CC block that yields neither a registration nor a date is malformed
+    if (blocks['CC']) {
+      const cc = parseCcFields(blocks['CC']);
+      if (!cc.registration && !cc.date) {
+        return this.failUnknown(decodeResult, message.text, options);
+      }
+    }
 
     ResultFormatter.raw(
       decodeResult,
@@ -281,18 +289,22 @@ export abstract class AcmsLegacyReport extends DecoderPlugin {
         : undefined;
     const massUnit = dmuMassUnit(blocks['CE']?.[4] ?? '') ?? configUnit;
     unknown.push(...this.codes(decodeResult, c1, massUnit));
-    const iae = blocks['CE']?.[6]?.startsWith('I') ?? false;
+    // engine blocks follow the CFM layout only when the DMU software id names
+    // a CFM56 engine (letter 'C'); every other engine maker (I, W, F, …) sends
+    // a different layout, shown as sent
+    const engineLetter = blocks['CE']?.[6]?.[0];
+    const otherEngineMaker = engineLetter !== undefined && engineLetter !== 'C';
 
     for (const group of this.groups) {
       const present = group.blocks.filter((b) => blocks[b]);
       if (present.length === 0) continue;
-      if (group.cfm && iae) {
+      if (group.cfm && otherEngineMaker) {
         for (const b of present) {
           ResultFormatter.raw(
             decodeResult,
-            `iae_${b.toLowerCase()}`,
+            `undecoded_${b.toLowerCase()}`,
             b,
-            `${b} (IAE layout, unscaled)`,
+            `${b} (not decoded engine-maker layout)`,
             blocks[b].join(','),
           );
         }
@@ -342,7 +354,12 @@ export abstract class AcmsLegacyReport extends DecoderPlugin {
 
     if (unknown.length > 0)
       ResultFormatter.unknownArr(decodeResult, unknown, '/');
-    this.setDecodeLevel(decodeResult, true);
+    // a cut report is never 'full', even when every complete field was decoded
+    this.setDecodeLevel(
+      decodeResult,
+      true,
+      reportTruncated ? 'partial' : undefined,
+    );
     return decodeResult;
   }
 

@@ -58,7 +58,7 @@ describe('Label H1 A01', () => {
     expect(decodeResult.raw.departure_icao).toBe('KBOS');
     expect(decodeResult.raw.arrival_icao).toBe('KDCA');
     // IAE engine blocks are shown as sent, not mapped field-by-field
-    expect(decodeResult.raw.iae_ec).toBe('010626,00115,00071,73,23');
+    expect(decodeResult.raw.undecoded_ec).toBe('010626,00115,00071,73,23');
     expect(decodeResult.remaining.text).toBeUndefined();
   });
 
@@ -82,7 +82,8 @@ describe('Label H1 A01', () => {
     const decodeResult = plugin.decode(message);
 
     expect(decodeResult.decoded).toBe(true);
-    expect(decodeResult.decoder.decodeLevel).toBe('full');
+    // a cut report is never 'full', even when every complete field was decoded
+    expect(decodeResult.decoder.decodeLevel).toBe('partial');
     expect(decodeResult.raw.engine_serial).toBe('577288');
     expect(decodeResult.raw.engine_hours).toBe('02881');
     expect(decodeResult.raw.truncated_last_value).toBe('114');
