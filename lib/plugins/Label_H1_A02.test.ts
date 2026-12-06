@@ -112,10 +112,12 @@ describe('Label H1 A02', () => {
     expect(item(decodeResult, 'Total Air Temperature')).toBe('4.4 C / 5.0 C');
     expect(decodeResult.raw.gross_weight).toBe(126200);
     expect(decodeResult.raw.n1).toBeUndefined();
-    expect(item(decodeResult, 'N1 (IAE layout, unscaled)')).toBe(
+    expect(item(decodeResult, 'N1 (not decoded engine-maker layout)')).toBe(
       '1097,1097,3899,0721,0847,0303,11937',
     );
-    expect(item(decodeResult, 'V3 (IAE layout, unscaled)')).toBe('000,000,016');
+    expect(item(decodeResult, 'V3 (not decoded engine-maker layout)')).toBe(
+      '000,000,016',
+    );
     expect(decodeResult.raw.true_heading).toEqual([255.6, 255.6]);
   });
 
@@ -137,17 +139,51 @@ describe('Label H1 A02', () => {
     expect(decodeResult.raw.fuel_flow).toEqual([1285, 1262]);
   });
 
-  test('decodes the first block of a report on its own', () => {
-    // the copy sent before the rest: the cut block stays undecoded
+  test('decodes the complete fields of a cut final block', () => {
+    // the copy sent before the rest: the final block was cut on a comma, so
+    // both fields it carries are complete and are decoded
     message.text =
       'A02/A32102,1,1/CCN157UW,OCT18,210148,MMSD,KORD,2636/C106,76801,5000,11,0010,0,0100,11,X/CEN088,33000,270,764,1783,297,C72041/CNN090,33022,271,766,1783,297/EC779867,03259,04451,01353,73,06,02/EE779833,03259,';
     const decodeResult = plugin.decode(message);
 
     expect(decodeResult.decoded).toBe(true);
+    // a cut report is never 'full', even when every complete field was decoded
     expect(decodeResult.decoder.decodeLevel).toBe('partial');
     expect(decodeResult.raw.gross_weight).toBe(178300);
-    expect(decodeResult.raw.engine_serial).toBe('779867');
-    expect(decodeResult.remaining.text).toBe('EE779833,03259,');
+    expect(decodeResult.raw.engine_serial).toEqual(['779867', '779833']);
+    expect(decodeResult.raw.engine_hours).toEqual(['03259', '03259']);
+    expect(decodeResult.raw.report_truncated).toBe(true);
+    expect(decodeResult.raw.truncated_last_value).toBeUndefined();
+    expect(decodeResult.remaining.text).toBeUndefined();
+  });
+
+  test('never decodes the partial last field of a cut block', () => {
+    message.text =
+      'A02/A32002,1,1/CCN757UW,OCT30,014329,KORD,KDCA,2769/C106,80038,5000,11,0010,0,0100,11,X/X101609,-001';
+    const decodeResult = plugin.decode(message);
+
+    expect(decodeResult.decoded).toBe(true);
+    expect(decodeResult.decoder.decodeLevel).toBe('partial');
+    expect(decodeResult.raw.tail).toBe('N757UW');
+    expect(decodeResult.raw.report_date).toBe('OCT30');
+    expect(decodeResult.raw.wing_fuel).toBe(1609);
+    expect(decodeResult.raw.truncated_last_value).toBe('-001');
+    expect(item(decodeResult, 'X1 last value (possibly cut mid-field)')).toBe(
+      '-001',
+    );
+    expect(decodeResult.raw.report_truncated).toBe(true);
+    expect(decodeResult.remaining.text).toBeUndefined();
+  });
+
+  test('leaves an unreadable cut queue in remaining', () => {
+    message.text =
+      'A02/A32002,1,1/CCN757UW,OCT30,014329,KORD,KDCA,2769/C106,80038,5000,11,0010,0,0100,11,X/N';
+    const decodeResult = plugin.decode(message);
+
+    expect(decodeResult.decoded).toBe(true);
+    expect(decodeResult.decoder.decodeLevel).toBe('partial');
+    expect(decodeResult.raw.report_truncated).toBeUndefined();
+    expect(decodeResult.remaining.text).toBe('N');
   });
 
   test('is picked by the message decoder', () => {
@@ -189,5 +225,135 @@ describe('Label H1 A02', () => {
     expect(decodeResult.remaining.text).toBe(
       '256148/W0822,N999/CCN999XX,OCT18,210148,KAAA,KBBB,0001',
     );
+  });
+
+  test('rejoins a registration dash sent as / (EI-DEI)', () => {
+    // EI-DEI emits `CCEI/DEI,…`; splitting on '/' must not lose date/route
+    message.text =
+      'A02/A32002,1,4/CCEI/DEI,NOV10,072926,EIDW,EDDM,0000/C106,48401,5000,44,0010,0,0100,44,X/CE-313,34988,264,778,6548,29,C31I84/';
+    const decodeResult = plugin.decode(message);
+
+    expect(decodeResult.decoded).toBe(true);
+    expect(decodeResult.decoder.decodeLevel).toBe('full');
+    expect(decodeResult.raw.tail).toBe('EI-DEI');
+    expect(decodeResult.raw.report_date).toBe('NOV10');
+    expect(item(decodeResult, 'Report Time')).toBe('07:29:26');
+    expect(decodeResult.raw.departure_icao).toBe('EIDW');
+    expect(decodeResult.raw.arrival_icao).toBe('EDDM');
+    expect(decodeResult.raw.flight_number).toBe('0000');
+    expect(decodeResult.raw.report_truncated).toBeUndefined();
+    expect(decodeResult.remaining.text).toBeUndefined();
+  });
+
+  test('decodes a CC without a registration (date first, no tail)', () => {
+    message.text =
+      'A02/A32002,1,1/CCOCT26,152643,KDCA,KBOS,1015/C106,80038,5000,XX,0010,0,0100,XX,X/';
+    const decodeResult = plugin.decode(message);
+
+    expect(decodeResult.decoded).toBe(true);
+    expect(decodeResult.decoder.decodeLevel).toBe('full');
+    expect(decodeResult.raw.tail).toBeUndefined();
+    expect(decodeResult.raw.cc_first_field).toBeUndefined();
+    expect(decodeResult.raw.report_date).toBe('OCT26');
+    expect(item(decodeResult, 'Report Time')).toBe('15:26:43');
+    expect(decodeResult.raw.departure_icao).toBe('KDCA');
+    expect(decodeResult.raw.arrival_icao).toBe('KBOS');
+    expect(decodeResult.raw.flight_number).toBe('1015');
+    expect(decodeResult.remaining.text).toBeUndefined();
+  });
+
+  test('never emits a masked first field as a tail', () => {
+    message.text =
+      'A02/A32002,1,1/CCXXXXXX,OCT26,152643,KDCA,KBOS,1015/C106,80038,5000,XX,0010,0,0100,XX,X/';
+    const decodeResult = plugin.decode(message);
+
+    expect(decodeResult.decoded).toBe(true);
+    expect(decodeResult.raw.tail).toBeUndefined();
+    expect(decodeResult.raw.cc_first_field).toBe('XXXXXX');
+    expect(decodeResult.raw.report_date).toBe('OCT26');
+    expect(decodeResult.raw.departure_icao).toBe('KDCA');
+    expect(decodeResult.raw.arrival_icao).toBe('KBOS');
+  });
+
+  test('never emits a date-like first field as a tail', () => {
+    message.text =
+      'A02/A32002,1,1/CCOCT26,NOV10,072926,EIDW,EDDM,0000/C106,48401,5000,44,0010,0,0100,44,X/';
+    const decodeResult = plugin.decode(message);
+
+    expect(decodeResult.raw.tail).toBeUndefined();
+    expect(decodeResult.raw.cc_first_field).toBe('OCT26');
+    expect(decodeResult.raw.report_date).toBe('NOV10');
+  });
+
+  test('rejects a CC that cannot be repaired (malformed CC line)', () => {
+    message.text = 'A02/A32002,1,1/CCEI/FOO,BAR/';
+    const decodeResult = plugin.decode(message);
+
+    // the unrepaired CC leaves a bare 'EI', which is neither a registration
+    // nor a date: the report is unknown, not decoded with a bogus CC
+    expect(decodeResult.decoded).toBe(false);
+    expect(decodeResult.decoder.decodeLevel).toBe('none');
+  });
+
+  test('reports a masked position explicitly instead of remaining', () => {
+    message.text =
+      'A02/A32002,1,1/CCN757UW,OCT30,014329,KORD,KDCA,2769/C106,80038,5000,11,0010,0,0100,11,X/X6E0113,N509,XXXXX,XXXX,/';
+    const decodeResult = plugin.decode(message);
+
+    expect(decodeResult.decoded).toBe(true);
+    expect(decodeResult.decoder.decodeLevel).toBe('full');
+    expect(decodeResult.raw.position).toBeUndefined();
+    expect(item(decodeResult, 'Aircraft Position')).toBe(
+      'not available (masked by aircraft)',
+    );
+    expect(decodeResult.remaining.text).toBeUndefined();
+  });
+
+  test('keeps the tail of a CC cut just after the registration', () => {
+    message.text = 'A02/A32002,1,1/CCN108UW,';
+    const decodeResult = plugin.decode(message);
+
+    expect(decodeResult.decoded).toBe(true);
+    expect(decodeResult.decoder.decodeLevel).toBe('partial');
+    expect(decodeResult.raw.tail).toBe('N108UW');
+    expect(decodeResult.remaining.text).toBeUndefined();
+  });
+
+  test('flags a truncated report when the cut segment is rejoined', () => {
+    message.text = 'A02/A32002,1,4/CCEI/DEI,NOV10,072926,EIDW,EDDM,0000';
+    const decodeResult = plugin.decode(message);
+
+    expect(decodeResult.decoded).toBe(true);
+    expect(decodeResult.raw.tail).toBe('EI-DEI');
+    expect(decodeResult.raw.report_truncated).toBe(true);
+    expect(decodeResult.raw.truncated_last_value).toBe('0000');
+    expect(decodeResult.remaining.text).toBeUndefined();
+  });
+
+  test('marks a comma-ended cut report as truncated after rejoin', () => {
+    // the cut fell right after the last comma: all six fields are complete,
+    // but the report was still cut and must not read as full
+    message.text = 'A02/A32002,1,4/CCEI/DEI,NOV10,072926,EIDW,EDDM,0000,';
+    const decodeResult = plugin.decode(message);
+
+    expect(decodeResult.decoded).toBe(true);
+    expect(decodeResult.raw.tail).toBe('EI-DEI');
+    expect(decodeResult.raw.flight_number).toBe('0000');
+    expect(decodeResult.raw.report_truncated).toBe(true);
+    expect(decodeResult.raw.truncated_last_value).toBeUndefined();
+    expect(decodeResult.decoder.decodeLevel).toBe('partial');
+  });
+
+  test('recovers the complete prefix of a cut split CC', () => {
+    // cut inside the flight field: registration and date are proven complete
+    message.text = 'A02/A32002,1,1/CCEI/DEI,NOV10,07292';
+    const decodeResult = plugin.decode(message);
+
+    expect(decodeResult.decoded).toBe(true);
+    expect(decodeResult.raw.tail).toBe('EI-DEI');
+    expect(decodeResult.raw.report_date).toBe('NOV10');
+    expect(decodeResult.raw.report_truncated).toBe(true);
+    expect(decodeResult.raw.truncated_last_value).toBe('07292');
+    expect(decodeResult.decoder.decodeLevel).toBe('partial');
   });
 });
