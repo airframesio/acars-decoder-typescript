@@ -2,6 +2,7 @@ import { DecoderPlugin } from '../DecoderPlugin';
 import { DecodeResult, Message, Options } from '../DecoderPluginInterface';
 import {
   isCcFields,
+  isCcFieldsPrefix,
   isCcTime,
   isMasked,
   parseCcFields,
@@ -154,10 +155,11 @@ export abstract class AcmsLegacyReport extends DecoderPlugin {
       // A CC registration whose dash was sent as '/' (EI-DEI emits
       // `CCEI/DEI,…`) is repaired only on the segment immediately after the
       // bare CC prefix, and before block dispatch: the continuation may start
-      // with a block-like id (e.g. `CEAB,…`). The joined fields must pass the
-      // strict six-field shape, so a date-like value is never accepted. When
-      // the continuation is the cut final segment, only the first five fields
-      // must validate; the last value may be partial.
+      // with a block-like id (e.g. `CEAB,…`). In a complete report the joined
+      // fields must pass the strict six-field shape, so a date-like value is
+      // never accepted. When the continuation is the cut final segment, only
+      // the fields proven complete are kept and the report is flagged
+      // truncated; the last value may be partial.
       if (
         ccRaw !== undefined &&
         blocks['CC'] &&
@@ -170,20 +172,27 @@ export abstract class AcmsLegacyReport extends DecoderPlugin {
           const f = jm[1].split(',');
           if (f[f.length - 1] === '') f.pop();
           if (f.length > 0) f[0] = f[0].replace('/', '-');
-          const complete = i !== cutIndex || part.endsWith(',');
-          if (
-            f.length === 6 &&
-            isCcFields(complete ? f : [...f.slice(0, 5), 'x'])
-          ) {
-            let stored = f;
-            if (!complete) {
-              stored = f.slice(0, 5);
-              truncatedLastValue = f[5];
-              truncatedLastBlockId = 'CC';
+          // A complete report needs the strict six-field shape. A cut
+          // continuation (final segment of a report not ending with '/')
+          // keeps only the fields proven complete: all but the last one,
+          // or all of them when the cut fell right after a comma.
+          const cutHere = i === cutIndex;
+          const body = cutHere && !part.endsWith(',') ? f.slice(0, -1) : f;
+          const valid = cutHere
+            ? isCcFieldsPrefix(body)
+            : f.length === 6 && isCcFields(f);
+          if (valid) {
+            blocks['CC'] = this.fields(body.join(','));
+            ccRaw = `CC${body.join(',')}`;
+            if (cutHere) {
+              // the repair consumes the cut segment: the report is truncated
+              // even when every field present is complete
               reportTruncated = true;
+              truncatedLastBlockId = 'CC';
+              if (!part.endsWith(',')) {
+                truncatedLastValue = f[f.length - 1];
+              }
             }
-            blocks['CC'] = this.fields(stored.join(','));
-            ccRaw = `CC${stored.join(',')}`;
             return;
           }
         }
@@ -293,7 +302,9 @@ export abstract class AcmsLegacyReport extends DecoderPlugin {
     // a CFM56 engine (letter 'C'); every other engine maker (I, W, F, …) sends
     // a different layout, shown as sent
     const engineLetter = blocks['CE']?.[6]?.[0];
-    const otherEngineMaker = engineLetter !== undefined && engineLetter !== 'C';
+    // CFM layout only on a confirmed 'C'; an absent id or another maker means
+    // a different layout, shown as sent
+    const otherEngineMaker = engineLetter !== 'C';
 
     for (const group of this.groups) {
       const present = group.blocks.filter((b) => blocks[b]);

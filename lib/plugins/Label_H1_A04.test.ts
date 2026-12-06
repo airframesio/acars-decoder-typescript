@@ -212,6 +212,37 @@ describe('Label H1 A04', () => {
     expect(decodeResult.remaining.text).toContain('/QUKAXBA HFDPWCR.');
     expect(decodeResult.message.text).toBe(message.text);
     expect(item(decodeResult, 'Calibrated Airspeed')).toBe('148 knots');
+    // remaining is non-empty: never 'full'
+    expect(decodeResult.decoder.decodeLevel).toBe('partial');
+  });
+
+  test('finds the station prefix after a #DFB marker', () => {
+    message.text =
+      '#DFB/QUKAXBA HFDPWCR.A320,072748,1,1,TB000000/REP004,00,00,1/CCG-GATP,OCT25,070403,EGKK,LDDU,0034/C105,85704,4000,45,0010,0,0100,45,X/CE0123,01356,148,244,6550,310,C52088/';
+    const decodeResult = plugin.decode(message);
+
+    expect(decodeResult.decoded).toBe(true);
+    expect(decodeResult.raw.tail).toBe('G-GATP');
+    expect(decodeResult.remaining.text).toContain('/QUKAXBA HFDPWCR.');
+    expect(decodeResult.remaining.text ?? '').not.toContain('#DFB');
+    expect(decodeResult.decoder.decodeLevel).toBe('partial');
+  });
+
+  test('shows engine blocks as sent when the CE software id is absent', () => {
+    // no DMU software id at CE[6]: the CFM layout is not confirmed
+    message.text =
+      'A04/A32104,1,1/CCEC-JDR,OCT22,214509,LEMD,LPPT,0539/C105,23015,4000,06,0000,0,0000,01,X/CE0175,02945,159,254,7429,282/EC577181,46804,08706,30213,23/S10910,0910,0982,7930,3996,3432,0979/';
+    const decodeResult = plugin.decode(message);
+
+    expect(decodeResult.decoded).toBe(true);
+    expect(decodeResult.raw.undecoded_ec).toBe('577181,46804,08706,30213,23');
+    expect(decodeResult.raw.undecoded_s1).toBe(
+      '0910,0910,0982,7930,3996,3432,0979',
+    );
+    expect(decodeResult.raw.engine_serial).toBeUndefined();
+    expect(decodeResult.raw.n1).toBeUndefined();
+    // CE air data is not engine-dependent and is still decoded
+    expect(item(decodeResult, 'Calibrated Airspeed')).toBe('159 knots');
   });
 
   test('decodes a complete modern REP004 whose body ends with ":"', () => {

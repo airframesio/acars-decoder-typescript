@@ -326,6 +326,34 @@ describe('Label H1 A02', () => {
     expect(decodeResult.decoded).toBe(true);
     expect(decodeResult.raw.tail).toBe('EI-DEI');
     expect(decodeResult.raw.report_truncated).toBe(true);
+    expect(decodeResult.raw.truncated_last_value).toBe('0000');
     expect(decodeResult.remaining.text).toBeUndefined();
+  });
+
+  test('marks a comma-ended cut report as truncated after rejoin', () => {
+    // the cut fell right after the last comma: all six fields are complete,
+    // but the report was still cut and must not read as full
+    message.text = 'A02/A32002,1,4/CCEI/DEI,NOV10,072926,EIDW,EDDM,0000,';
+    const decodeResult = plugin.decode(message);
+
+    expect(decodeResult.decoded).toBe(true);
+    expect(decodeResult.raw.tail).toBe('EI-DEI');
+    expect(decodeResult.raw.flight_number).toBe('0000');
+    expect(decodeResult.raw.report_truncated).toBe(true);
+    expect(decodeResult.raw.truncated_last_value).toBeUndefined();
+    expect(decodeResult.decoder.decodeLevel).toBe('partial');
+  });
+
+  test('recovers the complete prefix of a cut split CC', () => {
+    // cut inside the flight field: registration and date are proven complete
+    message.text = 'A02/A32002,1,1/CCEI/DEI,NOV10,07292';
+    const decodeResult = plugin.decode(message);
+
+    expect(decodeResult.decoded).toBe(true);
+    expect(decodeResult.raw.tail).toBe('EI-DEI');
+    expect(decodeResult.raw.report_date).toBe('NOV10');
+    expect(decodeResult.raw.report_truncated).toBe(true);
+    expect(decodeResult.raw.truncated_last_value).toBe('07292');
+    expect(decodeResult.decoder.decodeLevel).toBe('partial');
   });
 });

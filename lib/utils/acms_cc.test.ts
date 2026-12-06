@@ -2,6 +2,7 @@ import { describe, expect, test } from '@jest/globals';
 import {
   isCcDate,
   isCcFields,
+  isCcFieldsPrefix,
   isCcTime,
   isCcTimeShape,
   isMasked,
@@ -90,6 +91,44 @@ describe('ACMS CC helpers', () => {
       expect(isCcFields(['EI-DEI', 'NOV10', '072926', 'EIDW', 'EDDM'])).toBe(
         false,
       );
+    });
+  });
+
+  describe('isCcFieldsPrefix (cut split-CC continuation)', () => {
+    test('accepts a registration+date prefix', () => {
+      expect(isCcFieldsPrefix(['EI-DEI', 'NOV10'])).toBe(true);
+    });
+
+    test('accepts any longer complete prefix up to six fields', () => {
+      expect(isCcFieldsPrefix(['EI-DEI', 'NOV10', '072926'])).toBe(true);
+      expect(
+        isCcFieldsPrefix(['EI-DEI', 'NOV10', '072926', 'EIDW', 'EDDM']),
+      ).toBe(true);
+      expect(
+        isCcFieldsPrefix(['EI-DEI', 'NOV10', '072926', 'EIDW', 'EDDM', '0000']),
+      ).toBe(true);
+    });
+
+    test('rejects too-short, too-long and invalid prefixes', () => {
+      expect(isCcFieldsPrefix(['EI-DEI'])).toBe(false); // no date
+      expect(isCcFieldsPrefix([])).toBe(false);
+      expect(
+        isCcFieldsPrefix([
+          'EI-DEI',
+          'NOV10',
+          '072926',
+          'EIDW',
+          'EDDM',
+          '0000',
+          'EXTRA',
+        ]),
+      ).toBe(false);
+      expect(isCcFieldsPrefix(['OCT26', 'NOV10'])).toBe(false); // date-like tail
+      expect(isCcFieldsPrefix(['EI-DEI', 'XXXXXX'])).toBe(false); // masked date
+      expect(isCcFieldsPrefix(['EI-DEI', 'NOV10', '07292'])).toBe(false); // bad time
+      expect(isCcFieldsPrefix(['EI-DEI', 'NOV10', '072926', 'EID'])).toBe(
+        false,
+      ); // bad ICAO
     });
   });
 

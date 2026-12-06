@@ -149,17 +149,20 @@ export class Label_H1_A04 extends AcmsLegacyReport {
     // `/QUKAXBA HFDPWCR.` may precede the envelope. Strip them for parsing;
     // the station prefix stays visible in `remaining`, and the result keeps
     // the original message.
-    const stationPrefix = /^\/[A-Z0-9]{5,8} [A-Z0-9]{5,8}\./.exec(
-      message.text,
-    )?.[0];
-    const text = message.text
-      .split('#DFB')
-      .join('')
-      .slice(stationPrefix?.length ?? 0);
+    // strip `#DFB` first: a joined report may carry it before the station
+    // prefix (`#DFB/QUKAXBA HFDPWCR.A320,…`)
+    const noDfb = message.text.split('#DFB').join('');
+    const stationPrefix = /^\/[A-Z0-9]{5,8} [A-Z0-9]{5,8}\./.exec(noDfb)?.[0];
+    const text = noDfb.slice(stationPrefix?.length ?? 0);
     const result = super.decode({ ...message, text }, options);
     if (result.decoded) {
       result.message = message;
-      if (stationPrefix) ResultFormatter.unknown(result, stationPrefix, '/');
+      if (stationPrefix) {
+        ResultFormatter.unknown(result, stationPrefix, '/');
+        // appending the prefix makes remaining non-empty: never 'full'
+        if (result.decoder.decodeLevel === 'full')
+          result.decoder.decodeLevel = 'partial';
+      }
     }
     return result;
   }

@@ -238,6 +238,26 @@ export function isCcFields(fields: string[]): boolean {
 }
 
 /**
+ * Prefix shape check for a cut split-CC continuation: every field present is
+ * validated at its position (tail, date, time, two ICAO codes, flight), and
+ * at least a registration and a date must be present. Used when the
+ * 220-character limit cut the report inside a split CC block: the fields
+ * before the cut are proven complete, the last one may be partial.
+ *
+ * @param fields the CC fields proven complete, in transfer order (2 to 6).
+ * @returns true when every present position matches the strict shape.
+ */
+export function isCcFieldsPrefix(fields: string[]): boolean {
+  if (fields.length < 2 || fields.length > 6) return false;
+  if (!isTail(fields[0]) || !isCcDate(fields[1])) return false;
+  if (fields.length > 2 && !isCcTimeShape(fields[2])) return false;
+  if (fields.length > 3 && !CC_ICAO.test(fields[3])) return false;
+  if (fields.length > 4 && !CC_ICAO.test(fields[4])) return false;
+  if (fields.length > 5 && fields[5].length === 0) return false;
+  return true;
+}
+
+/**
  * Repairs a CC registration whose dash was sent as `/`, e.g. the airframe
  * EI-DEI emits `CCEI/DEI,OCT24,…`. Because reports are split on `/`, the raw
  * CC segment is `CCEI` and the following segment is `DEI,OCT24,…`.
