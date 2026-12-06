@@ -44,6 +44,15 @@ export interface MaintenanceParameter {
   name: string;
   value: number;
   unit?: string;
+  /** Field code as sent (`EGT`), where the report names its fields. */
+  code?: string;
+  /** Line the value was read from (Airbus `N1`). */
+  line?: string;
+  /**
+   * The name is inferred from the values or from the matching field of another engine type,
+   * not from a published layout.
+   */
+  tentative?: true;
 }
 
 export type MaintenanceFamily =

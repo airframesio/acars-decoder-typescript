@@ -10,8 +10,15 @@ import {
   parseDmuCe,
 } from '../utils/airbus_dmu';
 import {
+  DmuUnits,
+  dmuRepUnits,
+  dmuReportTitle,
+  readDmuBody,
+} from '../utils/airbus_dmu_reports';
+import {
   apuFromTables,
   isHhmmss,
+  MaintenanceParameter,
   MaintenanceReport,
   monthNumber,
   parseAirbusTables,
@@ -105,7 +112,10 @@ const TYPES = [
  * time, route and flight number, and a report title in the body
  * (`APU USAGE REPORT <230>`, `HYDRAULIC,REPORT`) names the report. APU
  * usage and start reports give the APU run (hours, cycles, start and stop,
- * fuel burn); the other engine and system data is left undecoded.
+ * fuel burn). The bodies of the standard A318-A321 reports (engine, APU, load
+ * and ECS reports) are read with their layouts into `maintenance.parameters`
+ * (`lib/utils/airbus_dmu_reports.ts`); other engine and system data is left
+ * undecoded.
  */
 export class Label_H1_Airbus_ACMS extends DecoderPlugin {
   name = 'label-h1-airbus-acms';
@@ -227,6 +237,8 @@ export class Label_H1_Airbus_ACMS extends DecoderPlugin {
       return result;
     }
 
+    // A318-A321 reports: the standard report numbers have known layouts.
+    const narrowBody = /^A3(?:1[89]|2[01])$/.test(h[1]!);
     const title =
       /([A-Z][A-Z ]*[A-Z])\s*<(\d{2,3})>/.exec(body) ??
       /^([A-Z]+),REPORT,/.exec(body);
@@ -236,7 +248,9 @@ export class Label_H1_Airbus_ACMS extends DecoderPlugin {
         : `${title[1]} REPORT`;
       report.name = titleCase(name);
     } else if (h[6]) {
-      report.name = `Airbus ACMS Report ${h[6]}`;
+      report.name =
+        (narrowBody && dmuReportTitle(h[6].substring(1))) ||
+        `Airbus ACMS Report ${h[6]}`;
     } else {
       report.name = `Airbus ACMS Report (part ${h[3]} of ${h[4]})`;
     }
@@ -250,12 +264,31 @@ export class Label_H1_Airbus_ACMS extends DecoderPlugin {
     }
     const dmu = this.readDmuLines(result, body, h[6]);
     body = dmu.body;
+    let bodyUnread: string[] = [];
+    if (narrowBody && !title && h[6] && /^0\d\d$/.test(h[6])) {
+      // A complete report ends with `/` or `:`; otherwise its last line is cut.
+      const cut = !/[/:]\s*$/.test(message.text);
+      // the gross weight shows the mass unit; the REP block's unit code is the fallback
+      const units = dmuRepUnits(h[9]);
+      if (dmu.unit) units.mass = dmu.unit;
+      const read = this.readBody(
+        body,
+        h[6].substring(1),
+        dmu.engine,
+        units,
+        cut,
+      );
+      body = read.body;
+      bodyUnread = read.unread;
+      if (read.parameters.length) report.parameters = read.parameters;
+    }
     reportItems(result, report);
     ResultFormatter.unknown(result, headerRest, '/');
     if (header?.unread.length) {
       ResultFormatter.unknown(result, header.unread.join(','), '/');
     }
     if (dmu.unread.length) ResultFormatter.unknownArr(result, dmu.unread, '/');
+    if (bodyUnread.length) ResultFormatter.unknownArr(result, bodyUnread, '/');
     if (body) ResultFormatter.unknown(result, body, '/');
     this.setDecodeLevel(result, true, 'partial');
     return result;
@@ -635,7 +668,7 @@ export class Label_H1_Airbus_ACMS extends DecoderPlugin {
     result: DecodeResult,
     body: string,
     report: string | undefined,
-  ): { body: string; unread: string[] } {
+  ): DmuLinesRead {
     // Reports every operator's unit sends: <01>-<19>, and <20>, <22>, <26> and <27> of newer
     // units. Other numbers are the airline's own, whose trigger codes are its own too.
     const standard =
@@ -646,10 +679,12 @@ export class Label_H1_Airbus_ACMS extends DecoderPlugin {
     const keep: string[] = [];
     const unread: string[] = [];
     let unit: DmuMassUnit | undefined;
+    let engine: string | undefined;
     const ce = parts.find((p) => parseDmuCe(p.trim()));
     if (ce) {
       const air = parseDmuCe(ce.trim())!;
       unit = air.gross_weight_unit;
+      engine = air.dmu_software?.substring(0, 1);
       dmuAirItems(result, air);
       unread.push(...(air.unread ?? []));
     }
@@ -675,7 +710,47 @@ export class Label_H1_Airbus_ACMS extends DecoderPlugin {
       }
       keep.push(part);
     }
-    return { body: keep.join('/'), unread };
+    return { body: keep.join('/'), unread, unit, engine };
+  }
+
+  /**
+   * The body lines of a standard report (`report` is two digits), read with its layouts:
+   * returns the body without the lines that were read, the values that were read, and the
+   * values of read lines that could not be.
+   */
+  private readBody(
+    body: string,
+    report: string,
+    engine: string | undefined,
+    units: DmuUnits,
+    cut: boolean,
+  ): {
+    body: string;
+    parameters: MaintenanceParameter[];
+    unread: string[];
+  } {
+    const parts = body.split('/');
+    // body lines: a two-character identifier, then values
+    const at: number[] = [];
+    parts.forEach((p, n) => {
+      if (/^[A-Z0-9]{2}[-N0-9X_,]/.test(p)) at.push(n);
+    });
+    // the last line is only cut when it is the last part of the message
+    const lastIsEnd = at.length > 0 && at[at.length - 1] === parts.length - 1;
+    const read = readDmuBody(
+      report,
+      at.map((n) => parts[n]),
+      engine,
+      units,
+      cut && lastIsEnd,
+    );
+    const done = new Set(at.filter((_, i) => read.read[i]));
+    const keep = parts.filter((_, n) => !done.has(n));
+    return {
+      body: keep.join('/'),
+      parameters: read.parameters,
+      unread: read.unread,
+    };
   }
 
   private date(result: DecodeResult, month: string, day: string) {
@@ -688,6 +763,15 @@ export class Label_H1_Airbus_ACMS extends DecoderPlugin {
     if (/^0+$/.test(value)) return;
     ResultFormatter.flightNumber(result, value);
   }
+}
+
+interface DmuLinesRead {
+  body: string;
+  unread: string[];
+  /** Mass unit, from the gross weight on the CE line. */
+  unit?: DmuMassUnit;
+  /** First letter of the DMU software id: the engine maker. */
+  engine?: string;
 }
 
 interface HeaderRead {

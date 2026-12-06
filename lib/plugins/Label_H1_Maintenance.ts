@@ -707,7 +707,9 @@ export function reportItems(result: DecodeResult, report: MaintenanceReport) {
     result.formatted.items.push({
       type: 'maintenance_parameter',
       code: 'PARAM',
-      label: p.name,
+      label: p.line
+        ? `${p.name} (${p.line} ${p.code}${p.tentative ? ', tentative' : ''})`
+        : p.name,
       value: p.unit ? `${p.value} ${p.unit}` : String(p.value),
     });
   }
