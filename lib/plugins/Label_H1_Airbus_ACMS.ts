@@ -248,13 +248,18 @@ export class Label_H1_Airbus_ACMS extends DecoderPlugin {
         : `${title[1]} REPORT`;
       report.name = titleCase(name);
     } else if (h[6]) {
+      // standard reports are 001-027; REP101, REP701 and the like are the airline's own
       report.name =
-        (narrowBody && dmuReportTitle(h[6].substring(1))) ||
+        (narrowBody &&
+          /^0\d\d$/.test(h[6]) &&
+          dmuReportTitle(h[6].substring(1))) ||
         `Airbus ACMS Report ${h[6]}`;
     } else {
       report.name = `Airbus ACMS Report (part ${h[3]} of ${h[4]})`;
     }
 
+    // the message's last part, before header lines are taken out of the body
+    const lastPart = body.split('/').pop();
     const header = this.headerBlock(result, body);
     if (header?.table !== undefined) {
       body = this.readTables(report, body, header.table, title?.[0]);
@@ -277,6 +282,7 @@ export class Label_H1_Airbus_ACMS extends DecoderPlugin {
         dmu.engine,
         units,
         cut,
+        lastPart,
       );
       body = read.body;
       bodyUnread = read.unread;
@@ -724,6 +730,7 @@ export class Label_H1_Airbus_ACMS extends DecoderPlugin {
     engine: string | undefined,
     units: DmuUnits,
     cut: boolean,
+    lastPart: string | undefined,
   ): {
     body: string;
     parameters: MaintenanceParameter[];
@@ -735,8 +742,12 @@ export class Label_H1_Airbus_ACMS extends DecoderPlugin {
     parts.forEach((p, n) => {
       if (/^[A-Z0-9]{2}[-N0-9X_,]/.test(p)) at.push(n);
     });
-    // the last line is only cut when it is the last part of the message
-    const lastIsEnd = at.length > 0 && at[at.length - 1] === parts.length - 1;
+    // The last line is only cut when it is the message's last part: when that part was a
+    // header line (CE) taken out above, the body line before it is complete.
+    const lastIsEnd =
+      at.length > 0 &&
+      at[at.length - 1] === parts.length - 1 &&
+      parts[parts.length - 1] === lastPart;
     const read = readDmuBody(
       report,
       at.map((n) => parts[n]),

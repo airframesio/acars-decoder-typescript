@@ -109,6 +109,26 @@ describe('Label H1 Airbus ACMS standard report bodies', () => {
     );
   });
 
+  test('reads a body line followed by a header line at the end of a message', () => {
+    // no closing `/`, but the last part is the CE line: the S1 line before it is complete
+    const result = decode(
+      'A319,003897,1,1,TB000000/REP004,01,01,1/CCD-AIBG,DEC04,175850,ESSA,EDDF,0807/' +
+        'C105,05367,4000,10,0110,0,0010,00,X/S10807,0807,0933,6740,2986,2890,0878/' +
+        'CE0052,01753,161,252,5706,291,C82021',
+    );
+    expect(param(result, 'S1', 'N1MX')?.value).toBe(87.8);
+    expect(params(result).filter((p) => p.line === 'S1')).toHaveLength(7);
+  });
+
+  test('keeps the generic name for airline report numbers', () => {
+    // REP306 is the airline's own report, not report 06
+    const result = decode(
+      'A320,007105,1,1,TB000000/REP306,00,00,1/M2T\r\nZSPD,VTBS\r\n164134, 44\r\n',
+    );
+    expect(result.raw.maintenance.name).toBe('Airbus ACMS Report 306');
+    expect(result.raw.maintenance.parameters).toBeUndefined();
+  });
+
   test('keeps IAE take-off N1/N2 lines whose value count no layout has', () => {
     const result = decode(
       'A321,050479,1,1,TB000000/REP004,01,01,4/CCN942JB,DEC04,155257,KSFO,KFLL,0578/' +
