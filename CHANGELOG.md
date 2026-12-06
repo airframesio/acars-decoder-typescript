@@ -31,6 +31,19 @@ All notable changes to this project will be documented in this file.
   `crossfeed_open`, `apu_bleed_open`, `total_air_temperature`, `altitude`,
   `calibrated_airspeed`, `mach`, `gross_weight`, `center_of_gravity`, `dmu_software` and
   `dmu_unit`.
+- `Label_H1_Airbus_ACMS`: the bodies of the standard A318-A321 reports are read with their
+  layouts (`lib/utils/airbus_dmu_layouts.ts`): engine cruise, cruise performance, take-off,
+  report on request, gas path, mechanical, divergence, start and run-up reports from CFM56 and
+  IAE V2500 aircraft, APU start and shutdown reports from the same aircraft, and load and ECS
+  reports from every engine type. Each value goes into `maintenance.parameters` with its name,
+  field code, line and unit. A line is read only when it has as many values as its layout, and
+  the last line of a cut report is not read. Engine reports lay out their engine lines by engine
+  type, picked from the DMU software id; engine and APU reports from A320neo engines are left
+  in `remaining`. Fuel, pack and bleed flow follow the unit's kilogram or pound setting (the
+  gross weight, else the REP block's unit code). Status words and values that do not read stay
+  in `remaining` (`V1 ECW1 03D04`). Values named from the matching field of the other engine
+  type, or on a line laid out like an earlier one, are marked `tentative`. Standard reports are
+  named by title (`Engine Take-Off Report`).
 
 ### Changed
 
