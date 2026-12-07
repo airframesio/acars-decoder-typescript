@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file.
 
 ## Unreleased
 
+## 1.18.0
+
 ### Added
 
 - `Label_1L_3L_4L_AocCipher` (`label-1l-3l-4l-aoc-cipher`): airline operations (AOC)
@@ -31,6 +33,17 @@ All notable changes to this project will be documented in this file.
   `crossfeed_open`, `apu_bleed_open`, `total_air_temperature`, `altitude`,
   `calibrated_airspeed`, `mach`, `gross_weight`, `center_of_gravity`, `dmu_software` and
   `dmu_unit`.
+- `Label_16_Slash_POS` (`/N 51.278/E 10.220/35999/...`), `Label_16_Waypoint_POS`
+  (`MIROT ,N 25.123,...`) and `Label_32_CSV_POS` (the label 32/17 `P,<family>,<time>,...`
+  report and its weather request form): position reports with position, altitude and, where
+  sent, wind, temperature, speeds, fuel, gross weight, Mach and ETA.
+- `Label_5U_WXRQ`: crew weather requests and their station lists (`raw.weather_request`).
+- `Label_MA`: MIAM v1 acknowledgements give the tail and the acknowledged message number; a
+  nack, a time expiry or an abort, or an ack whose header announces more bytes than arrived,
+  is partial.
+- `Label_16_TOD` reads more time of day layouts, and `Label_H1_StarPOS` more line breaks and
+  coordinate forms. Clocks, dates and positions out of range are no longer published
+  (`lib/utils/report_checks.ts`; a day must exist in its month).
 
 ### Changed
 
@@ -45,8 +58,6 @@ All notable changes to this project will be documented in this file.
   the previous report (`report_counter`, replacing `cnt`); the trigger is named, and
   `bleed_apu` is replaced by the bleed, crossfeed and APU bleed valve fields.
 
-### Changed
-
 - `Label_37_SWA` and `Label_40_SWA` decode through the shared table decoder in
   `lib/utils/aoc_cipher.ts`. Southwest's tables are now the `SWA` set in
   `lib/utils/aoc_cipher_tables.ts`: one set of nine tables, which label 40 reads backwards, in
@@ -54,25 +65,27 @@ All notable changes to this project will be documented in this file.
   characters outside its alphabet that it sends as literals, which Southwest's set does.
   Decoded output is unchanged. Each table set notes the dates it was seen in traffic.
 
+### Fixed
+
+- `ResultFormatter.temperature` and `totalAirTemp` drop non-numeric values (`***`, `----`)
+  instead of storing `NaN`.
+- `Label_QP`, `Label_QR` and `Label_QS` no longer decode messages too short to hold two
+  airport codes.
+- `Label_16_AUTPOS` accepts whitespace before `/SAT`.
+
 ### Fixed (output values change)
 
 - `Label_10_Slash`: the position is degrees and decimal minutes (`/N44.517/W093.252/` is
   44° 51.7′ N, 93° 25.2′ W = 44.862, -93.420), not decimal degrees. It was read as 44.517,
   -93.252, about 20 nm from the aircraft. A position whose minutes are 60 or more is no
   longer published.
-
-Stored positions from earlier versions for label 10 slash reports will move even though the
-message text is the same.
-
-### Fixed (output values change)
-
 - `Label_32_APR`: the V03 position is degrees and decimal minutes (`N044.523,W092.527` is
   44° 52.3′ N, 92° 52.7′ W = 44.872, -92.878). It was read as decimal degrees (44.523,
   -92.527), a median of 18 nm from the aircraft. V04, which is signed decimal degrees, is
   unchanged.
 
-Stored positions from earlier versions for label 32 APR V03 reports will move even though the
-message text is the same.
+Stored positions from earlier versions for label 10 slash and label 32 APR V03 reports will
+move even though the message text is the same.
 
 ## 1.17.0
 
