@@ -3,6 +3,7 @@ import { DateTimeUtils } from '../DateTimeUtils';
 import { DecodeResult } from '../DecoderPluginInterface';
 import { Waypoint } from '../types/waypoint';
 import { Wind } from '../types/wind';
+import type { LevelWind, TakeoffRunway } from '../types/fms';
 import { CoordinateUtils } from './coordinate_utils';
 import { FlightPlanUtils } from './flight_plan_utils';
 import { MissionNumberUtils } from './mission_number';
@@ -75,12 +76,6 @@ export class Arinc702Helper {
         case 'AC':
         case 'AK':
           processResponse(decodeResult, iei, data);
-          break;
-        case 'CA':
-          // empty flag on progress reports; a value has not been seen
-          if (data !== '') {
-            ResultFormatter.unknown(decodeResult, fields[i], '/');
-          }
           break;
         case 'CB':
           processLevelWinds(decodeResult, 'climb', fields[i]);
@@ -517,23 +512,30 @@ function processDT(decodeResult: DecodeResult, raw: string[]) {
     if (!decodeResult.raw.arrival_icao) {
       ResultFormatter.arrivalAirport(decodeResult, data[1]);
     }
-    ResultFormatter.arrivalRunway(decodeResult, data[2]);
-    if (!destinationFuel(decodeResult, data[3])) {
+    if (data[2] !== '') {
+      ResultFormatter.arrivalRunway(decodeResult, data[2]);
+    }
+    if (data[3] !== '' && !destinationFuel(decodeResult, data[3])) {
       ResultFormatter.unknown(decodeResult, data[3]);
     }
-    ResultFormatter.eta(
-      decodeResult,
-      DateTimeUtils.convertHHMMSSToTod(data[4]),
-    );
-    if (!destinationDistance(decodeResult, data[5])) {
+    destinationEta(decodeResult, data[4]);
+    if (data[5] !== '' && !destinationDistance(decodeResult, data[5])) {
       ResultFormatter.unknown(decodeResult, data[5]);
     }
-    ResultFormatter.position(
-      decodeResult,
-      CoordinateUtils.decodeStringCoordinates(data[6]),
-    );
-    ResultFormatter.unknown(decodeResult, data[7]);
-    reportStimulus(decodeResult, data[8]);
+    if (data[6] !== '') {
+      const position = CoordinateUtils.decodeStringCoordinates(data[6]);
+      if (position) {
+        ResultFormatter.position(decodeResult, position);
+      } else {
+        ResultFormatter.unknown(decodeResult, data[6]);
+      }
+    }
+    if (data[7] !== '') {
+      ResultFormatter.unknown(decodeResult, data[7]);
+    }
+    if (data[8] !== '' && !reportStimulus(decodeResult, data[8])) {
+      ResultFormatter.unknown(decodeResult, data[8]);
+    }
     return;
   }
   if (data.length === 4 || data.length === 5) {
@@ -546,16 +548,27 @@ function processDT(decodeResult: DecodeResult, raw: string[]) {
     if (data[2] !== '' && !destinationFuel(decodeResult, data[2])) {
       ResultFormatter.unknown(decodeResult, data[2]);
     }
-    ResultFormatter.eta(
-      decodeResult,
-      DateTimeUtils.convertHHMMSSToTod(data[3]),
-    );
-    if (data.length > 4) {
-      reportStimulus(decodeResult, data[4]);
+    destinationEta(decodeResult, data[3]);
+    if (data.length > 4 && data[4] !== '') {
+      if (!reportStimulus(decodeResult, data[4])) {
+        ResultFormatter.unknown(decodeResult, data[4]);
+      }
     }
     return;
   }
   ResultFormatter.unknownArr(decodeResult, data, ',');
+}
+
+/** /DT ETA: a real hhmmss time of day, else kept in remaining. */
+function destinationEta(decodeResult: DecodeResult, value: string) {
+  if (value === '') {
+    return;
+  }
+  if (!HHMMSS.test(value)) {
+    ResultFormatter.unknown(decodeResult, value);
+    return;
+  }
+  ResultFormatter.eta(decodeResult, DateTimeUtils.convertHHMMSSToTod(value));
 }
 
 /** /DT distance to the destination in nautical miles. */
@@ -575,16 +588,14 @@ function destinationDistance(decodeResult: DecodeResult, value: string) {
 }
 
 /**
- * The report stimulus closing a /DT element (ARINC 702A-5 Att. 7 §7). The
- * code list is not public, so the value is kept as sent; empty is skipped.
+ * The report stimulus closing a /DT element (ARINC 702A-5 Att. 7 §7) and
+ * Southwest POSN field 20. The code list is not public, so the value is kept
+ * as sent. Every one seen is 1-3 digits (`29`, `73`, `042`, `116`); anything
+ * else returns false and the caller keeps it in remaining.
  */
-function reportStimulus(decodeResult: DecodeResult, value: string) {
-  if (value === '') {
-    return;
-  }
-  if (!/^[0-9A-Z]{1,3}$/.test(value)) {
-    ResultFormatter.unknown(decodeResult, value);
-    return;
+function reportStimulus(decodeResult: DecodeResult, value: string): boolean {
+  if (!/^\d{1,3}$/.test(value)) {
+    return false;
   }
   ResultFormatter.raw(
     decodeResult,
@@ -593,6 +604,7 @@ function reportStimulus(decodeResult: DecodeResult, value: string) {
     'Report Stimulus',
     value,
   );
+  return true;
 }
 
 const RESPONSE_CODES: Record<string, string> = {
@@ -626,7 +638,7 @@ function processResponse(
     ResultFormatter.unknown(decodeResult, code + parts[0], '/');
   }
   const reference = parts[1] ?? '';
-  if (/^[0-9A-F]{1,4}$/.test(reference)) {
+  if (/^[0-9A-F]{1,3}$/.test(reference)) {
     ResultFormatter.raw(
       decodeResult,
       'response_reference',
@@ -646,12 +658,13 @@ const HHMMSS = /^([01]\d|2[0-3])[0-5]\d[0-5]\d$/;
 
 /**
  * /DI on RES ... /AC replies: three hhmmss times (`DI055915,055917,055917`),
- * at or a few seconds before the reply's /TS. Kept in order as times of day;
- * which FMS event each marks is not documented here.
+ * at or a few seconds before the reply's /TS. Kept in order as seconds since
+ * midnight; which FMS event each marks is not documented here. Any other
+ * count stays in remaining.
  */
 function processResponseTimes(decodeResult: DecodeResult, field: string) {
   const times = field.substring(2).split(',');
-  if (times.length === 0 || !times.every((t) => HHMMSS.test(t))) {
+  if (times.length !== 3 || !times.every((t) => HHMMSS.test(t))) {
     ResultFormatter.unknown(decodeResult, field, '/');
     return;
   }
@@ -689,13 +702,6 @@ function requestedElements(decodeResult: DecodeResult, codes: string[]) {
   );
 }
 
-/** A climb or descent wind: flight level, direction and speed. */
-export interface LevelWind {
-  flightLevel: number;
-  windDirection: number;
-  windSpeed: number;
-}
-
 /**
  * /CB climb and /DD descent winds on PWI uplinks: `.`-separated
  * `<FL3><dir3><speed3>` groups, e.g. `CB300246040.240246017` = FL300 246° at
@@ -707,11 +713,16 @@ function processLevelWinds(
   phase: 'climb' | 'descent',
   field: string,
 ) {
-  const [groups, extra] = field.substring(2).split(':');
+  // Everything after the first colon is extra, later colons included.
+  const body = field.substring(2);
+  const colon = body.indexOf(':');
+  const groups = colon === -1 ? body : body.slice(0, colon);
+  const extra = colon === -1 ? undefined : body.slice(colon + 1);
   const winds: LevelWind[] = [];
   for (const g of groups.split('.')) {
     const m = /^(\d{3})(\d{3})(\d{3})$/.exec(g);
-    if (!m || Number(m[2]) > 360) {
+    // Climb and descent winds can pass the 200 kt surface wind cap.
+    if (!m || Number(m[1]) > 600 || Number(m[2]) > 360 || Number(m[3]) > 400) {
       ResultFormatter.unknown(decodeResult, field, '/');
       return;
     }
@@ -731,7 +742,7 @@ function processLevelWinds(
       .join(', '),
     winds,
   );
-  if (extra !== undefined && extra.split(',').some((v) => v !== '')) {
+  if (extra !== undefined && /[^,]/.test(extra)) {
     ResultFormatter.unknown(decodeResult, extra, ':');
   }
 }
@@ -1412,18 +1423,10 @@ function processSouthwestPosition(decodeResult: DecodeResult, data: string[]) {
   if (eta) {
     ResultFormatter.eta(decodeResult, DateTimeUtils.convertHHMMSSToTod(eta[0]));
   }
-  const distance = field(19, /^\d+$/);
-  if (distance) {
-    ResultFormatter.raw(
-      decodeResult,
-      'destination_distance',
-      'DEST_DIST',
-      'Distance to Destination',
-      `${Number(distance[0])} nm`,
-      Number(distance[0]),
-    );
+  if (data[19] !== '' && data[19] !== undefined) {
+    destinationDistance(decodeResult, data[19]);
   }
-  if (data[20] !== '') {
+  if (data[20] !== '' && !reportStimulus(decodeResult, data[20])) {
     unknown.push(data[20]);
   }
   if (unknown.length > 0) {
@@ -1537,18 +1540,10 @@ function processWindData(decodeResult: DecodeResult, message: string) {
     }
   });
 
+  // PWI sends one /WD per flight level: keep them all.
+  const earlier = decodeResult.raw.wind_data ?? [];
   ResultFormatter.windData(decodeResult, wind);
-}
-
-/** One runway of an LDI /RW takeoff data block. */
-export interface TakeoffRunway {
-  runway: string;
-  outsideAirTemperature?: number;
-  windDirection?: number;
-  windSpeed?: number;
-  v1?: number;
-  vr?: number;
-  v2?: number;
+  decodeResult.raw.wind_data = [...earlier, ...wind];
 }
 
 /**
@@ -1568,14 +1563,19 @@ function processRunway(decodeResult: DecodeResult, data: string[]) {
   const runways: TakeoffRunway[] = [];
   const left: string[] = [];
   for (const part of data[0].split('.')) {
+    // a trailing dot leaves an empty piece: not a runway
+    if (part === '') continue;
     const f = part.split(',');
     const rw: TakeoffRunway = { runway: f[0] };
     const rest: string[] = [];
     f.forEach((v, i) => {
       if (i === 0 || v === '') return;
       if (i === 8 && /^[MP]\d{1,2}$/.test(v)) {
-        rw.outsideAirTemperature = signedPerformanceValue(v);
-        return;
+        const oat = signedPerformanceValue(v);
+        if (oat !== undefined && oat >= -60 && oat <= 60) {
+          rw.outsideAirTemperature = oat;
+          return;
+        }
       }
       if (i === 10) {
         const wind = parseWind(v);
@@ -1599,6 +1599,10 @@ function processRunway(decodeResult: DecodeResult, data: string[]) {
     if (rest.length > 0) left.push(rest.join(','));
   }
 
+  if (runways.length === 0) {
+    ResultFormatter.unknownArr(decodeResult, data, ':');
+    return;
+  }
   ResultFormatter.departureRunway(decodeResult, runways[0].runway);
   ResultFormatter.raw(
     decodeResult,
@@ -1618,9 +1622,14 @@ function processRunway(decodeResult: DecodeResult, data: string[]) {
     }
     const extra = airport.slice(1);
     const qnh = /^([HA])(\d{4})$/.exec(extra[0] ?? '');
-    if (qnh) {
-      const hpa = qnh[1] === 'H';
-      const value = hpa ? Number(qnh[2]) : Number(qnh[2]) / 100;
+    const hpa = qnh?.[1] === 'H';
+    const sent = Number(qnh?.[2]);
+    // H 850-1100 hPa, A 25.00-32.50 inHg; anything else stays in remaining
+    if (
+      qnh &&
+      (hpa ? sent >= 850 && sent <= 1100 : sent >= 2500 && sent <= 3250)
+    ) {
+      const value = hpa ? sent : sent / 100;
       ResultFormatter.raw(
         decodeResult,
         'qnh',
@@ -1634,6 +1643,9 @@ function processRunway(decodeResult: DecodeResult, data: string[]) {
     if (extra.some((v) => v !== '')) {
       ResultFormatter.unknownArr(decodeResult, extra, ',');
     }
+  }
+  if (data.length > 2) {
+    ResultFormatter.unknownArr(decodeResult, data.slice(2), ':');
   }
 }
 

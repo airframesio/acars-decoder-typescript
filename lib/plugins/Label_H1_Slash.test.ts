@@ -45,7 +45,7 @@ describe('Label H1 /', () => {
     const decodeResult = plugin.decode(message);
 
     expect(decodeResult.decoded).toBe(true);
-    expect(decodeResult.decoder.decodeLevel).toBe('full');
+    expect(decodeResult.decoder.decodeLevel).toBe('partial');
     expect(decodeResult.formatted.description).toBe('Position Report');
     expect(decodeResult.raw.message_timestamp).toBe(1731592673);
     expect(decodeResult.raw.position.latitude).toBeCloseTo(38.553, 3);
@@ -59,8 +59,7 @@ describe('Label H1 /', () => {
     expect(decodeResult.raw.wind_direction).toBe(209);
     expect(decodeResult.raw.wind_speed).toBe(67);
     expect(decodeResult.raw.fuel_remaining).toBe(19400);
-    // the empty /CA flag is consumed
-    expect(decodeResult.remaining.text).toBe('');
+    expect(decodeResult.remaining.text).toBe('CA');
   });
 
   test('decodes variant 3', () => {

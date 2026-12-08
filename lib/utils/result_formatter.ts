@@ -901,11 +901,7 @@ export class ResultFormatter {
   }
 
   static windData(decodeResult: DecodeResult, windData: Wind[]) {
-    // PWI sends one /WD per flight level: keep them all.
-    decodeResult.raw.wind_data = [
-      ...((decodeResult.raw.wind_data as Wind[] | undefined) ?? []),
-      ...windData,
-    ];
+    decodeResult.raw.wind_data = windData;
     for (const wind of windData) {
       let text = `${RouteUtils.waypointToString(wind.waypoint)} at FL${wind.flightLevel}: ${wind.windDirection}° at ${wind.windSpeed}kt`;
       if (wind.temperature) {
