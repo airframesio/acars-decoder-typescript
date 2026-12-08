@@ -23,12 +23,12 @@ export class Label_H1_Paren extends DecoderPlugin {
     }
 
     const regex =
-      /^\(POS-(?<flight>\w+)\s+(?<lat>-?\d{4,5}[NS])(?<lon>\d{5}[EW])\/(?<timestamp>\d{6})\s+F(?<alt>\d{3})\r?\nRMK\/FUEL\s+(?<fuel>\d{2,3}\.\d)\s+M(?<mach>\d\.\d{2})\)/;
+      /^\(POS-(?<flight>\w+)\s+(?<lat>-?\d{4,5}[NS])(?<lon>\d{5}[EW])\/(?<timestamp>\d{6})\s+F(?<alt>\d{3})\s+RMK\/FUEL\s+(?<fuel>\d{1,3}\.\d)\s+M(?<mach>\d\.\d{2})\)\s*$/;
 
     const match = message.text.match(regex);
     if (match && match.groups) {
       decodeResult.decoded = true;
-      decodeResult.decoder.decodeLevel = 'partial';
+      decodeResult.decoder.decodeLevel = 'full';
       decodeResult.formatted.description = 'Position Report';
 
       ResultFormatter.flightNumber(decodeResult, match.groups.flight);
@@ -46,7 +46,6 @@ export class Label_H1_Paren extends DecoderPlugin {
       );
       ResultFormatter.currentFuel(decodeResult, parseFloat(match.groups.fuel));
       ResultFormatter.mach(decodeResult, parseFloat(match.groups.mach));
-      ResultFormatter.unknown(decodeResult, 'RMK');
     }
     return decodeResult;
   }

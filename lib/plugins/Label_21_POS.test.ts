@@ -26,12 +26,12 @@ describe('Label_21_POS', () => {
       'POSN 39.841W 75.790, 220,184218,17222,22051,  34,- 4,204748,KTPA';
     const decodeResult = plugin.decode(message);
     expect(decodeResult.decoded).toBe(true);
-    expect(decodeResult.decoder.decodeLevel).toBe('partial');
-    expect(decodeResult.formatted.items.length).toBe(6);
+    expect(decodeResult.decoder.decodeLevel).toBe('full');
+    expect(decodeResult.formatted.items.length).toBe(8);
     expect(decodeResult.formatted.items[0].type).toBe('aircraft_position');
     expect(decodeResult.formatted.items[0].code).toBe('POS');
     expect(decodeResult.formatted.items[0].label).toBe('Aircraft Position');
-    expect(decodeResult.formatted.items[0].value).toBe('39.840 N, 75.790 W');
+    expect(decodeResult.formatted.items[0].value).toBe('39.841 N, 75.790 W');
     expect(decodeResult.formatted.items[1].type).toBe('time');
     expect(decodeResult.formatted.items[1].code).toBe('TIMESTAMP');
     expect(decodeResult.formatted.items[1].label).toBe('Message Timestamp');
@@ -58,7 +58,10 @@ describe('Label_21_POS', () => {
     expect(decodeResult.formatted.items[5].code).toBe('DST');
     expect(decodeResult.formatted.items[5].label).toBe('Destination');
     expect(decodeResult.formatted.items[5].value).toBe('KTPA');
-    expect(decodeResult.remaining.text).toBe(' 220,22051,  34');
+    expect(decodeResult.raw.heading).toBe(220);
+    expect(decodeResult.raw.wind_direction).toBe(220.51);
+    expect(decodeResult.raw.wind_speed).toBe(34);
+    expect(decodeResult.remaining.text).toBeUndefined();
   });
 
   test('does not decode invalid', () => {

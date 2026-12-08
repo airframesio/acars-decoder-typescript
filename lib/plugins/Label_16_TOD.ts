@@ -84,6 +84,15 @@ export class Label_16_TOD extends DecoderPlugin {
         fields.splice(4, 2, `${lat[1]} ${lat[2]} ${lon[1]} ${lon[2]}`);
       }
     }
+    // Volotea adds a value not decoded yet after the position:
+    // `055812,34493,0758, 224,N 40.957 W 9.254, 760` (`----` when empty).
+    let trailing: string | undefined;
+    if (
+      fields.length === 6 &&
+      /^\s*[NS]\s*\d{1,2}\.\d+\s+[EW]\s*\d{1,3}\.\d+\s*$/.test(fields[4])
+    ) {
+      trailing = fields.pop()?.trim();
+    }
     // Others lead with the flight and the date:
     // `PC25ZE/30NOV26 15:32:30,35033,1809, 216,N 50.691 E  7.582`.
     let flight: string | undefined;
@@ -136,7 +145,14 @@ export class Label_16_TOD extends DecoderPlugin {
     } else {
       ResultFormatter.unknown(decodeResult, fields[2]);
     }
-    ResultFormatter.unknown(decodeResult, fields[3]);
+    // Fuel on board, as sent: it falls steadily as the ETA nears (75 at
+    // landing, 212 with nearly four hours to go on Ryanair). The unit is the
+    // airline's (hundreds of kg or lb on most).
+    if (/^\s*\d{1,6}\s*$/.test(fields[3])) {
+      ResultFormatter.currentFuel(decodeResult, Number(fields[3]));
+    } else if (fields[3].trim() !== '') {
+      ResultFormatter.unknown(decodeResult, fields[3]);
+    }
     const temp = fields[4].split('/');
     const posFields = temp[0].trim().split(/\s+/);
     let position: { latitude: number; longitude: number } | undefined;
@@ -175,9 +191,17 @@ export class Label_16_TOD extends DecoderPlugin {
     if (temp.length > 1) {
       ResultFormatter.flightNumber(decodeResult, temp[1]);
     }
-    decodeResult.decoded = true;
-    decodeResult.decoder.decodeLevel = 'partial';
-
+    if (trailing && !/^-+$/.test(trailing)) {
+      ResultFormatter.unknown(decodeResult, trailing);
+    }
+    // A redacted position (`N . MMMM.MMM`) leaves the report partial.
+    this.setDecodeLevel(
+      decodeResult,
+      true,
+      decodeResult.remaining.text || !decodeResult.raw.position
+        ? 'partial'
+        : 'full',
+    );
     return decodeResult;
   }
 }

@@ -1,6 +1,7 @@
 import { DateTimeUtils } from '../DateTimeUtils';
 import { DecoderPlugin } from '../DecoderPlugin';
 import { DecodeResult, Message, Options } from '../DecoderPluginInterface';
+import { windHundredths } from '../utils/report_checks';
 import { ResultFormatter } from '../utils/result_formatter';
 
 // Position Report
@@ -37,13 +38,23 @@ export class Label_21_POS extends DecoderPlugin {
       );
       ResultFormatter.arrivalAirport(decodeResult, fields[8]);
 
-      ResultFormatter.unknownArr(decodeResult, [
-        fields[1],
-        fields[4],
-        fields[5],
-      ]);
+      // Heading (degrees), then the wind: direction in hundredths of a
+      // degree and speed in knots. Frontier sends the same values on label
+      // 22, where the wind pair shares one field (`26525 112`).
+      const heading = fields[1].trim();
+      if (/^\d{1,3}$/.test(heading) && Number(heading) <= 360) {
+        ResultFormatter.heading(decodeResult, Number(heading));
+      } else {
+        ResultFormatter.unknown(decodeResult, fields[1]);
+      }
+      const wind = windHundredths(fields[4], fields[5]);
+      if (wind) {
+        ResultFormatter.wind(decodeResult, wind.direction, wind.speed);
+      } else {
+        ResultFormatter.unknownArr(decodeResult, [fields[4], fields[5]]);
+      }
 
-      this.setDecodeLevel(decodeResult, true, 'partial');
+      this.setDecodeLevel(decodeResult, true);
     } else {
       // Unknown!
       this.debug(
@@ -69,8 +80,8 @@ function processPosition(decodeResult: DecodeResult, value: string) {
   const latDir = value[0] === 'N' ? 1 : -1;
   const lonDir = value[8] === 'E' ? 1 : -1;
   const position = {
-    latitude: latDir * Number(value.substring(1, 7)),
-    longitude: lonDir * Number(value.substring(9, 15)),
+    latitude: latDir * Number(value.substring(1, 8)),
+    longitude: lonDir * Number(value.substring(9, 16)),
   };
 
   ResultFormatter.position(decodeResult, position);

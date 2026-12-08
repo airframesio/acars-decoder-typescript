@@ -2,6 +2,7 @@ import { DateTimeUtils } from '../DateTimeUtils';
 import { DecoderPlugin } from '../DecoderPlugin';
 import { DecodeResult, Message, Options } from '../DecoderPluginInterface';
 import { CoordinateUtils } from '../utils/coordinate_utils';
+import { signedTemperature, windHundredths } from '../utils/report_checks';
 import { ResultFormatter } from '../utils/result_formatter';
 
 // Position Report
@@ -42,9 +43,41 @@ export class Label_22_POS extends DecoderPlugin {
     );
     ResultFormatter.altitude(decodeResult, Number(fields[3]));
 
-    ResultFormatter.unknownArr(decodeResult, [fields[1], ...fields.slice(4)]);
+    // `-------, , , ,M 51,26525 112, 195,`: placeholders, static air
+    // temperature (M is minus), the wind (direction in hundredths of a
+    // degree, speed in knots) and the heading, as on Frontier's label 21.
+    const rest: string[] = [];
+    const notSent = (s: string) => /^[\s-]*$/.test(s);
+    for (const f of [fields[1], fields[4], fields[5], fields[6]]) {
+      if (!notSent(f)) rest.push(f);
+    }
+    const temperature = signedTemperature(fields[7]);
+    if (!Number.isNaN(temperature)) {
+      ResultFormatter.temperature(decodeResult, String(temperature));
+    } else if (!notSent(fields[7])) {
+      rest.push(fields[7]);
+    }
+    const windPair = /^\s*(\d{1,5})\s+(\d{1,3})\s*$/.exec(fields[8]);
+    const wind = windPair
+      ? windHundredths(windPair[1], windPair[2])
+      : undefined;
+    if (wind) {
+      ResultFormatter.wind(decodeResult, wind.direction, wind.speed);
+    } else if (!notSent(fields[8])) {
+      rest.push(fields[8]);
+    }
+    const heading = fields[9].trim();
+    if (/^\d{1,3}$/.test(heading) && Number(heading) <= 360) {
+      ResultFormatter.heading(decodeResult, Number(heading));
+    } else if (!notSent(fields[9])) {
+      rest.push(fields[9]);
+    }
+    if (!notSent(fields[10])) rest.push(fields[10]);
+    if (rest.length > 0) {
+      ResultFormatter.unknownArr(decodeResult, rest);
+    }
 
-    this.setDecodeLevel(decodeResult, true, 'partial');
+    this.setDecodeLevel(decodeResult, true);
     return decodeResult;
   }
 }

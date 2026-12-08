@@ -13,6 +13,28 @@ All notable changes to this project will be documented in this file.
   `cargo_door_open_time`), engine start/shutdown (`engine_start_time`, `engine_stop_time`), fuel
   (`/FUL`) and APU time (`apu_minutes`), plus `/FN` flight numbers. `/OPN`, `/PC` and `/PO` stay in
   remaining. Shared fixtures with xng and event-digger: `lib/utils/testdata/qseries-fixtures.json`.
+- Position reports, round 4 (shared fixtures with xng and event-digger:
+  `lib/utils/testdata/position-round4-fixtures.json`):
+  - `Label_17_POS` (`label-17-pos`): the comma report Wizz Air, Delta, Wamos and others send on 17
+    (time, altitude, ETA, position, date, wind, temperature).
+  - `Label_18_POX` (`label-18-pox`): China Southern `POX,` reports (flight, route, position, flight
+    level, Mach, temperature, ETA).
+  - `Label_38_POS` (`label-38-pos`): Finnair `/AY1234/DDMMYY/E lon/N lat/...` reports.
+  - `Label_27_POS01` (`label-27-pos01`): Aeroflot `POS01` reports over HFDL.
+  - `Label_41_POS` (`label-41-pos`): Korean Air `RKSI/VVDN/08DEC26/----/...` reports.
+  - `Label_11_POS` (`label-11-pos`): China Eastern `POS CAS ...,LAT ...,LON ...` reports.
+  - `Label_2F_POS` (`label-2f-pos`): Air France `0557+3976-7211/41348`, with the route, Mach,
+    temperature and waypoints when sent.
+  - `Label_32_CSV_POS` also reads SkyWest's short label 12 form (`P,E,<time>,<fuel>,R,<position>,`).
+  - Label 16 TOD gives the fourth field as `fuel_on_board` (as sent; it falls steadily toward the
+    ETA) and reads Volotea's form with a value after the position.
+  - Frontier labels 21 and 22 give the heading, the wind (direction sent in hundredths of a degree)
+    and, on 22, the temperature. Label 21 latitudes and longitudes keep their last decimal.
+  - Label 80 reads `/WYP` (`waypoint`), `/SWND` and `/DWND` (wind), four digit Mach (`MCH 0719`),
+    the report time after a code (`/01F 05:59`), and no longer marks empty fields or a bare `FOB`
+    as undecoded. `ResultFormatter.waypoint` and `nextWaypoint` add formatted items.
+  - `Label_H1_Paren` reads KLM `(POS-...)` reports with the remark on the same line and fuel under
+    10 tonnes, and no longer leaves `RMK` undecoded.
 
 ## 1.19.0
 

@@ -72,11 +72,17 @@ export class Label_80 extends DecoderPlugin {
     };
   }
 
+  // Wind speed and direction arrive as two tags (`/SWND 077/DWND 246`).
+  private windSpeed?: number;
+  private windDirection?: number;
+
   decode(message: Message, options: Options = {}): DecodeResult {
     const decodeResult = this.initResult(
       message,
       'Airline Defined Position Report',
     );
+    this.windSpeed = undefined;
+    this.windDirection = undefined;
 
     const lines = message.text.split(NEWLINE_REGEX);
     const reportType = OOOI_REPORT_REGEX.exec(lines[0])?.[1];
@@ -135,6 +141,10 @@ export class Label_80 extends DecoderPlugin {
       }
     }
 
+    if (this.windSpeed !== undefined || this.windDirection !== undefined) {
+      ResultFormatter.wind(decodeResult, this.windDirection, this.windSpeed);
+    }
+
     if (decodeResult.formatted.items.length > 0) {
       this.setDecodeLevel(decodeResult, true);
     }
@@ -190,6 +200,22 @@ export class Label_80 extends DecoderPlugin {
   }
 
   private parseTags(part: string, results: DecodeResult) {
+    // Empty slash fields ('/POS .../ /') and a bare 'FOB' (not reported)
+    // carry nothing.
+    if (part === '' || part === 'FOB') {
+      return;
+    }
+    // Report time after a code not decoded yet: Avianca '04H 11:02',
+    // '03A04:38'.
+    const coded = /^(\d{2}[A-Z]) ?((?:[01]\d|2[0-3])):([0-5]\d)$/.exec(part);
+    if (coded) {
+      ResultFormatter.unknown(results, coded[1], '/');
+      ResultFormatter.timestamp(
+        results,
+        DateTimeUtils.convertHHMMSSToTod(coded[2] + coded[3]),
+      );
+      return;
+    }
     const etaNoSpace = ETA_NO_SPACE_REGEX.exec(part);
     if (etaNoSpace) {
       if (CLOCK_REGEX.test(etaNoSpace[1])) {
@@ -304,8 +330,8 @@ export class Label_80 extends DecoderPlugin {
         if (/^\.\d{2,3}$/.test(val)) {
           // Avianca 'MCH    .86'
           ResultFormatter.mach(results, Number(val));
-        } else if (/^\d{3}$/.test(val) && Number(val) >= 100) {
-          // 'MCH 782' is Mach 0.782
+        } else if (/^0?\d{3}$/.test(val) && Number(val) >= 100) {
+          // 'MCH 782' and 'MCH 0719' are Mach 0.782 and 0.719
           ResultFormatter.mach(results, Number(val) / 1000);
         } else {
           // Emirates 'MCH 001' is not a Mach number
@@ -362,16 +388,27 @@ export class Label_80 extends DecoderPlugin {
         // Avianca 'HDG  76.81'
         ResultFormatter.heading(results, Number(val));
         break;
+      case 'WYP':
+        ResultFormatter.waypoint(results, val);
+        break;
       case 'NWYP':
-        results.raw.next_waypoint = val;
+        ResultFormatter.nextWaypoint(results, val);
         break;
-      case 'SWN':
-        // wind speed, do nothing for
-        ResultFormatter.unknown(results, part, '/');
+      case 'SWND':
+        // wind speed (kt): 'SWND 077'
+        if (/^\d{1,3}$/.test(val) && Number(val) < 300) {
+          this.windSpeed = Number(val);
+        } else {
+          ResultFormatter.unknown(results, part, '/');
+        }
         break;
-      case 'DWN':
-        // wind direction, do nothing for now
-        ResultFormatter.unknown(results, part, '/');
+      case 'DWND':
+        // wind direction (degrees): 'DWND 246'
+        if (/^\d{1,3}$/.test(val) && Number(val) <= 360) {
+          this.windDirection = Number(val);
+        } else {
+          ResultFormatter.unknown(results, part, '/');
+        }
         break;
       case 'AD':
         // do nothing, as it shows in the header
