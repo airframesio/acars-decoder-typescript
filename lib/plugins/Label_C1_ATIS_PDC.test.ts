@@ -1,0 +1,140 @@
+import { describe, expect, test } from '@jest/globals';
+import { MessageDecoder } from '../MessageDecoder';
+import fixtures from '../utils/testdata/agm-uplink-fixtures.json';
+
+type Fixture = (typeof fixtures)[number];
+const fx = (name: string): Fixture => {
+  const f = fixtures.find((x) => x.name.startsWith(name));
+  if (!f) throw new Error(name);
+  return f;
+};
+
+describe('Label C1 D-ATIS and PDC', () => {
+  const decoder = new MessageDecoder();
+  const decode = (f: Fixture) =>
+    decoder.decode({ label: f.label, text: f.text });
+
+  test('Jetstar D-ATIS', () => {
+    const r = decode(fx('Jetstar D-ATIS (enroute'));
+    expect(r.decoded).toBe(true);
+    expect(r.decoder.name).toBe('label-c1-atis-pdc');
+    expect(r.decoder.decodeLevel).toBe('full');
+    expect(r.formatted.description).toBe('D-ATIS');
+    expect(r.raw).toMatchObject({
+      ground_address: 'ATISAXS',
+      day: 8,
+      tail: 'VH-ZXA',
+      atis_airport: 'YSSY',
+      atis_type: 'enroute',
+      atis_letter: 'N',
+      atis_time: '0527',
+    });
+    expect(r.raw.text).toMatch(/^APCH: EXP INDEPENDENT VISUAL APCH\./);
+    expect(r.raw.text).toMatch(/END OF ATIS N$/);
+  });
+
+  test('Qantas D-ATIS', () => {
+    const r = decode(fx('Qantas D-ATIS with'));
+    expect(r.decoder.decodeLevel).toBe('full');
+    expect(r.raw).toMatchObject({
+      flight_number: 'QF9734',
+      message_sequence_number: '065I',
+      atis_airport: 'YPPH',
+      atis_letter: 'S',
+      atis_time: '0532',
+    });
+    expect(r.raw.text).not.toMatch(/END OF MESSAGE/);
+  });
+
+  test('Airservices PDC', () => {
+    const r = decode(fx('Qantas PDC on the dash line'));
+    expect(r.decoder.decodeLevel).toBe('full');
+    expect(r.formatted.description).toBe('Pre-Departure Clearance');
+    expect(r.raw).toMatchObject({
+      pdc_format: 'australia',
+      clearance_time: '080515',
+      callsign: 'QF9968',
+      aircraft_type: 'A320',
+      departure_icao: 'YPPH',
+      arrival_icao: 'YANG',
+      departure_time: '0600',
+      clearance_via: 'AVNEX5',
+      sid_name: 'AVNEX FIVE',
+      clearance_route: 'AVNEX Y15 ESDEG Y60 TUSVA DCT GOKUP DCT',
+      clearance_altitude: '5000',
+      squawk: '7215',
+      next_frequency: '118.700',
+    });
+  });
+
+  test('Jetstar PDC with a runway', () => {
+    const r = decode(fx('Jetstar PDC with runway'));
+    expect(r.raw).toMatchObject({
+      departure_runway: '34L',
+      clearance_via: 'KADOM2',
+      arrival_icao: 'YPAD',
+    });
+    expect(r.raw.sid_name).toBeUndefined();
+  });
+
+  test('FAA / NAV CANADA layout PDC', () => {
+    const r = decode(fx('Jazz PDC'));
+    expect(r.decoder.decodeLevel).toBe('full');
+    expect(r.raw).toMatchObject({
+      pdc_format: 'faa',
+      callsign: 'JZA94',
+      squawk: '2631',
+      departure_icao: 'CYVR',
+      arrival_icao: 'CYYC',
+      aircraft_type: 'CRJ9',
+      departure_time: '0610',
+      filed_altitude: '370',
+      clearance_route: 'DAPED PETLI MENBO Q983 NORET IGVEP7',
+      clearance_via: 'FSR9',
+      departure_runway: '08R',
+      clearance_frequency: '121.4',
+      pdc_identifier: '385V',
+    });
+  });
+
+  test('a PDC cut before its route is partial', () => {
+    const f = fx('Qantas PDC on the dash line');
+    const r = decoder.decode({ label: 'C1', text: f.text.substring(0, 140) });
+    expect(r.decoder.name).toBe('label-c1-atis-pdc');
+    expect(r.decoder.decodeLevel).toBe('partial');
+  });
+
+  test('notices are left to other plugins', () => {
+    for (const name of ['JACARS notice', 'IFDS notice']) {
+      expect(decode(fx(name)).decoder.name).not.toBe('label-c1-atis-pdc');
+    }
+  });
+});
+
+describe('Label HX undelivered uplink', () => {
+  const decoder = new MessageDecoder();
+
+  test('undelivered D-ATIS', () => {
+    const f = fx('Undelivered D-ATIS');
+    const r = decoder.decode({ label: f.label, text: f.text });
+    expect(r.decoded).toBe(true);
+    expect(r.decoder.name).toBe('label-hx-undelivered');
+    expect(r.formatted.description).toBe('Undelivered Uplink: D-ATIS');
+    expect(r.raw).toMatchObject({
+      undelivered_label: 'A9',
+      undelivered_code: 'IV2',
+      ground_address: 'BJSATYA',
+      atis_airport: 'ZSSS',
+      atis_type: 'arrival',
+      atis_letter: 'T',
+      atis_time: '0530',
+    });
+    // No CRC: the text was cut.
+    expect(r.decoder.decodeLevel).toBe('partial');
+  });
+
+  test('other HX texts are untouched', () => {
+    const r = decoder.decode({ label: 'HX', text: 'RA FMT 43 KJFK 1234' });
+    expect(r.decoder.name).toBe('label-hx');
+  });
+});

@@ -6,6 +6,23 @@ All notable changes to this project will be documented in this file.
 
 ### Added
 
+- D-ATIS and pre-departure clearances sent as free text (shared fixtures with xng and event-digger:
+  `lib/utils/testdata/agm-uplink-fixtures.json`, `utils/agm_uplink.ts`):
+  - `Label_C1_ATIS_PDC`: label C1 uplinks behind a Type B `AGM` header (`.SYDAXQF 080557` /
+    `AGM` / `AN VH-ABC/FI QF1234/MA 018I`; ground address, day, time, tail, flight and
+    `message_sequence_number`). Jetstar `.ATISAXS` and Qantas `-  ATIS` bodies decode as D-ATIS
+    with the TI2 keys (`atis_airport`, `atis_type`, `atis_letter`, `atis_time`, `text`).
+    Airservices Australia PDCs (`PDC 080515` / `QF1234 A320 YPPH 0600` / `CLEARED TO YANG VIA` /
+    `AVNEX FIVE DEP: AVNEX5` / `ROUTE:...`) and FAA / NAV CANADA layout PDCs (Jazz: callsign,
+    squawk and airport on one line, `USE SID`, `DEPARTURE RUNWAY`, `DESTINATION`, read-back
+    identifier) give `callsign`, airports, runway, `clearance_via` (SID), `sid_name`,
+    `clearance_route`, `clearance_altitude`/`filed_altitude`, `squawk`, `next_frequency`,
+    `departure_time`, `clearance_frequency` and `pdc_identifier`. A PDC without its route or
+    squawk (cut copy) is partial. Other AGM uplinks are left to the plugins after it.
+  - `Label_HX_Undelivered`: `/BJSATYA.A9 IV2 /BJSATYA.TI2/...` undelivered uplinks decode the
+    original ARINC 622 text application (`undelivered_label`, `undelivered_code`).
+  - `parseAgmEnvelope` accepts blank lines between the header lines and a space after the time
+    (Jetstar sends both).
 - OOOI, door and ops reports on short labels (shared fixtures with xng and event-digger:
   `lib/utils/testdata/short-label-ops-fixtures.json`):
   - `Label_Delta_Header`: the Delta/Endeavor/Republic `<DD><HH><label> <origin> <destination><n>
