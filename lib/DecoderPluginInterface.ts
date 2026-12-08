@@ -46,7 +46,13 @@ export interface RawFields {
   mach?: number;
   /** Calibrated airspeed, knots. */
   calibrated_airspeed?: number;
-  /** Flight phase code as sent (`CR`, `TO`, ...). */
+  /**
+   * Flight phase code as sent. Three vocabularies share this field: Southwest
+   * engine snapshot letters (`CR`, `TO`), Airbus DMU report phases
+   * (`DMU_PHASES` in utils/airbus_dmu.ts: `02` taxi out, `11` engine start,
+   * `71` final approach) and the Airbus CFDS / post-flight report FWC scale
+   * `01`-`10` (`AIRBUS_FLIGHT_PHASES` in utils/maintenance.ts) on WRN/FLR.
+   */
   flight_phase?: string;
   track?: number;
   /** Direction the wind comes from (meteorological convention), degrees. */
