@@ -72,9 +72,21 @@ export class Arinc702Helper {
         case 'AF':
           processAirField(decodeResult, data.split(','));
           break;
+        case 'AC':
         case 'AK':
-          ResultFormatter.unknown(decodeResult, fields[i], '/');
-          // processAK(decodeResult, data.split(','));
+          processResponse(decodeResult, iei, data);
+          break;
+        case 'CA':
+          // empty flag on progress reports; a value has not been seen
+          if (data !== '') {
+            ResultFormatter.unknown(decodeResult, fields[i], '/');
+          }
+          break;
+        case 'CB':
+          processLevelWinds(decodeResult, 'climb', fields[i]);
+          break;
+        case 'DD':
+          processLevelWinds(decodeResult, 'descent', fields[i]);
           break;
         case 'CG':
           processCenterOfGravity(decodeResult, data.split(','));
@@ -83,8 +95,7 @@ export class Arinc702Helper {
           processDateCode(decodeResult, data.split(','));
           break;
         case 'DI':
-          ResultFormatter.unknown(decodeResult, fields[i], '/');
-          // processDI(decodeResult, data.split(','));
+          processResponseTimes(decodeResult, fields[i]);
           break;
         case 'DT': //processDestination?
           processDT(decodeResult, data.split(','));
@@ -483,9 +494,26 @@ function destinationFuel(decodeResult: DecodeResult, value: string) {
   return true;
 }
 
-function processDT(decodeResult: DecodeResult, data: string[]) {
+/**
+ * /DT, the destination. Two layouts:
+ *
+ * - 4 or 5 fields: airport, runway, predicted fuel at destination (hundreds
+ *   of pounds), ETA hhmmss, report stimulus (ARINC 702A-5 Att. 7 §7, /DT
+ *   element 5; a code whose values are not documented here, kept as sent:
+ *   73 on POSN reports, 29/30/041/042/048/116 on PRG reports);
+ * - 9 fields (Southwest PRG `DT,KMDW,31R,62,031854,524,N38584W077333,171,73`):
+ *   an empty field, the same four, the distance to the destination in nm
+ *   (524 nm from the position that follows to KMDW), a position, an unknown
+ *   value and the report stimulus.
+ *
+ * Fields are trimmed: some FMSs pad the fuel (`OBBI,30R, 21,070428,`).
+ */
+function processDT(decodeResult: DecodeResult, raw: string[]) {
+  const data = raw.map((v) => v.trim());
   if (data.length === 9) {
-    ResultFormatter.unknown(decodeResult, data[0]);
+    if (data[0] !== '') {
+      ResultFormatter.unknown(decodeResult, data[0]);
+    }
     if (!decodeResult.raw.arrival_icao) {
       ResultFormatter.arrivalAirport(decodeResult, data[1]);
     }
@@ -497,21 +525,25 @@ function processDT(decodeResult: DecodeResult, data: string[]) {
       decodeResult,
       DateTimeUtils.convertHHMMSSToTod(data[4]),
     );
-    ResultFormatter.unknown(decodeResult, data[5]);
+    if (!destinationDistance(decodeResult, data[5])) {
+      ResultFormatter.unknown(decodeResult, data[5]);
+    }
     ResultFormatter.position(
       decodeResult,
       CoordinateUtils.decodeStringCoordinates(data[6]),
     );
     ResultFormatter.unknown(decodeResult, data[7]);
-    ResultFormatter.unknown(decodeResult, data[8]);
+    reportStimulus(decodeResult, data[8]);
     return;
   }
   if (data.length === 4 || data.length === 5) {
     if (!decodeResult.raw.arrival_icao) {
       ResultFormatter.arrivalAirport(decodeResult, data[0]);
     }
-    ResultFormatter.arrivalRunway(decodeResult, data[1]);
-    if (!destinationFuel(decodeResult, data[2])) {
+    if (data[1] !== '') {
+      ResultFormatter.arrivalRunway(decodeResult, data[1]);
+    }
+    if (data[2] !== '' && !destinationFuel(decodeResult, data[2])) {
       ResultFormatter.unknown(decodeResult, data[2]);
     }
     ResultFormatter.eta(
@@ -519,12 +551,189 @@ function processDT(decodeResult: DecodeResult, data: string[]) {
       DateTimeUtils.convertHHMMSSToTod(data[3]),
     );
     if (data.length > 4) {
-      // Report stimulus, not fuel (ARINC 702A-5 Att. 7 §7, /DT element 5).
-      ResultFormatter.unknown(decodeResult, data[4]);
+      reportStimulus(decodeResult, data[4]);
     }
     return;
   }
   ResultFormatter.unknownArr(decodeResult, data, ',');
+}
+
+/** /DT distance to the destination in nautical miles. */
+function destinationDistance(decodeResult: DecodeResult, value: string) {
+  if (!/^\d{1,5}$/.test(value)) {
+    return false;
+  }
+  ResultFormatter.raw(
+    decodeResult,
+    'destination_distance',
+    'DEST_DIST',
+    'Distance to Destination',
+    `${Number(value)} nm`,
+    Number(value),
+  );
+  return true;
+}
+
+/**
+ * The report stimulus closing a /DT element (ARINC 702A-5 Att. 7 §7). The
+ * code list is not public, so the value is kept as sent; empty is skipped.
+ */
+function reportStimulus(decodeResult: DecodeResult, value: string) {
+  if (value === '') {
+    return;
+  }
+  if (!/^[0-9A-Z]{1,3}$/.test(value)) {
+    ResultFormatter.unknown(decodeResult, value);
+    return;
+  }
+  ResultFormatter.raw(
+    decodeResult,
+    'report_stimulus',
+    'STIM',
+    'Report Stimulus',
+    value,
+  );
+}
+
+const RESPONSE_CODES: Record<string, string> = {
+  AK: 'Acknowledged',
+  AC: 'Accepted',
+};
+
+/**
+ * /AK and /AC on RES (response) downlinks: the FMS answer to an uplink
+ * (`RESPWI/AK,71`, `RESREQ/AK,115`, `RESPWI/AC,55/TS.../DI...`). The value
+ * after the comma identifies the uplink being answered (1-3 characters,
+ * sometimes hex such as `5B`). AK is sent when an uplink is received, AC when
+ * the crew loads it (AC replies carry /DI times). Something before the comma
+ * (`AK2612083500,71`, one airline) is kept as unknown.
+ */
+function processResponse(
+  decodeResult: DecodeResult,
+  code: string,
+  data: string,
+) {
+  const parts = data.split(',');
+  ResultFormatter.raw(
+    decodeResult,
+    'response_code',
+    'RESP',
+    'Response',
+    RESPONSE_CODES[code],
+    code,
+  );
+  if (parts[0] !== '') {
+    ResultFormatter.unknown(decodeResult, code + parts[0], '/');
+  }
+  const reference = parts[1] ?? '';
+  if (/^[0-9A-F]{1,4}$/.test(reference)) {
+    ResultFormatter.raw(
+      decodeResult,
+      'response_reference',
+      'RESP_REF',
+      'Uplink Reference',
+      reference,
+    );
+  } else if (reference !== '') {
+    ResultFormatter.unknown(decodeResult, reference);
+  }
+  if (parts.length > 2) {
+    ResultFormatter.unknownArr(decodeResult, parts.slice(2));
+  }
+}
+
+const HHMMSS = /^([01]\d|2[0-3])[0-5]\d[0-5]\d$/;
+
+/**
+ * /DI on RES ... /AC replies: three hhmmss times (`DI055915,055917,055917`),
+ * at or a few seconds before the reply's /TS. Kept in order as times of day;
+ * which FMS event each marks is not documented here.
+ */
+function processResponseTimes(decodeResult: DecodeResult, field: string) {
+  const times = field.substring(2).split(',');
+  if (times.length === 0 || !times.every((t) => HHMMSS.test(t))) {
+    ResultFormatter.unknown(decodeResult, field, '/');
+    return;
+  }
+  const tods = times.map((t) => DateTimeUtils.convertHHMMSSToTod(t));
+  ResultFormatter.raw(
+    decodeResult,
+    'response_times',
+    'RESP_TIMES',
+    'Response Times',
+    times
+      .map((t) => `${t.slice(0, 2)}:${t.slice(2, 4)}:${t.slice(4)}`)
+      .join(', '),
+    tods,
+  );
+}
+
+const REQUESTED_ELEMENTS: Record<string, string> = {
+  DT: 'Destination',
+  PR: 'Performance',
+  RP: 'Route',
+  PS: 'Position',
+  FB: 'Fuel',
+  WD: 'Winds',
+};
+
+/** REQPOS,DT.PR.RP: the IEIs requested in the answer. */
+function requestedElements(decodeResult: DecodeResult, codes: string[]) {
+  ResultFormatter.raw(
+    decodeResult,
+    'requested_elements',
+    'REQ_ELEM',
+    'Requested Data',
+    codes.map((c) => REQUESTED_ELEMENTS[c] ?? c).join(', '),
+    codes,
+  );
+}
+
+/** A climb or descent wind: flight level, direction and speed. */
+export interface LevelWind {
+  flightLevel: number;
+  windDirection: number;
+  windSpeed: number;
+}
+
+/**
+ * /CB climb and /DD descent winds on PWI uplinks: `.`-separated
+ * `<FL3><dir3><speed3>` groups, e.g. `CB300246040.240246017` = FL300 246° at
+ * 40 kt, FL240 246° at 17 kt. /DD may end in `:` and five comma fields, empty
+ * in every message seen; anything filled in there stays in remaining.
+ */
+function processLevelWinds(
+  decodeResult: DecodeResult,
+  phase: 'climb' | 'descent',
+  field: string,
+) {
+  const [groups, extra] = field.substring(2).split(':');
+  const winds: LevelWind[] = [];
+  for (const g of groups.split('.')) {
+    const m = /^(\d{3})(\d{3})(\d{3})$/.exec(g);
+    if (!m || Number(m[2]) > 360) {
+      ResultFormatter.unknown(decodeResult, field, '/');
+      return;
+    }
+    winds.push({
+      flightLevel: Number(m[1]),
+      windDirection: Number(m[2]),
+      windSpeed: Number(m[3]),
+    });
+  }
+  ResultFormatter.raw(
+    decodeResult,
+    `${phase}_winds`,
+    phase === 'climb' ? 'CLB_WIND' : 'DES_WIND',
+    phase === 'climb' ? 'Climb Winds' : 'Descent Winds',
+    winds
+      .map((w) => `FL${w.flightLevel}: ${w.windDirection}° at ${w.windSpeed}kt`)
+      .join(', '),
+    winds,
+  );
+  if (extra !== undefined && extra.split(',').some((v) => v !== '')) {
+    ResultFormatter.unknown(decodeResult, extra, ':');
+  }
 }
 
 function processLandingReport(decodeResult: DecodeResult, data: string[]) {
@@ -599,12 +808,17 @@ function parseMessageType(
     decodeResult.formatted.description =
       description + ' for ' + decodeResult.formatted.description;
     if (messageParts.length > 1) {
-      // TODO handle REJPWI/REJPOS
-      ResultFormatter.unknown(
-        decodeResult,
-        messageParts.slice(1).join(','),
-        '/',
-      );
+      const rest = messageParts.slice(1).join(',');
+      // REQPOS,DT.PR.RP: the IEIs the ground wants in the answer
+      if (
+        messageType.startsWith('REQ') &&
+        /^[A-Z]{2}(\.[A-Z]{2})*$/.test(rest)
+      ) {
+        requestedElements(decodeResult, rest.split('.'));
+      } else {
+        // TODO handle REJPWI/REJPOS
+        ResultFormatter.unknown(decodeResult, rest, '/');
+      }
     }
     return part1 && part2;
   }
@@ -1326,29 +1540,111 @@ function processWindData(decodeResult: DecodeResult, message: string) {
   ResultFormatter.windData(decodeResult, wind);
 }
 
+/** One runway of an LDI /RW takeoff data block. */
+export interface TakeoffRunway {
+  runway: string;
+  outsideAirTemperature?: number;
+  windDirection?: number;
+  windSpeed?: number;
+  v1?: number;
+  vr?: number;
+  v2?: number;
+}
+
 /**
- * Processes /RW
- * data comes in split by `:`
- * data[0] is dparture runways and data[1] is airport info
- * runways are split by `.` each element is a potential takeoff runway
- * each runway has information split by `,`
- * currently only the first runway is processed as the takeoff runway
+ * Processes /RW on LDI (takeoff data) reports:
+ * `RW<runway>,<fields>.<runway>,<fields>...:<airport>,<QNH>,...`.
  *
- * @param decodeResult
- * @param data
+ * Each runway's fields keep their positions across the airlines seen:
+ * 0 runway, 8 outside air temperature (`P26`), 10 wind (`DDDSSS`),
+ * 16 V1/VR/V2 as three 3-digit speeds (`147150156`). The other fields (takeoff
+ * weight and limit candidates, flaps, slope or wind component letters, and
+ * field 15, an assumed temperature on some airlines and the same value on
+ * every runway on others) are kept in remaining,
+ * empty ones dropped. The first runway is also the departure runway. After the
+ * `:` come the airport and the QNH (`H1007` hPa, `A2992` inHg).
  */
 function processRunway(decodeResult: DecodeResult, data: string[]) {
-  const parts = data[0].split('.');
-  const more = parts[0].split(',');
-
-  ResultFormatter.departureRunway(decodeResult, more[0]);
-  ResultFormatter.unknownArr(decodeResult, more.slice(1), ',');
-  ResultFormatter.unknownArr(decodeResult, parts.slice(1), '.');
-  if (data[1]) {
-    ResultFormatter.departureAirport(decodeResult, data[1].split(',')[0]);
-    ResultFormatter.unknownArr(decodeResult, data[1].split(',').slice(1), ',');
+  const runways: TakeoffRunway[] = [];
+  const left: string[] = [];
+  for (const part of data[0].split('.')) {
+    const f = part.split(',');
+    const rw: TakeoffRunway = { runway: f[0] };
+    const rest: string[] = [];
+    f.forEach((v, i) => {
+      if (i === 0 || v === '') return;
+      if (i === 8 && /^[MP]\d{1,2}$/.test(v)) {
+        rw.outsideAirTemperature = signedPerformanceValue(v);
+        return;
+      }
+      if (i === 10) {
+        const wind = parseWind(v);
+        if (wind) {
+          rw.windDirection = wind.direction;
+          rw.windSpeed = wind.speed;
+          return;
+        }
+      }
+      if (i === 16) {
+        const m = /^(\d{3})(\d{3})(\d{3})$/.exec(v);
+        const [v1, vr, v2] = m ? [m[1], m[2], m[3]].map(Number) : [];
+        if (m && v1 <= vr && vr <= v2 && v1 >= 80 && v2 <= 220) {
+          Object.assign(rw, { v1, vr, v2 });
+          return;
+        }
+      }
+      rest.push(v);
+    });
+    runways.push(rw);
+    if (rest.length > 0) left.push(rest.join(','));
   }
-  //ResultFormatter.unknownArr(decodeResult, data.slice(2), ':');
+
+  ResultFormatter.departureRunway(decodeResult, runways[0].runway);
+  ResultFormatter.raw(
+    decodeResult,
+    'takeoff_runways',
+    'TO_DATA',
+    'Takeoff Data',
+    runways.map(takeoffRunwayText).join('; '),
+    runways,
+  );
+  if (left.length > 0) {
+    ResultFormatter.unknownArr(decodeResult, left, '.');
+  }
+  if (data[1]) {
+    const airport = data[1].split(',');
+    if (airport[0] !== '') {
+      ResultFormatter.departureAirport(decodeResult, airport[0]);
+    }
+    const extra = airport.slice(1);
+    const qnh = /^([HA])(\d{4})$/.exec(extra[0] ?? '');
+    if (qnh) {
+      const hpa = qnh[1] === 'H';
+      const value = hpa ? Number(qnh[2]) : Number(qnh[2]) / 100;
+      ResultFormatter.raw(
+        decodeResult,
+        'qnh',
+        'QNH',
+        'QNH',
+        hpa ? `${value} hPa` : `${value.toFixed(2)} inHg`,
+        { value, unit: hpa ? 'hPa' : 'inHg' },
+      );
+      extra.shift();
+    }
+    if (extra.some((v) => v !== '')) {
+      ResultFormatter.unknownArr(decodeResult, extra, ',');
+    }
+  }
+}
+
+function takeoffRunwayText(rw: TakeoffRunway): string {
+  const parts = [rw.runway];
+  if (rw.v1 !== undefined) parts.push(`V1 ${rw.v1} VR ${rw.vr} V2 ${rw.v2}`);
+  if (rw.windDirection !== undefined)
+    parts.push(`wind ${rw.windDirection}° at ${rw.windSpeed}kt`);
+  if (rw.outsideAirTemperature !== undefined)
+    parts.push(`OAT ${rw.outsideAirTemperature}°C`);
+  return parts.join(', ');
 }
 function processSummary(decodeResult: DecodeResult, data: string[]) {
   if (data.length !== 11) {

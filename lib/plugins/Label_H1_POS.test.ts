@@ -403,14 +403,14 @@ describe('Label_H1 POS', () => {
     expect(decodeResult.formatted.items[17].value).toBe('19 degrees');
     expect(decodeResult.formatted.items[18].label).toBe('Derate (probable)');
     expect(decodeResult.formatted.items[18].value).toBe('0');
-    expect(decodeResult.formatted.items[19].label).toBe('Arrival Runway'); // FIXME should remove
-    expect(decodeResult.formatted.items[19].value).toBe(''); // FIXME should remove
-    expect(decodeResult.formatted.items[20].label).toBe('Fuel at Destination');
-    expect(decodeResult.formatted.items[20].value).toBe('8900');
-    expect(decodeResult.formatted.items[21].label).toBe(
+    // an empty /DT runway is no longer published
+    expect(decodeResult.formatted.items[19].label).toBe('Fuel at Destination');
+    expect(decodeResult.formatted.items[19].value).toBe('8900');
+    expect(decodeResult.formatted.items[20].label).toBe(
       'Estimated Time of Arrival',
     );
-    expect(decodeResult.formatted.items[21].value).toBe('12:45:03');
+    expect(decodeResult.formatted.items[20].value).toBe('12:45:03');
+    expect(decodeResult.formatted.items[21].label).toBe('Report Stimulus');
     expect(decodeResult.formatted.items[22].label).toBe('Message Checksum');
     expect(decodeResult.formatted.items[22].value).toBe('0x53b2');
     expect(decodeResult.remaining.text).toContain('FHCIV');
