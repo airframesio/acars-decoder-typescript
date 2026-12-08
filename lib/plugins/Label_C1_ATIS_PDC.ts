@@ -93,7 +93,10 @@ export class Label_C1_ATIS_PDC extends DecoderPlugin {
       p.format === 'australia' ? 'Airservices Australia' : 'FAA / NAV CANADA',
       p.format,
     );
-    if (p.issued && isDayTime(p.issued)) {
+    // An impossible PDC ddhhmm stays unread, so the clearance is partial.
+    const issuedOk = !p.issued || isDayTime(p.issued);
+    if (!issuedOk) ResultFormatter.unknown(result, p.issued!);
+    if (p.issued && issuedOk) {
       ResultFormatter.raw(
         result,
         'pdc_issued',
@@ -211,6 +214,10 @@ export class Label_C1_ATIS_PDC extends DecoderPlugin {
       p.format === 'australia'
         ? !!(p.destination && p.route && p.squawk)
         : !!(p.destination && p.route && (p.identifier || p.endOfMessage));
-    this.setDecodeLevel(result, true, complete && clockOk ? 'full' : 'partial');
+    this.setDecodeLevel(
+      result,
+      true,
+      complete && clockOk && issuedOk ? 'full' : 'partial',
+    );
   }
 }
