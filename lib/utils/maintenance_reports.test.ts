@@ -29,7 +29,7 @@ describe('Maintenance round 6 fixtures (shared with xng and event-digger)', () =
     const e = c.expect;
     const m = result.raw.maintenance as Record<string, unknown> | undefined;
     if (e === null) {
-      expect(m === undefined || m.family !== 'engine_report').toBe(true);
+      expect(m).toBeUndefined();
       return;
     }
     expect(result.decoded).toBe(true);
