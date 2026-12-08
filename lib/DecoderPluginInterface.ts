@@ -164,6 +164,11 @@ export interface RawFields {
   total_air_temperature?: number;
 
   // Weight & balance
+  /**
+   * Gross weight, a number in the decoder's unit. Label_H1_A02 stores the sent text instead when
+   * it cannot tell the unit (then `gross_weight_unit` is not set; about 2 in 100,000 reports),
+   * and `'not available'` when the field is only X or -.
+   */
   gross_weight?: number;
   center_of_gravity?: number;
   cg_lower_limit?: number;
