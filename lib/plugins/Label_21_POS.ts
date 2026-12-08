@@ -1,7 +1,7 @@
 import { DateTimeUtils } from '../DateTimeUtils';
 import { DecoderPlugin } from '../DecoderPlugin';
 import { DecodeResult, Message, Options } from '../DecoderPluginInterface';
-import { windHundredths } from '../utils/report_checks';
+import { isValidPosition, windHundredths } from '../utils/report_checks';
 import { ResultFormatter } from '../utils/result_formatter';
 
 // Position Report
@@ -69,20 +69,19 @@ export class Label_21_POS extends DecoderPlugin {
 function processPosition(decodeResult: DecodeResult, value: string) {
   // N 39.841W 75.790
   if (
-    value.length !== 16 &&
-    value[0] !== 'N' &&
-    value[0] !== 'S' &&
-    value[8] !== 'W' &&
-    value[8] !== 'E'
+    value.length === 16 &&
+    (value[0] === 'N' || value[0] === 'S') &&
+    (value[8] === 'W' || value[8] === 'E')
   ) {
-    return;
+    const latDir = value[0] === 'N' ? 1 : -1;
+    const lonDir = value[8] === 'E' ? 1 : -1;
+    const latitude = latDir * Number(value.substring(1, 8));
+    const longitude = lonDir * Number(value.substring(9, 16));
+    if (isValidPosition(latitude, longitude)) {
+      ResultFormatter.position(decodeResult, { latitude, longitude });
+      return;
+    }
   }
-  const latDir = value[0] === 'N' ? 1 : -1;
-  const lonDir = value[8] === 'E' ? 1 : -1;
-  const position = {
-    latitude: latDir * Number(value.substring(1, 8)),
-    longitude: lonDir * Number(value.substring(9, 16)),
-  };
-
-  ResultFormatter.position(decodeResult, position);
+  // Not a position this plugin can read: keep the characters.
+  ResultFormatter.unknown(decodeResult, value);
 }

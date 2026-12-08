@@ -47,6 +47,8 @@ export class Label_27_POS01 extends DecoderPlugin {
       return this.failUnknown(decodeResult, message.text, options);
     }
     ResultFormatter.flightNumber(decodeResult, m[1]);
+    // Not the month: the December 2026 samples sent 07 and 08 here (maybe the
+    // departure day). Left in remaining until a sample shows what it is.
     ResultFormatter.unknown(decodeResult, m[2]);
     ResultFormatter.day(decodeResult, day);
     ResultFormatter.timestamp(
