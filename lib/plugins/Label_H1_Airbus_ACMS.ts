@@ -575,7 +575,7 @@ export class Label_H1_Airbus_ACMS extends DecoderPlugin {
         else if (trigger) rest.push(block);
         continue;
       }
-      const nx = route.exec(block);
+      const nx = report.report === 'REP081' ? route.exec(block) : null;
       if (nx) {
         ResultFormatter.departureAirport(result, nx[1]);
         ResultFormatter.arrivalAirport(result, nx[2]);

@@ -101,6 +101,17 @@ describe('Label H1 Airbus ACMS reports', () => {
     expect(result.raw.flight_number).toBe('FBU711');
   });
 
+  test('leaves an NX block on other reports unread', () => {
+    const text =
+      'A350,000354,1,1,TB000000/REP035,01,02;H01,035,01,02,4000,00066,.F-HREV,3,0,08,12,19,06,58,42,071/' +
+      'H02,KSFO LFPO,FBU711  ,/NX,KMCO LFPG';
+    const result = plugin.decode({ label: 'H1', text });
+
+    expect(result.raw.departure_icao).toBe('KSFO');
+    expect(result.raw.arrival_icao).toBe('LFPO');
+    expect(result.remaining.text).toContain('NX,KMCO LFPG');
+  });
+
   test('keeps A350 H blocks it cannot trust in remaining', () => {
     const text =
       'A350,000354,1,1,TB000000/REP035,01,02;H01,999,77,66,4000,00066,.------,3,0,08,12,19,31,04,42,071/' +
