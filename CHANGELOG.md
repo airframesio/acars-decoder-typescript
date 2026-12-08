@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file.
 
 ## Unreleased
 
+## 1.19.0
+
 ### Added
 
 - `RawFields` declares the keys the AOC (1L/3L/4L) and Airbus DMU decoders write, with their
