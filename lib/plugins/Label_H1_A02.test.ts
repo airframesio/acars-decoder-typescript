@@ -173,6 +173,20 @@ describe('Label H1 A02', () => {
     expect(decodeResult.decoder.decodeLevel).toBe('none');
   });
 
+  test('stores an unavailable fuel flow sample as undefined, or as text when it is alone', () => {
+    const a319 =
+      'A02/A31902,1,1/CCN757UW,OCT30,014329,KORD,KDCA,2769/C106,80038,5000,XX,0010,0,0100,XX,X/N10796,0796,0900,5609,XXXX,XXXXX/N20796,0796,0899,5665,XXXX,XXXXX/';
+    message.text = a319;
+    let decodeResult = plugin.decode(message);
+    expect(decodeResult.raw.fuel_flow).toEqual([undefined, undefined]);
+    expect(decodeResult.raw.fuel_flow_unit).toBeUndefined();
+
+    message.text = a319.replace('N20796,0796,0899,5665,XXXX,XXXXX/', '');
+    decodeResult = plugin.decode(message);
+    expect(decodeResult.raw.fuel_flow).toBe('not available');
+    expect(decodeResult.raw.fuel_flow_unit).toBeUndefined();
+  });
+
   test('does not decode a header alone', () => {
     message.text = 'A02/A31902,1,1/';
     const decodeResult = plugin.decode(message);
