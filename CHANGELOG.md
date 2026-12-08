@@ -84,8 +84,8 @@ All notable changes to this project will be documented in this file.
   `engine_start_time` is day of month x 86400 plus seconds.
 - ARINC 702 PWI `raw.wind_data` keeps every `/WD` level (before, only the last one survived).
   ARINC 702 messages whose leftover fields now read move from `partial` to `full`.
-- TRP weather track reports (all layouts) give `windSpeed` and `windDirection` on each
-  observation: the 8th and 9th values after the time (speed, then a signed direction; both are
+- TRP weather track reports (TRP, TRP# and the widebody layout; not `C1TRP`) give `windSpeed`
+  and `windDirection` on each observation whose wind values are plausible: the 8th and 9th values after the time (speed, then a signed direction; both are
   rounded, so `-96.33` is stored as 264, and north is 360).
 
 ## 1.19.0
