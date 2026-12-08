@@ -103,7 +103,12 @@ describe('Label_H1_MIAM', () => {
       'TBB0CU00A7QWACK5)L/IUYEYGHS58Y+AMKAGJ58F5A5IKAFGJ8Y+9(SJ1K',
     );
     expect(r.raw.miam_application).toBe('2AC');
-    expect(r.formatted.items[1].value).toBe('{"apt":"EDDM","type":"A"}');
+    expect(r.raw.miam_data).toEqual({ apt: 'EDDM', type: 'A' });
+    expect(items(r)).toEqual([
+      ['MIAMAPP', '2AC'],
+      ['MIAMDATA', 'EDDM'],
+      ['MIAMDATA', 'A'],
+    ]);
   });
 
   test('reads an LZMA-packed FMS wind uplink in full', () => {
@@ -119,6 +124,25 @@ describe('Label_H1_MIAM', () => {
       ['WIND', 'ABCDE at FL300: 232° at 31kt, -36°C at FL300'],
       ['DES_WIND', 'FL100: 24° at 6kt'],
     ]);
+  });
+
+  test('reads a weather request', () => {
+    const r = decode('T-B0FL00A7ECDEZU(L/EGSS,EGNX,EGBB,');
+    expect(r.decoder.decodeLevel).toBe('full');
+    expect(items(r)).toEqual([
+      ['MIAMAPP', '0AW'],
+      ['WXRQ', 'METAR for EGSS, EGNX, EGBB'],
+    ]);
+  });
+
+  test('reads an out/off/on/in report', () => {
+    const r = decode(
+      'TAB0EU01X7R5C2KAR3/H)M7J9TN:1(8YH4:+16ZZ8TYGU86GOLRMXU5IT9HFDSY0Z12SNUDJYW+)G(XS)Q1EY1F(H5NYK6A5A1D7F:OOJI4:SS+W6E(87XM(B2F2KRJ9L:IY1EL)EXV5X7GBPX1RG0CB:0OXPL0R(EFFDNE6:V1USAP4IZE0:OS7O7DJ3F:37JJK(SZ(0)',
+    );
+    expect(r.decoder.decodeLevel).toBe('full');
+    expect(r.formatted.description).toBe('Out/Off/On/In Report');
+    expect(r.raw.flight_number).toBe('LH906');
+    expect(r.raw.in_time).toBe(12 * 3600 + 47 * 60);
   });
 
   test('reads a frame with no body in full', () => {

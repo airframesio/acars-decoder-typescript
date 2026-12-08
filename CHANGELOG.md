@@ -22,7 +22,11 @@ All notable changes to this project will be documented in this file.
   give the day, origin, destination and one `weather_observations` entry per line (position,
   time, altitude, temperature, wind). FMS wind uplinks (`0PW`) give `wind_data` per level and
   waypoint and `descent_winds`, through the PWI wind fields of `Arinc702Helper` (new
-  `Arinc702Helper.processWinds`). Other bodies are passed on as text, which stays in
+  `Arinc702Helper.processWinds`). Weather requests (`0AT` ATIS, `0AW` METAR, `0TF` TAF, `0SM`
+  SIGMET) give `weather_request` with the stations asked for. Out/off/on/in reports (`2OO`) give
+  the flight number, departure day and airport, scheduled departure, the four times and the fuel
+  at out and in. Other EFB data sent as JSON (`2AC`, `2FI`, `2FR`, `2NM`, ...) is listed key by key
+  and kept in `raw.miam_data`. Other bodies are passed on as text, which stays in
   `remaining`; a cut body that is not text stays as received.
 - `Label_H1_Airbus_ACMS`: the bodies of the standard A318-A321 reports are read with their
   layouts (`lib/utils/airbus_dmu_layouts.ts`): engine cruise, cruise performance, take-off,

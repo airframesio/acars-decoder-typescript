@@ -12,10 +12,35 @@ import { plausibleTemperature, splitLines } from './weather_observation_utils';
  */
 type AppHandler = (decodeResult: DecodeResult, text: string) => boolean | null;
 
-/** Application handlers, by application id. */
+/**
+ * Application handlers, by application id. An application not listed here, or
+ * whose body its handler does not recognise, is passed on as text.
+ */
 const APPS: Record<string, AppHandler> = {
+  // Weather requests: the airports (FIRs for SIGMET) the crew wants reports
+  // for. The reports come back on the same application, as text.
+  '0AT': weatherRequest('ATIS'),
+  '0AW': weatherRequest('METAR'),
+  '0SM': weatherRequest('SIGMET'),
+  '0TF': weatherRequest('TAF'),
+  // FMS winds (uplink) and weather observations (downlink)
   '0PW': fmsWinds,
   '0TU': weatherObservations,
+  // EFB data, sent as JSON
+  '2OO': outOffOnIn,
+  // TODO dedicated handlers; until then each key is listed as sent.
+  '2AC': efbJson, // {"apt":"EDDB","type":"A"}
+  '2FI': efbJson, // flight identity: fnr, dep, std
+  '2FR': efbJson, // fuel order: fnr, dep, std, fuelOrder {blockFuel, taxiFuel, uom, altn1, ...}
+  '2NM': efbJson, // NOTAM request: notamSelection, notamType, notamItems
+  '2FS': efbJson, // uplink
+  '2SG': efbJson, // uplink
+  '2TD': efbJson, // uplink
+  // Not routed yet (passed on as text):
+  // '0LN': weather request with runways, `wx-req:v1:EDDF:07*,25*::`
+  // '0C2': EFB software versions
+  // '0AG': `LH1234,03`, `D-AIST,31`: flight or registration and a number
+  // '6FO': free text (uplink)
 };
 
 /**
@@ -262,4 +287,158 @@ function fmsWinds(decodeResult: DecodeResult, text: string): boolean | null {
     );
   }
   return !decodeResult.remaining.text;
+}
+
+// --------------------------------------------------------------- weather requests
+
+/** Up to four slots, empty ones kept: `EGSS,EGNX,EGBB,`, `EGLL,,,`. */
+const STATION_LIST = /^[A-Z0-9]{3,4}(?:,(?:[A-Z0-9]{3,4})?)*$/;
+
+/** A request for reports of one kind; the body is the list of stations. */
+function weatherRequest(kind: string): AppHandler {
+  return (decodeResult, text) => {
+    if (!STATION_LIST.test(text)) return null;
+    decodeResult.formatted.description = 'Weather Request';
+    ResultFormatter.weatherRequest(
+      decodeResult,
+      kind,
+      text.split(',').filter((s) => s !== ''),
+    );
+    return true;
+  };
+}
+
+// --------------------------------------------------------------- EFB JSON
+
+type Json = Record<string, unknown>;
+
+function jsonObject(text: string): Json | null {
+  if (!text.startsWith('{')) return null;
+  try {
+    const v: unknown = JSON.parse(text);
+    return v && typeof v === 'object' && !Array.isArray(v) ? (v as Json) : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * EFB data with no dedicated handler: every value is listed under its key
+ * path as sent (`fuelOrder.blockFuel`), and the object is kept in
+ * `raw.miam_data`. Nothing is interpreted, so the result is partial.
+ */
+function efbJson(decodeResult: DecodeResult, text: string): boolean | null {
+  const obj = jsonObject(text);
+  if (!obj) return null;
+  decodeResult.raw.miam_data = obj;
+  const add = (v: unknown, path: string) => {
+    if (v && typeof v === 'object' && !Array.isArray(v)) {
+      for (const [k, x] of Object.entries(v)) add(x, path ? `${path}.${k}` : k);
+      return;
+    }
+    decodeResult.formatted.items.push({
+      type: 'miam_data',
+      code: 'MIAMDATA',
+      label: path,
+      value: Array.isArray(v) ? v.map(jsonValue).join(', ') : String(v),
+    });
+  };
+  add(obj, '');
+  return false;
+}
+
+function jsonValue(v: unknown): string {
+  return v && typeof v === 'object' ? JSON.stringify(v) : String(v);
+}
+
+/** `2025-12-03T11:19:00Z` as seconds since midnight UTC. */
+function isoTime(v: unknown): number | undefined {
+  const m =
+    typeof v === 'string'
+      ? /^\d{4}-\d\d-\d\dT(\d\d):(\d\d):(\d\d)Z$/.exec(v)
+      : null;
+  return m ? Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3]) : undefined;
+}
+
+/**
+ * Out, off, on and in (application 2OO): the flight (`fnr`: airline, number,
+ * date), departure airport, scheduled departure, the four times, and the fuel
+ * at out and in. The fuel has no unit in the message.
+ */
+function outOffOnIn(decodeResult: DecodeResult, text: string): boolean | null {
+  const obj = jsonObject(text);
+  if (!obj) return null;
+  const {
+    fnr,
+    dep,
+    std,
+    out,
+    off,
+    on,
+    in: inn,
+    ...rest
+  } = obj as {
+    fnr?: { a?: unknown; n?: unknown; d?: unknown; [k: string]: unknown };
+    dep?: unknown;
+    std?: unknown;
+    out?: { t?: unknown; f?: unknown };
+    off?: { t?: unknown };
+    on?: { t?: unknown };
+    in?: { t?: unknown; f?: unknown };
+    [k: string]: unknown;
+  };
+  const times = [out, off, on, inn].map((e) => isoTime(e?.t));
+  const date =
+    typeof fnr?.d === 'string' ? /^\d{4}-\d\d-(\d\d)Z$/.exec(fnr.d) : null;
+  if (
+    typeof fnr?.a !== 'string' ||
+    typeof fnr.n !== 'number' ||
+    !date ||
+    typeof dep !== 'string' ||
+    times.some((t) => t === undefined)
+  ) {
+    return null;
+  }
+  const { a, n, ...fnrRest } = fnr;
+  delete fnrRest.d; // read as the departure day
+
+  decodeResult.formatted.description = 'Out/Off/On/In Report';
+  ResultFormatter.flightNumber(decodeResult, `${a}${n}`);
+  ResultFormatter.departureDay(decodeResult, Number(date[1]));
+  ResultFormatter.departureAirport(decodeResult, dep);
+  const sched = isoTime(std);
+  if (sched !== undefined)
+    ResultFormatter.scheduledDeparture(decodeResult, sched);
+  else if (std !== undefined) rest.std = std;
+  ResultFormatter.out(decodeResult, times[0]!);
+  ResultFormatter.off(decodeResult, times[1]!);
+  ResultFormatter.on(decodeResult, times[2]!);
+  ResultFormatter.in(decodeResult, times[3]!);
+  if (typeof out?.f === 'number') {
+    ResultFormatter.raw(
+      decodeResult,
+      'out_fuel',
+      'FUEL_OUT',
+      'Out of Gate Fuel',
+      `${out.f}`,
+      out.f,
+    );
+  }
+  if (typeof inn?.f === 'number') {
+    ResultFormatter.raw(
+      decodeResult,
+      'in_fuel',
+      'FUEL_IN',
+      'In Gate Fuel',
+      `${inn.f}`,
+      inn.f,
+    );
+  }
+  // anything else (a flight number suffix `fnr.s`, new keys) is not read
+  if (Object.keys(fnrRest).length) rest.fnr = fnrRest;
+  if (Object.keys(rest).length) {
+    decodeResult.remaining = { text: JSON.stringify(rest) };
+    return false;
+  }
+  return true;
 }

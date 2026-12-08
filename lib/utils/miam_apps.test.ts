@@ -26,9 +26,9 @@ const pdu = (appId: string, text: string, whole = true): Pdu => ({
 describe('dispatchMiamApp', () => {
   test('passes the text of an application it has no handler for', () => {
     const r = result();
-    expect(dispatchMiamApp(r, pdu('2AC', '{"apt":"EDDM"}'), '')).toBe(false);
+    expect(dispatchMiamApp(r, pdu('9ZZ', 'FREE TEXT'), '')).toBe(false);
     expect(r.formatted.items.map((i) => i.code)).toEqual(['TEXT']);
-    expect(r.remaining.text).toBe('{"apt":"EDDM"}');
+    expect(r.remaining.text).toBe('FREE TEXT');
   });
 
   test('passes the text when the handler does not recognise the body', () => {
@@ -102,6 +102,91 @@ describe('dispatchMiamApp', () => {
     dispatchMiamApp(r, pdu('0PW', '/WD380,TELEM,230028,380M50./XX1'), '');
     expect(r.formatted.items.map((i) => i.code)).toEqual(['TEXT']);
     expect(r.raw.wind_data).toBeUndefined();
+  });
+
+  test('reads weather requests by their application', () => {
+    const r = result();
+    expect(dispatchMiamApp(r, pdu('0AW', 'EGSS,EGNX,EGBB,'), '')).toBe(true);
+    expect(r.formatted.description).toBe('Weather Request');
+    expect(r.raw.weather_request).toEqual({
+      kind: 'METAR',
+      stations: ['EGSS', 'EGNX', 'EGBB'],
+    });
+    const s = result();
+    dispatchMiamApp(s, pdu('0SM', 'EDMM,EDGG,,'), '');
+    expect(s.formatted.items.map((i) => i.value)).toEqual([
+      'SIGMET for EDMM, EDGG',
+    ]);
+  });
+
+  test('passes a weather report on the same application as text', () => {
+    const r = result();
+    dispatchMiamApp(r, pdu('0TF', 'EDDF\nFT 0912/1018 27010KT'), '');
+    expect(r.formatted.items.map((i) => i.code)).toEqual(['TEXT']);
+  });
+
+  test('reads an out/off/on/in report', () => {
+    const r = result();
+    const text =
+      '{"fnr":{"a":"LH","n":906,"d":"2025-12-03Z"},"dep":"EDDF","std":"2025-12-03T11:10:00Z","out":{"t":"2025-12-03T11:19:00Z","f":5200},"off":{"t":"2025-12-03T11:33:00Z"},"on":{"t":"2025-12-03T12:41:00Z"},"in":{"t":"2025-12-03T12:47:00Z","f":2580}}';
+    expect(dispatchMiamApp(r, pdu('2OO', text), '')).toBe(true);
+    expect(r.formatted.description).toBe('Out/Off/On/In Report');
+    expect(r.formatted.items.map((i) => [i.code, i.value])).toEqual([
+      ['FLIGHT', 'LH906'],
+      ['DEP_DAY', '3'],
+      ['ORG', 'EDDF'],
+      ['STD', '11:10:00'],
+      ['OUT', '11:19:00'],
+      ['OFF', '11:33:00'],
+      ['ON', '12:41:00'],
+      ['IN', '12:47:00'],
+      ['FUEL_OUT', '5200'],
+      ['FUEL_IN', '2580'],
+    ]);
+    expect(r.raw.out_fuel).toBe(5200);
+    expect(r.remaining.text).toBeUndefined();
+  });
+
+  test('keeps what it does not read of an out/off/on/in report', () => {
+    const r = result();
+    const text =
+      '{"fnr":{"a":"GAF","n":5868,"s":"C","d":"2026-03-11Z"},"dep":"DTMB","std":"2026-03-11T13:20:00Z","out":{"t":"2026-03-11T13:09:00Z","f":14000},"off":{"t":"2026-03-11T13:14:00Z"},"on":{"t":"2026-03-11T15:20:00Z"},"in":{"t":"2026-03-11T15:21:00Z","f":8700}}';
+    expect(dispatchMiamApp(r, pdu('2OO', text), '')).toBe(false);
+    expect(r.raw.flight_number).toBe('GAF5868');
+    expect(r.remaining.text).toBe('{"fnr":{"s":"C"}}');
+  });
+
+  test('lists the keys of EFB data with no handler of its own', () => {
+    const r = result();
+    const text =
+      '{"fnr":{"a":"LH","n":232,"d":"2026-02-27Z"},"dep":"EDDF","fuelOrder":{"blockFuel":7200,"uom":"kg","fuelTruckStby":false}}';
+    expect(dispatchMiamApp(r, pdu('2FR', text), '')).toBe(false);
+    expect(r.formatted.items.map((i) => [i.label, i.value])).toEqual([
+      ['fnr.a', 'LH'],
+      ['fnr.n', '232'],
+      ['fnr.d', '2026-02-27Z'],
+      ['dep', 'EDDF'],
+      ['fuelOrder.blockFuel', '7200'],
+      ['fuelOrder.uom', 'kg'],
+      ['fuelOrder.fuelTruckStby', 'false'],
+    ]);
+    expect(r.raw.miam_data).toEqual(JSON.parse(text));
+    const n = result();
+    dispatchMiamApp(
+      n,
+      pdu('2NM', '{"notamSelection":0,"notamItems":["EHLE","ALF"]}'),
+      '',
+    );
+    expect(n.formatted.items[1]).toMatchObject({
+      label: 'notamItems',
+      value: 'EHLE, ALF',
+    });
+  });
+
+  test('passes EFB data that is not JSON on as text', () => {
+    const r = result();
+    dispatchMiamApp(r, pdu('2AC', '{"apt":"EDDB"'), '');
+    expect(r.formatted.items.map((i) => i.code)).toEqual(['TEXT']);
   });
 
   test('routes only whole bodies', () => {
