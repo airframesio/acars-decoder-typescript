@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, test } from '@jest/globals';
 import { MessageDecoder } from '../MessageDecoder';
 import { Label_MA } from './Label_MA';
+import fixtures from '../utils/testdata/miam-fixtures.json';
 
 describe('Label_MA', () => {
   let plugin: Label_MA;
@@ -29,7 +30,7 @@ describe('Label_MA', () => {
     // The envelope is read in full; the ACMS rows inside are not, so the
     // result takes the inner level.
     expect(decodeResult.decoder.decodeLevel).toBe('partial');
-    expect(decodeResult.formatted.description).toBe('Unknown');
+    expect(decodeResult.formatted.description).toBe('Airbus ACMS Report');
     expect(decodeResult.raw.label).toBe('H1');
     expect(decodeResult.raw.sublabel).toBe('DF');
     expect(decodeResult.raw.tail).toBe('F-HREV');
@@ -45,7 +46,7 @@ describe('Label_MA', () => {
     expect(decodeResult.raw.message_timestamp).toBe(
       Date.UTC(2019, 11, 8, 6, 58, 42) / 1000,
     );
-    expect(decodeResult.remaining.text).toContain('H01,035,01,02');
+    expect(decodeResult.remaining.text).toContain('4000,00066,3,0,071/A10,');
     expect(decodeResult.formatted.items.length).toBe(11);
   });
 
@@ -74,7 +75,9 @@ describe('Label_MA', () => {
     expect(decodeResult.decoded).toBe(true);
     // Label 80 reads the header and leaves the free text, so this is partial.
     expect(decodeResult.decoder.decodeLevel).toBe('partial');
-    expect(decodeResult.formatted.description).toBe('Unknown');
+    expect(decodeResult.formatted.description).toBe(
+      'Airline Defined Position Report',
+    );
     expect(decodeResult.raw.label).toBe('80');
     expect(decodeResult.raw.sublabel).toBeUndefined();
     expect(decodeResult.raw.tail).toBe('EC-NOI');
@@ -83,7 +86,8 @@ describe('Label_MA', () => {
     expect(decodeResult.raw.departure_icao).toBe('LEMD');
     expect(decodeResult.raw.arrival_icao).toBe('MMUN');
     expect(decodeResult.raw.day).toBe(2);
-    expect(decodeResult.formatted.items.length).toBe(7); // Tail twice
+    // the tail once: the envelope and the message name the same aircraft
+    expect(decodeResult.formatted.items.length).toBe(6);
   });
 
   test('decodes a v1 ack PDU', () => {
@@ -129,5 +133,111 @@ describe('Label_MA', () => {
     expect(decodeResult.formatted.description).toBe('MIAM Acknowledgement');
     expect(decodeResult.raw.tail).toBe('JA06XJ');
     expect(decodeResult.raw.sequence_response).toBe(86);
+  });
+
+  describe('shared fixtures (miam-fixtures.json)', () => {
+    const fixture = (name: string) =>
+      fixtures.cases.find((c: { name: string }) => c.name === name)!;
+
+    test('reads the H01, H02 and H03 blocks of an A350 report', () => {
+      const r = plugin.decode({
+        label: 'MA',
+        text: fixture('v1_deflate_a350_rep216').text,
+      });
+      expect(r.decoded).toBe(true);
+      expect(r.decoder.decodeLevel).toBe('partial');
+      expect(r.formatted.description).toBe('Airbus ACMS Report');
+      expect(r.raw.tail).toBe('N500ZZ');
+      expect(r.raw.label).toBe('H1');
+      expect(r.raw.sublabel).toBe('DF');
+      expect(r.raw.maintenance?.report).toBe('REP216');
+      // H03 names what triggered the report
+      expect(r.raw.maintenance?.name).toBe(
+        'FAILURE: TOO MUCH WASTE IN LEFT HAND TANK',
+      );
+      expect(r.raw.message_timestamp).toBe(
+        Date.UTC(2026, 11, 8, 5, 58, 41) / 1000,
+      );
+      expect(r.raw.software_version).toBe('S0385,S0685,CDAU041024');
+      // dashes before route and flight are entered
+      expect(r.raw.departure_icao).toBeUndefined();
+      expect(r.raw.flight_number).toBeUndefined();
+      expect(r.formatted.items.filter((i) => i.code === 'TAIL').length).toBe(1);
+      expect(r.remaining.text).toBe(
+        'TB000000,81,01/2060,03728,3,0,010/A01,0,XXXXX,00600,X,1,0,1,011,011,1,1',
+      );
+    });
+
+    test('reads the route of a report 081', () => {
+      const r = plugin.decode({
+        label: 'MA',
+        text: fixture('v1_plain_a350_rep081').text,
+      });
+      expect(r.raw.tail).toBe('F-HZZA');
+      expect(r.raw.departure_icao).toBe('KMCO');
+      expect(r.raw.arrival_icao).toBe('LFPG');
+      expect(r.raw.maintenance?.name).toBe('Airbus ACMS Report 081');
+      expect(r.remaining.text).toBe(
+        'TB000000,01,01/A06/0,7,+143400,-259100,0626300,4100,-570,246,109,X,3,4,0,0,51,48,87,47,88',
+      );
+    });
+
+    test('removes every dot in front of the registration', () => {
+      const r = plugin.decode({
+        label: 'MA',
+        text: fixture('v1_plain_two_dot_tail').text,
+      });
+      expect(r.raw.tail).toBe('B-LZZ');
+      expect(r.raw.departure_icao).toBe('VHHH');
+    });
+
+    test('decodes a frame cut short up to its last whole block', () => {
+      const r = plugin.decode({
+        label: 'MA',
+        text: fixture('v1_deflate_truncated').text,
+      });
+      expect(r.decoded).toBe(true);
+      expect(r.decoder.decodeLevel).toBe('partial');
+      expect(r.raw.tail).toBe('D-AZZZ');
+      expect(r.raw.departure_icao).toBe('KJFK');
+      expect(r.raw.arrival_icao).toBe('EDDM');
+      expect(r.raw.flight_number).toBe('DLH400');
+      expect(r.raw.maintenance?.report).toBe('REP002');
+      expect(r.remaining.text).toBe(
+        'TB000000,02,04/5000,00931,3,0,080/H03,/incomplete',
+      );
+    });
+
+    test('decodes a v2 PDU', () => {
+      const r = plugin.decode({
+        label: 'MA',
+        text: fixture('v2_plain_label80').text,
+      });
+      expect(r.decoded).toBe(true);
+      expect(r.raw.label).toBe('80');
+      expect(r.raw.tail).toBe('EC-ZZZ');
+      expect(r.raw.departure_icao).toBe('LEMD');
+    });
+
+    test('does not decode a message whose CRC fails', () => {
+      const r = plugin.decode({
+        label: 'MA',
+        text: fixture('v1_bad_crc').text,
+      });
+      expect(r.decoded).toBe(true);
+      expect(r.decoder.decodeLevel).toBe('partial');
+      expect(r.raw.maintenance).toBeUndefined();
+      expect(r.remaining.text).toBe(
+        fixture('v1_bad_crc').expected.inner_text + '/crc failed',
+      );
+    });
+
+    test('leaves a continuation block undecoded', () => {
+      const r = plugin.decode({
+        label: 'MA',
+        text: fixture('continuation_block').text,
+      });
+      expect(r.decoded).toBe(false);
+    });
   });
 });

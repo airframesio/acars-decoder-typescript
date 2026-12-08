@@ -263,6 +263,18 @@ export class Label_H1_Airbus_ACMS extends DecoderPlugin {
       report.name = `Airbus ACMS Report (part ${h[3]} of ${h[4]})`;
     }
 
+    const a350 = this.a350Blocks(result, report, body);
+    if (a350) {
+      reportItems(result, report);
+      ResultFormatter.unknown(result, headerRest, '/');
+      if (a350.unread.length) {
+        ResultFormatter.unknown(result, a350.unread.join(','), '/');
+      }
+      if (a350.rest) ResultFormatter.unknown(result, a350.rest, '/');
+      this.setDecodeLevel(result, true, 'partial');
+      return result;
+    }
+
     const qantas = this.qantasApu(result, report, body);
     if (qantas !== undefined) {
       body = qantas;
@@ -461,6 +473,106 @@ export class Label_H1_Airbus_ACMS extends DecoderPlugin {
       }
     }
     return undefined;
+  }
+
+  /**
+   * A350 reports: `/` blocks after the REP block. H01 (report, two
+   * counters, two numbers, `.`tail, two digits, DD,MM,YY,hh,mm,ss, three
+   * digits), H02 (`DEPT ARRV`, flight padded to 8, then the ACMS software
+   * fields; dashes before route and flight are entered) and H03 (what
+   * triggered the report, the name when sent). Report 081 has no H blocks
+   * but names the route in an `NX,DEPT ARRV` block. Returns undefined for
+   * other bodies; otherwise the fields not read and the blocks left.
+   */
+  private a350Blocks(
+    result: DecodeResult,
+    report: MaintenanceReport,
+    body: string,
+  ): { unread: string[]; rest: string } | undefined {
+    if (
+      report.aircraft_type !== 'A350' &&
+      report.aircraft_type !== 'A359' &&
+      report.aircraft_type !== 'A35K'
+    ) {
+      return undefined;
+    }
+    const blocks = body.split('/');
+    const h01 =
+      /^H01,(\d{3}),(\d\d),(\d\d),(\d+),(\d+),\.*([A-Z0-9-]{2,8}),(\d+),(\d+),(\d\d),(\d\d),(\d\d),(\d\d),(\d\d),(\d\d),(\d+)$/;
+    const route = /^NX,([A-Z]{4}) ([A-Z]{4})$/;
+    if (!h01.test(blocks[0]) && !blocks.some((b) => route.test(b))) {
+      return undefined;
+    }
+    const unread: string[] = [];
+    const rest: string[] = [];
+    for (const block of blocks) {
+      const h = h01.exec(block);
+      if (h) {
+        ResultFormatter.tail(result, h[6]);
+        const ts = utcEpoch(
+          2000 + Number(h[11]),
+          Number(h[10]),
+          Number(h[9]),
+          Number(h[12]),
+          Number(h[13]),
+          Number(h[14]),
+        );
+        if (!isNaN(ts)) {
+          ResultFormatter.month(result, Number(h[10]));
+          ResultFormatter.day(result, Number(h[9]));
+          ResultFormatter.timestamp(result, ts);
+        } else {
+          unread.push(h.slice(9, 15).join(','));
+        }
+        // The report and counters repeat the REP block; the numbers
+        // between them and the tail, and after it, are not known.
+        unread.push(h[4], h[5], h[7], h[8], h[15]);
+        continue;
+      }
+      if (block.startsWith('H02,')) {
+        const f = block.substring(4).split(',');
+        const r = /^([A-Z]{4}) ([A-Z]{4})$/.exec(f[0] ?? '');
+        const flight = (f[1] ?? '').trim();
+        if (r) {
+          ResultFormatter.departureAirport(result, r[1]);
+          ResultFormatter.arrivalAirport(result, r[2]);
+        } else if (!/^-*$/.test(f[0] ?? '')) {
+          unread.push(f[0]);
+        }
+        if (/^[A-Z0-9]{2,8}$/.test(flight) && !/^0+$/.test(flight)) {
+          ResultFormatter.flightNumber(result, flight);
+        } else if (!/^-*$/.test(flight)) {
+          unread.push(flight);
+        }
+        const software = f
+          .slice(2)
+          .map((v) => v.trim())
+          .filter((v) => v);
+        if (software.length) {
+          ResultFormatter.raw(
+            result,
+            'software_version',
+            'SWVER',
+            'Software Version',
+            software.join(','),
+          );
+        }
+        continue;
+      }
+      if (block.startsWith('H03,') || block === 'H03') {
+        const trigger = block.substring(4).trim();
+        if (trigger) report.name = trigger;
+        continue;
+      }
+      const nx = route.exec(block);
+      if (nx) {
+        ResultFormatter.departureAirport(result, nx[1]);
+        ResultFormatter.arrivalAirport(result, nx[2]);
+        continue;
+      }
+      if (block !== '' && block !== ':') rest.push(block);
+    }
+    return { unread: unread.filter((v) => v !== ''), rest: rest.join('/') };
   }
 
   /**
