@@ -4,6 +4,17 @@ All notable changes to this project will be documented in this file.
 
 ## Unreleased
 
+### Added
+
+- `RawFields` declares the keys the AOC (1L/3L/4L) and Airbus DMU decoders write, with their
+  stored types (`report_counter`, `trigger_code`, `pack_flow`, `bleed_valves_open`,
+  `crossfeed_open`, `apu_bleed_open`, `dmu_software`, `dmu_unit`, `year`, `fuel_flow`,
+  `aoc_type`, `aoc_tables`, `aoc_uplink`, `aoc_command`, `aoc_id`, `waypoint`,
+  `next_waypoint`, `station`, `event_time`, `airports`).
+- Airbus DMU reports (`Label_H1_Airbus_ACMS`, `Label_H1_A02`) give `gross_weight_unit`
+  (`kg` or `lb`), and `Label_H1_A02` gives `fuel_flow_unit` (`kg/h` or `lb/h`), when the unit
+  is known.
+
 ## 1.18.0
 
 ### Added
@@ -20,7 +31,9 @@ All notable changes to this project will be documented in this file.
   free text give their fields; uplinks give the title and text. `raw` gets `aoc_type`,
   `aoc_tables`, `waypoint`, `next_waypoint`, `station`, `event_time`, `airports`,
   `aoc_uplink`, `aoc_command` and `aoc_id`; anything not yet read stays in `remaining`.
-  MIAM-wrapped 3L uplinks now decode through it as well.
+  MIAM-wrapped 3L uplinks now decode through it as well. `aoc_tables` is the fleet id
+  (`LH_MAIN`) or `plain`, `event_time` is seconds since midnight, and in position reports Mach
+  is sent in thousandths and altitude is the flight level times 100.
 - `Label_H1_Airbus_ACMS`: the C0, C1 and CE lines that A318-A321 reports share are read
   wherever they appear. C0 gives the unit's maker and engine; C1 the flight phase, report
   counter and previous report, trigger, pack flows, open bleed valves, crossfeed and APU bleed
@@ -32,18 +45,35 @@ All notable changes to this project will be documented in this file.
   `flight_phase`, `report_counter`, `trigger_code`, `pack_flow`, `bleed_valves_open`,
   `crossfeed_open`, `apu_bleed_open`, `total_air_temperature`, `altitude`,
   `calibrated_airspeed`, `mach`, `gross_weight`, `center_of_gravity`, `dmu_software` and
-  `dmu_unit`.
-- `Label_16_Slash_POS` (`/N 51.278/E 10.220/35999/...`), `Label_16_Waypoint_POS`
-  (`MIROT ,N 25.123,...`) and `Label_32_CSV_POS` (the label 32/17 `P,<family>,<time>,...`
-  report and its weather request form): position reports with position, altitude and, where
-  sent, wind, temperature, speeds, fuel, gross weight, Mach and ETA.
-- `Label_5U_WXRQ`: crew weather requests and their station lists (`raw.weather_request`).
+  `dmu_unit`. Stored values: `report_counter` is `{ counter, previous_report }`,
+  `trigger_code` and `flight_phase` are the codes as sent (the names are only in the formatted
+  items), `pack_flow` is the two digit pairs as sent, `dmu_unit` is `{ vendor, engine,
+  software }`, and `gross_weight` is scaled (its unit is only in the formatted item). A
+  `DDMMYY` date also sets `year`; `message_timestamp` stays seconds since midnight.
+- Position reports, each with its own fields:
+  - `Label_16_Slash_POS` (`/N 51.278/E 10.220/35999/3011/1531/08580/1707/`): decimal
+    degrees, altitude, `DDMM` date (`day`, `month`), report clock and ETA (both seconds since
+    midnight). No wind, temperature, speed, fuel or Mach.
+  - `Label_16_Waypoint_POS` (`MIROT ,N 25.123,...\TS...`): the leading fix as a one-point
+    route, position, altitude, ETA (seconds since midnight) and the `\TS` time and date as
+    `message_timestamp` in seconds since the epoch. The speed and three-digit columns stay in `remaining`.
+  - `Label_32_CSV_POS` (labels 32 and 17, `P,<family>,<time>,...`): `aircraft_family`
+    (the letter after `P`), `message_timestamp` in seconds since the epoch, fuel on board and
+    gross weight in pounds as sent, position, altitude, wind, temperature, ground speed and
+    airspeed, Mach (sent in thousandths, `731` is 0.731) and ETA (seconds since midnight).
+    Blank columns are skipped. A `METAR`, `TAF` or `WINDS` request in column 5 gives
+    `weather_request`.
+- `Label_5U_WXRQ`: crew weather requests of kind SA, SP, FT, FC, FS or AT, and the
+  `01 WXRQ` form, with their station lists (`raw.weather_request`, `{ kind, stations }`).
 - `Label_MA`: MIAM v1 acknowledgements give the tail and the acknowledged message number; a
   nack, a time expiry or an abort, or an ack whose header announces more bytes than arrived,
   is partial.
-- `Label_16_TOD` reads more time of day layouts, and `Label_H1_StarPOS` more line breaks and
-  coordinate forms. Clocks, dates and positions out of range are no longer published
-  (`lib/utils/report_checks.ts`; a day must exist in its month).
+- `Label_16_TOD` reads three more layouts: degrees, minutes and seconds (`0127,36018,10880,N
+  452934,W 760531`), a comma between latitude and longitude (`152936,...,N 28.363,W
+  82.087`), and a flight and date in front (`PC25ZE/30NOV26 15:32:30,...`; the only label 16
+  layout whose `message_timestamp` is seconds since the epoch, the others are seconds since
+  midnight). `Label_H1_StarPOS` accepts a line break after `*POS` and the tenths-of-a-minute
+  form (`N38066W086248`).
 
 ### Changed
 
@@ -83,6 +113,18 @@ All notable changes to this project will be documented in this file.
   44° 52.3′ N, 92° 52.7′ W = 44.872, -92.878). It was read as decimal degrees (44.523,
   -92.527), a median of 18 nm from the aircraft. V04, which is signed decimal degrees, is
   unchanged.
+
+- `Label_16_TOD` and `Label_H1_StarPOS` check clocks, dates and positions
+  (`lib/utils/report_checks.ts`). Text 1.17.0 decoded can now decode differently:
+  - A report clock that is not a real time (`1860`, `2460`) was rolled over (`1860` became
+    19:00:00); the message is now not decoded. A bad ETA now stays in `remaining`.
+  - A position whose minutes are 60 or more, or outside ±90 / ±180, now stays in
+    `remaining` instead of being published.
+  - `Label_16_TOD`: a position with two spaces (`N  49.465 W  1.919`) was decoded with no
+    position; it now has one. HHMM report clocks (`1655`) still decode.
+  - `Label_H1_StarPOS`: a date that does not exist (`0231`, the date is `MMDD`) or a clock
+    such as `2460` now leaves the message not decoded; `0229` is accepted, as the report has
+    no year. `N3960` was latitude 40; it now stays in `remaining`.
 
 Stored positions from earlier versions for label 10 slash and label 32 APR V03 reports will
 move even though the message text is the same.
