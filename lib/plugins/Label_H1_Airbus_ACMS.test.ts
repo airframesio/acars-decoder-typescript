@@ -37,7 +37,7 @@ describe('Label H1 Airbus ACMS reports', () => {
       family: 'airbus_acms',
       report: 'REP019',
       serial: '016940',
-      name: 'Airbus ACMS Report 019',
+      name: 'ECS Report',
       aircraft_type: 'A320',
       part: 1,
       parts: 1,
@@ -410,7 +410,7 @@ describe('Label H1 Airbus ACMS reports', () => {
     expect(result.raw.maintenance).toEqual({
       family: 'airbus_acms',
       report: 'REP001',
-      name: 'Airbus ACMS Report 001',
+      name: 'Engine Cruise Report',
       aircraft_type: 'A319',
       part: 1,
       parts: 1,
@@ -467,7 +467,7 @@ describe('Label H1 Airbus ACMS report header lines', () => {
     expect(result.raw.altitude).toBe(178);
     // the engine lines are not read here
     expect(result.remaining.text).toBe(
-      'TB000000,85,02,1/EC59D392,03379,06,0200,2199/EE59D394,03',
+      'TB000000,85,02,1/EC ESN 59D392/EC AP 06/EC FLAP 0200/EC SLAT 2199/EE59D394,03',
     );
   });
 

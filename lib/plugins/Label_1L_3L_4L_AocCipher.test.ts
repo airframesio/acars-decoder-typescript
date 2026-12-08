@@ -221,6 +221,18 @@ describe('Label_1L_3L_4L_AocCipher', () => {
       );
     });
 
+    test('decodes a GAF_350 uplink with an underscore', () => {
+      const r = decode(
+        '3L',
+        '7315EAC3AD312MFree Text HAMCELH,0008,35SSBTK0N*TVJHJ*,T772\r\n(/P:)8O202\r\nSTAT+):WDY\r\n\r\nD8QCT)A STKQCTQND:HK1K8\r\n\r\n5D8VT3*E T,*O3*:THSH0\r\n\r\nR0XT DUE 6FJQTBQUCKQ:T9TWQD3R/RU8HOW\r\n\r\n7,,J8ZIO6IQ0M,lM-C3:G12MF)MM+eVD:F+)L7P\r\n\r',
+      );
+      expect(r.decoded).toBe(true);
+      expect(r.decoder.decodeLevel).toBe('full');
+      expect(r.raw.aoc_tables).toBe('GAF_350');
+      expect(r.raw.text).toMatch(/^\+\+\+ CAMO STATUS \+\+\+\nA\/C: 10\+02\n/);
+      expect(r.raw.text).toMatch(/\nISSUED AT DATE_TIME: 29-07-26_19:56 UTC$/);
+    });
+
     test('decodes a 4L uplink', () => {
       const r = decode(
         '4L',
