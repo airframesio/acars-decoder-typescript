@@ -130,6 +130,16 @@ describe('Airbus post-flight report (MPF)', () => {
     expect(result.raw.tail).toBe('N562UW');
   });
 
+  test('a report cut before its first record head stays partial', () => {
+    const text =
+      'MPF/               /AN.N562UW/FIAAL792D   /DM261207204900/DAKSEA/DSKPHL/WN2612072220';
+    const r = parseAirbusPostFlight(text)!;
+    expect(r.report.faults).toEqual([]);
+    expect(r.unparsed).toEqual(['/WN2612072220']);
+    const result = new MessageDecoder().decode({ label: 'H1', text });
+    expect(result.decoder.decodeLevel).toBe('partial');
+  });
+
   test('formats each fault with its phase and full time', () => {
     const result = new MessageDecoder().decode({ label: 'H1', text: A321 });
     const first = result.formatted.items.find((i) => i.code === 'WRN')!;

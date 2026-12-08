@@ -1647,6 +1647,10 @@ export function parseAirbusPostFlight(text: string): AirbusPostFlight | null {
   const unparsed: string[] = [];
   const start = utcEpoch(n(3), n(4), n(5), n(6), n(7), n(8));
   if (isNaN(start)) unparsed.push(`DM${h.slice(3, 9).join('')}`);
+  // Text before the first record head (all of it when the block was cut
+  // before one) stays unread.
+  const lead = body.substring(0, heads.length ? heads[0].index : body.length);
+  if (lead.trim() !== '' && lead.trim() !== '/') unparsed.push(lead.trim());
   let kind = '';
   for (let i = 0; i < heads.length; i++) {
     const head = heads[i];
