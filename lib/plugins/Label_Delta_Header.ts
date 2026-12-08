@@ -92,8 +92,11 @@ export class Label_Delta_Header extends DecoderPlugin {
     }
     ResultFormatter.unknown(decodeResult, header.hour);
     ResultFormatter.unknown(decodeResult, header.n);
-    const flight = header.flight ?? bodyFlight;
-    if (flight !== undefined && !/^0+$/.test(flight)) {
+    // An all-zero /FN is no flight: fall back to the door body's flight.
+    const flight = [header.flight, bodyFlight].find(
+      (f) => f !== undefined && !/^0+$/.test(f),
+    );
+    if (flight !== undefined) {
       ResultFormatter.flightNumber(decodeResult, String(Number(flight)));
     }
 
