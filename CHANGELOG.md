@@ -4,6 +4,16 @@ All notable changes to this project will be documented in this file.
 
 ## Unreleased
 
+### Added
+
+- QP/QQ/QR/QS OUT/OFF/ON/IN reports decode what follows the time (`utils/q_series.ts`): the fuel
+  field (`fuel_on_board`, hundreds), and American's operations station (`ops_station`) and slash
+  fields: door closed/opened (`door_closed_time`, `door_open_time`), parking brake
+  (`parking_brake_time`), cargo door closed/opened (`cargo_door_closed_time`,
+  `cargo_door_open_time`), engine start/shutdown (`engine_start_time`, `engine_stop_time`), fuel
+  (`/FUL`) and APU time (`apu_minutes`), plus `/FN` flight numbers. `/OPN`, `/PC` and `/PO` stay in
+  remaining. Shared fixtures with xng and event-digger: `lib/utils/testdata/qseries-fixtures.json`.
+
 ## 1.19.0
 
 ### Added

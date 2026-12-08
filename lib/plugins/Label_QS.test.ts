@@ -61,7 +61,24 @@ describe('Label QS', () => {
 
     expect(result.decoded).toBe(true);
     expect(result.decoder.decodeLevel).toBe('partial');
-    expect(result.remaining.text).toBe(' STATUS=OK');
+    expect(result.remaining.text).toBe('STATUS=OK');
+  });
+
+  test('decodes the American IN report fields', () => {
+    // https://app.airframes.io/messages/8366398143
+    message.text =
+      'KSEAKMSP00100195--OS KMSP /OPN0147/DO 0012/PB 0010/CO ----/PO 0012/MS 0011/APH 0170558';
+    const result = plugin.decode(message);
+
+    expect(result.decoded).toBe(true);
+    expect(result.raw.in_time).toBe(10 * 60);
+    expect(result.raw.fuel_on_board).toBe(19500);
+    expect(result.raw.ops_station).toBe('KMSP');
+    expect(result.raw.door_open_time).toBe(12 * 60);
+    expect(result.raw.parking_brake_time).toBe(10 * 60);
+    expect(result.raw.engine_stop_time).toBe(11 * 60);
+    expect(result.raw.apu_minutes).toBe(1705 * 60 + 58);
+    expect(result.remaining.text).toBe('/OPN0147/PO 0012');
   });
 
   test('end-to-end via MessageDecoder routes by label', () => {
