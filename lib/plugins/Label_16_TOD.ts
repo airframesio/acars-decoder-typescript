@@ -196,7 +196,12 @@ export class Label_16_TOD extends DecoderPlugin {
     if (trailing && !/^-+$/.test(trailing)) {
       ResultFormatter.unknown(decodeResult, trailing);
     }
-    this.setDecodeLevel(decodeResult, true);
+    // A report without a position is never complete.
+    this.setDecodeLevel(
+      decodeResult,
+      true,
+      decodeResult.raw.position ? undefined : 'partial',
+    );
     return decodeResult;
   }
 }
