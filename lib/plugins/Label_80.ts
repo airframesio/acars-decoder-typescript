@@ -62,6 +62,12 @@ const DMS_POS_REGEX =
 
 // Airline Defined
 // 3N01 POSRPT
+interface Pending {
+  windSpeed?: number;
+  windDirection?: number;
+  coded?: { code: string; tod: number; text: string };
+}
+
 export class Label_80 extends DecoderPlugin {
   name = 'label-80';
 
@@ -77,6 +83,10 @@ export class Label_80 extends DecoderPlugin {
       message,
       'Airline Defined Position Report',
     );
+    // Wind speed and direction arrive as two tags (`/SWND 077/DWND 246`),
+    // and a coded report time may come before or after the `/UTC` tag, so
+    // both are held until every tag is read.
+    const pending: Pending = {};
 
     const lines = message.text.split(NEWLINE_REGEX);
     const reportType = OOOI_REPORT_REGEX.exec(lines[0])?.[1];
@@ -103,7 +113,7 @@ export class Label_80 extends DecoderPlugin {
         : undefined;
       if (prefix) {
         for (const tag of prefix.tags.split('/')) {
-          if (tag.trim()) this.parseTags(tag.trim(), decodeResult);
+          if (tag.trim()) this.parseTags(tag.trim(), decodeResult, pending);
         }
         ResultFormatter.position(decodeResult, {
           latitude:
@@ -117,21 +127,42 @@ export class Label_80 extends DecoderPlugin {
       for (let i = 0; i < headerParts.length - 1; i++) {
         const moreFields = headerParts[i].split('/');
         for (const more of moreFields) {
-          this.parseTags(more.trim(), decodeResult);
+          this.parseTags(more.trim(), decodeResult, pending);
         }
       }
 
       this.parseHeader(
         headerParts[headerParts.length - 1].trim(),
         decodeResult,
+        pending,
       );
 
       for (let i = 1; i < lines.length; i++) {
         const line = lines[i];
         const parts = line.split('/');
         for (const part of parts) {
-          this.parseTags(part.trim(), decodeResult);
+          this.parseTags(part.trim(), decodeResult, pending);
         }
+      }
+    }
+
+    if (
+      pending.windSpeed !== undefined ||
+      pending.windDirection !== undefined
+    ) {
+      ResultFormatter.wind(
+        decodeResult,
+        pending.windDirection,
+        pending.windSpeed,
+      );
+    }
+    if (pending.coded) {
+      if (decodeResult.raw.message_timestamp === undefined) {
+        ResultFormatter.unknown(decodeResult, pending.coded.code, '/');
+        ResultFormatter.timestamp(decodeResult, pending.coded.tod);
+      } else {
+        // The report already has its time (`/UTC`): keep the field whole.
+        ResultFormatter.unknown(decodeResult, pending.coded.text, '/');
       }
     }
 
@@ -142,7 +173,7 @@ export class Label_80 extends DecoderPlugin {
     return decodeResult;
   }
 
-  private parseHeader(header: string, results: DecodeResult) {
+  private parseHeader(header: string, results: DecodeResult, pending: Pending) {
     //3N01 POSRPT 0581/27 KIAD/MSLP .N962AV/04H 11:02
     const orgDate = ORGDATE_HEADER_REGEX.exec(header);
     if (orgDate) {
@@ -185,11 +216,27 @@ export class Label_80 extends DecoderPlugin {
     // single-line reports carry their tags after the header,
     // e.g. '1001 OUTRP 1925/21 KBOS/MMGL .XA-VSX/OUT 1245/FOB  171'
     for (let i = 3; i < fields.length; i++) {
-      this.parseTags(fields[i].trim(), results);
+      this.parseTags(fields[i].trim(), results, pending);
     }
   }
 
-  private parseTags(part: string, results: DecodeResult) {
+  private parseTags(part: string, results: DecodeResult, pending: Pending) {
+    // Empty slash fields ('/POS .../ /') and a bare 'FOB' (not reported)
+    // carry nothing.
+    if (part === '' || part === 'FOB') {
+      return;
+    }
+    // Report time after a code not decoded yet: Avianca '04H 11:02',
+    // '03A04:38'.
+    const coded = /^(\d{2}[A-Z]) ?((?:[01]\d|2[0-3])):([0-5]\d)$/.exec(part);
+    if (coded) {
+      pending.coded = {
+        code: coded[1],
+        tod: DateTimeUtils.convertHHMMSSToTod(coded[2] + coded[3]),
+        text: part,
+      };
+      return;
+    }
     const etaNoSpace = ETA_NO_SPACE_REGEX.exec(part);
     if (etaNoSpace) {
       if (CLOCK_REGEX.test(etaNoSpace[1])) {
@@ -304,8 +351,8 @@ export class Label_80 extends DecoderPlugin {
         if (/^\.\d{2,3}$/.test(val)) {
           // Avianca 'MCH    .86'
           ResultFormatter.mach(results, Number(val));
-        } else if (/^\d{3}$/.test(val) && Number(val) >= 100) {
-          // 'MCH 782' is Mach 0.782
+        } else if (/^0?\d{3}$/.test(val) && Number(val) >= 100) {
+          // 'MCH 782' and 'MCH 0719' are Mach 0.782 and 0.719
           ResultFormatter.mach(results, Number(val) / 1000);
         } else {
           // Emirates 'MCH 001' is not a Mach number
@@ -362,16 +409,27 @@ export class Label_80 extends DecoderPlugin {
         // Avianca 'HDG  76.81'
         ResultFormatter.heading(results, Number(val));
         break;
+      case 'WYP':
+        ResultFormatter.waypoint(results, val);
+        break;
       case 'NWYP':
-        results.raw.next_waypoint = val;
+        ResultFormatter.nextWaypoint(results, val);
         break;
-      case 'SWN':
-        // wind speed, do nothing for
-        ResultFormatter.unknown(results, part, '/');
+      case 'SWND':
+        // wind speed (kt): 'SWND 077'
+        if (/^\d{1,3}$/.test(val) && Number(val) < 300) {
+          pending.windSpeed = Number(val);
+        } else {
+          ResultFormatter.unknown(results, part, '/');
+        }
         break;
-      case 'DWN':
-        // wind direction, do nothing for now
-        ResultFormatter.unknown(results, part, '/');
+      case 'DWND':
+        // wind direction (degrees): 'DWND 246'
+        if (/^\d{1,3}$/.test(val) && Number(val) <= 360) {
+          pending.windDirection = Number(val);
+        } else {
+          ResultFormatter.unknown(results, part, '/');
+        }
         break;
       case 'AD':
         // do nothing, as it shows in the header

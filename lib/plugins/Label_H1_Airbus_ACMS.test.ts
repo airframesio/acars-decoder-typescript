@@ -68,6 +68,7 @@ describe('Label H1 Airbus ACMS reports', () => {
     expect(result.raw.calibrated_airspeed).toBe(250);
     expect(result.raw.mach).toBe(0.439);
     expect(result.raw.gross_weight).toBe(62950);
+    expect(result.raw.gross_weight_unit).toBe('kg');
     expect(result.raw.center_of_gravity).toBe(32.4);
     expect(result.raw.dmu_software).toBe('I21A21');
     const item = (code: string) =>
@@ -98,6 +99,43 @@ describe('Label H1 Airbus ACMS reports', () => {
     expect(result.raw.departure_icao).toBe('KSFO');
     expect(result.raw.arrival_icao).toBe('LFPO');
     expect(result.raw.flight_number).toBe('FBU711');
+  });
+
+  test('leaves an NX block on other reports unread', () => {
+    const text =
+      'A350,000354,1,1,TB000000/REP035,01,02;H01,035,01,02,4000,00066,.F-HREV,3,0,08,12,19,06,58,42,071/' +
+      'H02,KSFO LFPO,FBU711  ,/NX,KMCO LFPG';
+    const result = plugin.decode({ label: 'H1', text });
+
+    expect(result.raw.departure_icao).toBe('KSFO');
+    expect(result.raw.arrival_icao).toBe('LFPO');
+    expect(result.remaining.text).toContain('NX,KMCO LFPG');
+  });
+
+  test('keeps A350 H blocks it cannot trust in remaining', () => {
+    const text =
+      'A350,000354,1,1,TB000000/REP035,01,02;H01,999,77,66,4000,00066,.------,3,0,08,12,19,31,04,42,071/' +
+      'H02,--,---,S0385/H03,00012';
+    const result = plugin.decode({ label: 'H1', text });
+
+    // dashes are not a tail; an impossible clock gives no time
+    expect(result.raw.tail).toBeUndefined();
+    expect(result.raw.message_timestamp).toBeUndefined();
+    // a number is not a trigger name
+    expect(result.raw.maintenance?.name).toBe('Airbus ACMS Report 035');
+    expect(result.remaining.text).toBe(
+      'TB000000,01,02/------,08,12,19,31,04,42,999,77,66,4000,00066,3,0,071,--,---/H03,00012',
+    );
+  });
+
+  test('reads an NX route on report 081 only', () => {
+    const cc = plugin.decode({
+      label: 'H1',
+      text: 'A350,000456,1,1,TB000000/REP019,00,00,1/CCG-EUYN,NOV30,204904,EGLL,EHAM,0048/NX,KMCO LFPG',
+    });
+    expect(cc.raw.tail).toBe('G-EUYN');
+    expect(cc.raw.departure_icao).toBe('EGLL');
+    expect(cc.raw.arrival_icao).toBe('EHAM');
   });
 
   test('reads the CC block when a wildcard plugin would also accept the body', () => {

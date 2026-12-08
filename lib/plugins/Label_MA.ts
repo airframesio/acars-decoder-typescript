@@ -52,54 +52,85 @@ export class Label_MA extends DecoderPlugin {
       miamResult.message.data &&
       miamResult.message.data.acars
     ) {
+      const pdu = miamResult.message.data;
+      const acars = pdu.acars!;
       decodeResult.decoded = true;
-      ResultFormatter.label(decodeResult, miamResult.message.data.acars.label);
-      if (miamResult.message.data.acars.sublabel) {
-        ResultFormatter.sublabel(
-          decodeResult,
-          miamResult.message.data.acars.sublabel,
-        );
+      ResultFormatter.label(decodeResult, acars.label);
+      if (acars.sublabel) {
+        ResultFormatter.sublabel(decodeResult, acars.sublabel);
       }
-      if (miamResult.message.data.acars.tail) {
-        ResultFormatter.tail(
-          decodeResult,
-          miamResult.message.data.acars.tail.replace('.', ''),
-        );
-      }
+      // The registration field is padded with dots in front (`.N525DN`,
+      // `..B-LXM`).
+      const tail = (acars.tail ?? '').replace(/\./g, '').trim();
+      if (tail) ResultFormatter.tail(decodeResult, tail);
 
-      const messageText = miamResult.message.data.acars.text;
-      // Only transplant message text if the MIAM core decoded message passed CRC and is complete
-      if (
-        miamResult.message.data.crcOk &&
-        miamResult.message.data.complete &&
-        messageText
-      ) {
-        decodeResult.decoder.decodeLevel = 'full';
-        const decoded = this.decoder.decode(
-          {
-            label: miamResult.message.data.acars.label,
-            sublabel: miamResult.message.data.acars.sublabel,
-            text: messageText,
-          },
-          options,
-        );
-
-        if (decoded.decoded) {
-          // The envelope is fully read; the result is only as complete as
-          // the message inside it.
-          decodeResult.decoder.decodeLevel = decoded.decoder.decodeLevel;
-          decodeResult.raw = { ...decodeResult.raw, ...decoded.raw };
-          decodeResult.formatted.items.push(...decoded.formatted.items);
-          decodeResult.remaining = decoded.remaining;
+      const messageText = acars.text;
+      decodeResult.decoder.decodeLevel = 'partial';
+      if (!messageText) {
+        if (!pdu.complete) {
+          ResultFormatter.unknown(decodeResult, 'incomplete', '/');
+        } else if (!pdu.crcOk) {
+          ResultFormatter.unknown(decodeResult, 'crc failed', '/');
         } else {
-          ResultFormatter.text(decodeResult, messageText);
-          decodeResult.remaining = { text: messageText };
+          // an empty message, read in full
+          this.setDecodeLevel(decodeResult, true);
         }
-      } else if (messageText) {
-        decodeResult.decoder.decodeLevel = 'partial';
+        return decodeResult;
+      }
+
+      // A complete PDU whose CRC matches is decoded as sent. A PDU received
+      // cut short (the header announces more bytes than arrived) cannot be
+      // checked, but what inflated is what was sent: its text is decoded up
+      // to the last `/` (the field after it may be cut) and the result is
+      // never more than partial.
+      let text: string | undefined;
+      let cut = '';
+      if (pdu.crcOk && pdu.complete) {
+        text = messageText;
+      } else if (!pdu.complete) {
+        const at = messageText.lastIndexOf('/');
+        if (at > 0) {
+          text = messageText.substring(0, at + 1);
+          cut = messageText.substring(at + 1);
+        }
+      }
+      if (text === undefined) {
         decodeResult.remaining = { text: messageText };
+        ResultFormatter.unknown(
+          decodeResult,
+          pdu.complete ? 'crc failed' : 'incomplete',
+          '/',
+        );
+        return decodeResult;
+      }
+
+      const decoded = this.decoder.decode(
+        { label: acars.label, sublabel: acars.sublabel, text },
+        options,
+      );
+      if (decoded.decoded) {
+        // The envelope is fully read; the result is only as complete as
+        // the message inside it.
+        decodeResult.decoder.decodeLevel = pdu.complete
+          ? decoded.decoder.decodeLevel
+          : 'partial';
+        decodeResult.formatted.description = decoded.formatted.description;
+        decodeResult.raw = { ...decodeResult.raw, ...decoded.raw };
+        decodeResult.formatted.items.push(
+          // the inner message names the same aircraft
+          ...decoded.formatted.items.filter(
+            (i) => !(i.code === 'TAIL' && i.value === tail),
+          ),
+        );
+        decodeResult.remaining = { ...decoded.remaining };
+        if (cut) ResultFormatter.unknown(decodeResult, cut, '/');
       } else {
-        decodeResult.decoder.decodeLevel = 'partial';
+        if (pdu.complete) ResultFormatter.text(decodeResult, text);
+        // undecoded: the whole text as received, cut field included
+        decodeResult.remaining = { text: messageText };
+      }
+      if (!pdu.complete) {
+        ResultFormatter.unknown(decodeResult, 'incomplete', '/');
       }
     }
     return decodeResult;

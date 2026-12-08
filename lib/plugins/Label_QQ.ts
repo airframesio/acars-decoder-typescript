@@ -1,5 +1,6 @@
 import { DecoderPlugin } from '../DecoderPlugin';
 import { DecodeResult, Message, Options } from '../DecoderPluginInterface';
+import { decodeQSeriesTail } from '../utils/q_series';
 import { ResultFormatter } from '../utils/result_formatter';
 import { DateTimeUtils } from '../DateTimeUtils';
 
@@ -57,7 +58,9 @@ export class Label_QQ extends DecoderPlugin {
           decodeResult,
           DateTimeUtils.convertHHMMSSToTod(time + '00'),
         );
-        ResultFormatter.unknown(decodeResult, message.text.substring(12));
+        decodeQSeriesTail(decodeResult, 'QQ', message.text.substring(12));
+      } else if (/^(?: {4}|-{4})$/.test(time)) {
+        decodeQSeriesTail(decodeResult, 'QQ', message.text.substring(12));
       } else {
         ResultFormatter.unknown(decodeResult, message.text.substring(8));
       }

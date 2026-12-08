@@ -57,10 +57,11 @@ describe('Label QP', () => {
     const result = plugin.decode(message);
 
     expect(result.decoded).toBe(true);
-    expect(result.decoder.decodeLevel).toBe('partial');
+    expect(result.decoder.decodeLevel).toBe('full');
     expect(result.raw.departure_icao).toBe('KSEA');
     expect(result.raw.arrival_icao).toBe('KORD');
     expect(result.raw.out_time).toBeUndefined();
+    expect(result.raw.fuel_on_board).toBe(27600);
   });
 
   test('does not decode a message too short to hold two airport codes', () => {
