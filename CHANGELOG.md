@@ -38,6 +38,13 @@ All notable changes to this project will be documented in this file.
     as undecoded. `ResultFormatter.waypoint` and `nextWaypoint` add formatted items.
   - `Label_H1_Paren` reads KLM `(POS-...)` reports with the remark on the same line and fuel under
     10 tonnes, and no longer leaves `RMK` undecoded.
+- Maintenance reports round 6 (`utils/maintenance_reports.ts`): `<202>`/`<301>`/`<310>`/`<340>`/`<370>`
+  engine reports (`raw.flight_phase` is the code as sent), Boeing SS0340/AHM321/EB00xx and B07B ACMS
+  reports, A220 R001/R715, Embraer `MM`, Air France `OP DATAFUEL`/`FUELPROBES`, the Emirates doors
+  page (`raw.year`, `maintenance.doors`), and wrapped A330 reports without the digit line (Qantas R86
+  APU usage). New `MaintenanceFamily` values `a220_acms`, `embraer_mm`, `fuel_report` and
+  `door_report`; `DoorEvent` is exported. Shared fixtures with xng and event-digger:
+  `lib/utils/testdata/maintenance-round6-fixtures.json`.
 
 ### Changed (output a 1.19.0 caller will see)
 

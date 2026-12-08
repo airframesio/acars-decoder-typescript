@@ -15,7 +15,7 @@ describe('Label H1 A3M/D3M climb and descent weather', () => {
     expect(plugin.name).toBe('label-h1-a3m-d3m');
     expect(plugin.qualifiers()).toEqual({
       labels: ['H1'],
-      preambles: ['A3M', 'D3M'],
+      preambles: ['A3M', 'D3M', 'A3B'],
     });
   });
 
@@ -181,5 +181,31 @@ describe('Label H1 A3M/D3M climb and descent weather', () => {
       text: 'D3M701KLAXKPAEN39459W11951700483400M540237080G0009\r\n-0004',
     });
     expect(result.raw.weather_observations![0].temperature).toBe(-54);
+  });
+
+  test('decodes an Alaska A3B report from the runway', () => {
+    const text =
+      'A3B0081412KSEAKBOIN47270W122187081412-021P0110009\r\n' +
+      '-015P011205008G0009\r\n0010P010211011G0009\r\n0036P009214014G0009\r\n-0016\r\n';
+    const result = decoder.decode({ label: 'H1', text });
+    expect(result.decoded).toBe(true);
+    expect(result.decoder.name).toBe('label-h1-a3m-d3m');
+    expect(result.formatted.description).toBe('Climb Weather Report');
+    expect(result.raw.departure_icao).toBe('KSEA');
+    expect(result.raw.arrival_icao).toBe('KBOI');
+    expect(result.raw.weather_observations).toEqual([
+      {
+        latitude: 47.45,
+        longitude: -122.31167,
+        day: 8,
+        time: 51120,
+        altitude: -210,
+        temperature: 11,
+      },
+      { altitude: -150, temperature: 11, windDirection: 205, windSpeed: 8 },
+      { altitude: 100, temperature: 10, windDirection: 211, windSpeed: 11 },
+      { altitude: 360, temperature: 9, windDirection: 214, windSpeed: 14 },
+    ]);
+    expect(result.remaining.text).toBe('008,0009,G0009,G0009,G0009,-0016');
   });
 });
