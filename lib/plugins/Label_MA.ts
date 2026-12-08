@@ -1,6 +1,7 @@
 import { DecoderPlugin } from '../DecoderPlugin';
 import { DecodeResult, Message, Options } from '../DecoderPluginInterface';
 import { MIAMCoreUtils, Pdu } from '../utils/miam';
+import { dispatchMiamApp } from '../utils/miam_apps';
 import { ResultFormatter } from '../utils/result_formatter';
 
 export class Label_MA extends DecoderPlugin {
@@ -141,8 +142,8 @@ export class Label_MA extends DecoderPlugin {
 
   /**
    * A MIAM message for an application that is not an ACARS label (`0TU`,
-   * `1FO`): the application id, then the body as text. An encrypted body is
-   * shown by its size only and stays in `remaining` as received.
+   * `1FO`): the application id, then the body as its application reads it
+   * (see `dispatchMiamApp`).
    */
   private nonAcars(
     decodeResult: DecodeResult,
@@ -159,61 +160,10 @@ export class Label_MA extends DecoderPlugin {
       label: 'MIAM Application',
       value: app.appId ?? '',
     });
-    decodeResult.decoder.decodeLevel = 'partial';
-
     // the payload as received: everything after the header delimiter
     const payload = frame.substring(frame.search(/[|/]/) + 1);
-
-    if (app.encrypted) {
-      decodeResult.formatted.items.push({
-        type: 'encrypted_payload',
-        code: 'ENC',
-        label: 'Payload',
-        value: `[Encrypted: ${app.encrypted.length} bytes, 128-bit block cipher]`,
-      });
-      ResultFormatter.unknown(decodeResult, payload, '/');
-      return decodeResult;
-    }
-
-    const text = app.text;
-    if (!text) {
-      if (!pdu.complete) {
-        ResultFormatter.unknown(decodeResult, 'incomplete', '/');
-      } else if (!pdu.crcOk) {
-        ResultFormatter.unknown(decodeResult, 'crc failed', '/');
-      } else {
-        // an empty message, read in full
-        this.setDecodeLevel(decodeResult, true);
-      }
-      return decodeResult;
-    }
-    if (pdu.complete && pdu.crcOk) {
-      ResultFormatter.text(decodeResult, text);
-      decodeResult.remaining = { text };
-    } else {
-      // a binary body (a cut encrypted one) stays as received, not as bytes
-      decodeResult.remaining = { text: isText(text) ? text : payload };
-      ResultFormatter.unknown(
-        decodeResult,
-        pdu.complete ? 'crc failed' : 'incomplete',
-        '/',
-      );
-    }
+    const full = dispatchMiamApp(decodeResult, pdu, payload);
+    this.setDecodeLevel(decodeResult, true, full ? 'full' : 'partial');
     return decodeResult;
   }
-}
-
-/** True when the body reads as text: no control characters but tab and line breaks, no replacement characters. */
-function isText(s: string): boolean {
-  for (let i = 0; i < s.length; i++) {
-    const c = s.charCodeAt(i);
-    if (
-      (c < 32 && c !== 9 && c !== 10 && c !== 13) ||
-      c === 127 ||
-      c === 0xfffd
-    ) {
-      return false;
-    }
-  }
-  return true;
 }

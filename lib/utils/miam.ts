@@ -59,9 +59,10 @@ interface PduACARSData {
 
 interface PduNonACARSData {
   appId?: string;
+  /** the body as received after decompression */
+  data?: Uint8Array;
+  /** the body read as UTF-8; what it holds is for the application to say */
   text?: string;
-  /** Set when the body is an encrypted envelope: the ciphertext size. */
-  encrypted?: { length: number };
 }
 
 export interface Pdu {
@@ -660,15 +661,11 @@ export class MIAMCoreUtils {
         ...(pduData ? { text: textDecoder.decode(pduData) } : {}),
       };
     } else {
-      const encrypted =
-        pduData && pduCrcIsOk ? encryptedLength(pduData) : undefined;
       pdu.non_acars = {
         appId: pduAppId,
-        ...(encrypted !== undefined
-          ? { encrypted: { length: encrypted } }
-          : pduData
-            ? { text: textDecoder.decode(pduData) }
-            : {}),
+        ...(pduData
+          ? { data: pduData, text: textDecoder.decode(pduData) }
+          : {}),
       };
     }
 
@@ -785,46 +782,4 @@ export class MIAMCoreUtils {
       },
     },
   };
-}
-
-/**
- * Ciphertext size when the body is an encrypted envelope (as some
- * applications send it): a protobuf message holding a 16-byte value, a small
- * number and a short id, then a ciphertext in whole 16-byte blocks, and
- * optionally a short trailer. Undefined when the body is anything else.
- */
-export function encryptedLength(d: Uint8Array): number | undefined {
-  let p = 0;
-  const varint = (): number => {
-    let v = 0;
-    for (let s = 0; s <= 28; s += 7) {
-      if (p >= d.length) return -1;
-      const b = d[p++];
-      v |= (b & 0x7f) << s;
-      if (!(b & 0x80)) return v;
-    }
-    return -1;
-  };
-  if (d[p++] !== 0x0a) return undefined;
-  const innerLen = varint();
-  if (innerLen < 0) return undefined;
-  const innerEnd = p + innerLen;
-  if (d[p++] !== 0x0a || varint() !== 16) return undefined;
-  p += 16;
-  if (d[p++] !== 0x10 || varint() < 0) return undefined;
-  if (d[p++] !== 0x1a) return undefined;
-  const idLen = varint();
-  if (idLen < 0) return undefined;
-  p += idLen;
-  if (p !== innerEnd || d[p++] !== 0x12) return undefined;
-  const length = varint();
-  if (length <= 0 || length % 16 !== 0) return undefined;
-  p += length;
-  if (p < d.length) {
-    if (d[p++] !== 0x1a) return undefined;
-    const tl = varint();
-    if (tl < 0) return undefined;
-    p += tl;
-  }
-  return p === d.length ? length : undefined;
 }

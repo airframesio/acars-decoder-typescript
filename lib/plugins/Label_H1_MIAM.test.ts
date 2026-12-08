@@ -29,17 +29,53 @@ describe('Label_H1_MIAM', () => {
     );
     expect(r.decoded).toBe(true);
     expect(r.decoder.decodeLevel).toBe('partial');
-    expect(r.formatted.description).toBe('MIAM Message');
+    expect(r.formatted.description).toBe('Weather Report');
     expect(r.raw.miam_application).toBe('0TU');
     expect(r.raw.sublabel).toBe('T2');
-    const text = '04EP24ENGMEDDMN58473E01018017503341M540259083GXXXX2500B03QR';
     expect(items(r)).toEqual([
       ['SUBLABEL', 'T2'],
       ['MIAMAPP', '0TU'],
-      ['TEXT', text],
+      ['MSG_DAY', '24'],
+      ['ORG', 'ENGM'],
+      ['DST', 'EDDM'],
+      [
+        'WXOBS',
+        '58.788 N, 10.300 E, day 24 17:50:00, 33410 feet, -54 C, wind 259 degrees at 83 knots',
+      ],
     ]);
-    // the text itself is not read further
-    expect(r.remaining.text).toBe(text);
+    expect(r.raw.weather_observations).toEqual([
+      {
+        latitude: 58.78833,
+        longitude: 10.3,
+        day: 24,
+        time: 64200,
+        altitude: 33410,
+        temperature: -54,
+        windDirection: 259,
+        windSpeed: 83,
+      },
+    ]);
+    // the format code and the fields after the wind are not read
+    expect(r.remaining.text).toBe('04EP/G XXXX 25 00 B03QR');
+  });
+
+  test('reads one weather observation per line', () => {
+    const r = decode(
+      'TBB0DB01X7EVD3BX87/BYXXERTNK1(2YD:Y03UMTGTT:5PDNXVHDUA0RAIJEHW6:NZN1UT5LDS265HPEWQ6B)WAP6B05Q1:UF4*FF6KCK27ZN0MESV62KXXUP7C4(+7NK6P*E9)U)BK0LC0S6ODHZVAQSN7XMV9XNI(ELY):AJQBS54)RAWMEI74MK6G4(RR9KXZKP9::WBMIOTOO))2ZUNL22:PEL*KSB:*BX88DAM1PK5G)EPQFZBWT+I8J2MFW3K4TN',
+    );
+    expect(r.raw.departure_icao).toBe('EDDM');
+    expect(r.raw.arrival_icao).toBe('EGLL');
+    const wx = r.raw.weather_observations!;
+    expect(wx).toHaveLength(6);
+    expect(wx[0]).toMatchObject({ time: 9 * 3600 + 24 * 60, altitude: 37970 });
+    expect(wx[5]).toMatchObject({
+      time: 9 * 3600 + 29 * 60,
+      altitude: 37710,
+      temperature: -61.8,
+      windDirection: 289,
+      windSpeed: 25,
+    });
+    expect(r.remaining.text?.split('/')).toHaveLength(7);
   });
 
   test('reads a body sent as text', () => {
@@ -48,9 +84,18 @@ describe('Label_H1_MIAM', () => {
     );
     expect(r.decoded).toBe(true);
     expect(r.raw.miam_application).toBe('0TU');
-    expect(r.formatted.items[1].value).toBe(
-      '04EP21LSZHEDDFN47277E00829410350418P013256016GXXXX2000APA-P',
-    );
+    expect(r.raw.weather_observations).toEqual([
+      {
+        latitude: 47.46167,
+        longitude: 8.49,
+        day: 21,
+        time: 38100,
+        altitude: 4180,
+        temperature: 1.3,
+        windDirection: 256,
+        windSpeed: 16,
+      },
+    ]);
   });
 
   test('reads a JSON body', () => {

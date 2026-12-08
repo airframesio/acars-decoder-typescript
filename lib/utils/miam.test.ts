@@ -1,7 +1,6 @@
 import miamFixtures from './testdata/miam-fixtures.json';
 import { beforeEach, describe, expect, test } from '@jest/globals';
 import {
-  encryptedLength,
   MIAMCoreUtils,
   MIAMCoreV1Compression,
   MIAMCoreV2Compression,
@@ -139,19 +138,20 @@ describe('base-41 single transfers', () => {
     expect(p.compression).toBe(MIAMCoreV2Compression.Deflate);
     expect(p.crcOk).toBe(true);
     expect(p.complete).toBe(true);
-    expect(p.non_acars).toEqual({
+    expect(p.non_acars).toMatchObject({
       appId: '0TU',
       text: '04EP24ENGMEDDMN58473E01018017503341M540259083GXXXX2500B03QR',
     });
   });
 
-  test('an encrypted body gives its size, not text', () => {
+  test('a binary body is passed on as bytes, not judged', () => {
     const p = pdu(
       'TBB0D300Q7L0C)*Q7*/1M01LYMUEOZWESHWH:EVH07ZW+IKKB2H)3*FAF19VYNI5WJW:KLQDP)I3GRPVASYLTT)UOM47(5U69(:L4Z2XWNZU354H7M5JPBM35Z4WQY+7KDL2*GKXFJ4LXB(QP15Z56QVWPUD70HDH2D',
     );
     expect(p.compression).toBe(MIAMCoreV2Compression.None);
     expect(p.crcOk).toBe(true);
-    expect(p.non_acars).toEqual({ appId: '1TU', encrypted: { length: 64 } });
+    expect(p.non_acars?.appId).toBe('1TU');
+    expect(p.non_acars?.data?.length).toBe(95);
   });
 
   test('a body that stops inside a word is incomplete', () => {
@@ -170,7 +170,7 @@ describe('base-41 single transfers', () => {
     expect(p.compression).toBe(MIAMCoreV2Compression.LZMA);
     expect(p.crcOk).toBe(true);
     expect(p.complete).toBe(true);
-    expect(p.non_acars).toEqual({
+    expect(p.non_acars).toMatchObject({
       appId: '0PW',
       text: '/WD380,ABCDE,230028,380M50./WD340,ABCDE,231030,340M44./WD300,ABCDE,232031,300M36./DD100024006.',
     });
@@ -184,34 +184,5 @@ describe('base-41 single transfers', () => {
 
   test('rejects a header that is not base 41', () => {
     expect(MIAMCoreUtils.parse('TBBabc/').decoded).toBe(false);
-  });
-});
-
-describe('encryptedLength', () => {
-  const envelope = (ct: number, trailer = true) => {
-    const inner = [0x0a, 16, ...new Array(16).fill(7), 0x10, 1, 0x1a, 1, 0x41];
-    const out = [
-      0x0a,
-      inner.length,
-      ...inner,
-      0x12,
-      ct,
-      ...new Array(ct).fill(9),
-    ];
-    if (trailer) out.push(0x1a, 2, 1, 2);
-    return Uint8Array.from(out);
-  };
-
-  test('reads the ciphertext size of an envelope', () => {
-    expect(encryptedLength(envelope(32))).toBe(32);
-    expect(encryptedLength(envelope(16, false))).toBe(16);
-  });
-
-  test('rejects anything else', () => {
-    expect(encryptedLength(envelope(30))).toBeUndefined(); // not whole blocks
-    expect(
-      encryptedLength(new TextEncoder().encode('04EP24ENGM')),
-    ).toBeUndefined();
-    expect(encryptedLength(envelope(32).subarray(0, 40))).toBeUndefined();
   });
 });
