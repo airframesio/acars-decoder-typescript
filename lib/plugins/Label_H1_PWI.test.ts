@@ -17,8 +17,8 @@ describe('Label H1 PWI', () => {
     const decodeResult = plugin.decode(message);
 
     expect(decodeResult.decoded).toBe(true);
-    expect(decodeResult.decoder.decodeLevel).toBe('partial');
-    expect(decodeResult.formatted.items.length).toBe(25);
+    expect(decodeResult.decoder.decodeLevel).toBe('full');
+    expect(decodeResult.formatted.items.length).toBe(27);
     expect(decodeResult.formatted.items[0].type).toBe('wind_data');
     expect(decodeResult.formatted.items[0].code).toBe('WIND');
     expect(decodeResult.formatted.items[0].label).toBe('Wind Data');
@@ -31,11 +31,28 @@ describe('Label H1 PWI', () => {
     expect(decodeResult.formatted.items[1].value).toBe(
       'AWYAT at FL390: 252° at 71kt',
     );
-    expect(decodeResult.formatted.items[24].label).toBe('Message Checksum');
-    expect(decodeResult.formatted.items[24].value).toBe('0x0338');
-    expect(decodeResult.remaining.text).toBe(
-      'DD300214059.240214040.180236024.100250018:,,,,/CB300246040.240246017.180226015.100210008',
+    // every /WD level is kept, not only the last one
+    expect(decodeResult.raw.wind_data.length).toBe(24);
+    expect(decodeResult.raw.wind_data[23].flightLevel).toBe(240);
+    expect(decodeResult.raw.descent_winds).toEqual([
+      { flightLevel: 300, windDirection: 214, windSpeed: 59 },
+      { flightLevel: 240, windDirection: 214, windSpeed: 40 },
+      { flightLevel: 180, windDirection: 236, windSpeed: 24 },
+      { flightLevel: 100, windDirection: 250, windSpeed: 18 },
+    ]);
+    expect(decodeResult.raw.climb_winds[0]).toEqual({
+      flightLevel: 300,
+      windDirection: 246,
+      windSpeed: 40,
+    });
+    expect(decodeResult.formatted.items[24].label).toBe('Descent Winds');
+    expect(decodeResult.formatted.items[24].value).toBe(
+      'FL300: 214° at 59kt, FL240: 214° at 40kt, FL180: 236° at 24kt, FL100: 250° at 18kt',
     );
+    expect(decodeResult.formatted.items[25].label).toBe('Climb Winds');
+    expect(decodeResult.formatted.items[26].label).toBe('Message Checksum');
+    expect(decodeResult.formatted.items[26].value).toBe('0x0338');
+    expect(decodeResult.remaining.text).toBe('');
   });
 
   test('decodes <invalid>', () => {

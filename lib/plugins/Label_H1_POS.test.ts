@@ -403,14 +403,15 @@ describe('Label_H1 POS', () => {
     expect(decodeResult.formatted.items[17].value).toBe('19 degrees');
     expect(decodeResult.formatted.items[18].label).toBe('Derate (probable)');
     expect(decodeResult.formatted.items[18].value).toBe('0');
-    expect(decodeResult.formatted.items[19].label).toBe('Arrival Runway'); // FIXME should remove
-    expect(decodeResult.formatted.items[19].value).toBe(''); // FIXME should remove
-    expect(decodeResult.formatted.items[20].label).toBe('Fuel at Destination');
-    expect(decodeResult.formatted.items[20].value).toBe('8900');
-    expect(decodeResult.formatted.items[21].label).toBe(
+    // an empty /DT runway is no longer published
+    expect(decodeResult.formatted.items[19].label).toBe('Fuel at Destination');
+    expect(decodeResult.formatted.items[19].value).toBe('8900');
+    expect(decodeResult.formatted.items[20].label).toBe(
       'Estimated Time of Arrival',
     );
-    expect(decodeResult.formatted.items[21].value).toBe('12:45:03');
+    expect(decodeResult.formatted.items[20].value).toBe('12:45:03');
+    expect(decodeResult.formatted.items[21].label).toBe('Report Stimulus');
+    expect(decodeResult.formatted.items[21].value).toBe('73');
     expect(decodeResult.formatted.items[22].label).toBe('Message Checksum');
     expect(decodeResult.formatted.items[22].value).toBe('0x53b2');
     expect(decodeResult.remaining.text).toContain('FHCIV');
@@ -505,7 +506,7 @@ describe('Label_H1 POS', () => {
     const decodeResult = plugin.decode(message);
 
     expect(decodeResult.decoded).toBe(true);
-    expect(decodeResult.decoder.decodeLevel).toBe('partial');
+    expect(decodeResult.decoder.decodeLevel).toBe('full');
     expect(decodeResult.formatted.description).toBe('Position Report');
     expect(decodeResult.raw.position?.latitude).toBeCloseTo(40.468, 3);
     expect(decodeResult.raw.position?.longitude).toBeCloseTo(-80.903, 3);
@@ -540,7 +541,8 @@ describe('Label_H1 POS', () => {
     expect(decodeResult.raw.cruise_wind_speed).toBe(60);
     expect(decodeResult.raw.assumed_temperature).toBe(0);
     expect(decodeResult.raw.derate).toBe(0);
-    expect(decodeResult.remaining.text).toBe('73');
+    expect(decodeResult.raw.report_stimulus).toBe('73');
+    expect(decodeResult.remaining.text).toBe('');
   });
 
   test('decodes Southwest variant with a destination runway', () => {
@@ -549,7 +551,7 @@ describe('Label_H1 POS', () => {
     const decodeResult = plugin.decode(message);
 
     expect(decodeResult.decoded).toBe(true);
-    expect(decodeResult.decoder.decodeLevel).toBe('partial');
+    expect(decodeResult.decoder.decodeLevel).toBe('full');
     expect(decodeResult.formatted.items[12].label).toBe('Arrival Runway');
     expect(decodeResult.formatted.items[12].value).toBe('31R');
     expect(decodeResult.raw.next_waypoint_distance).toBe(3);
@@ -565,7 +567,8 @@ describe('Label_H1 POS', () => {
     expect(decodeResult.raw.cruise_wind_speed).toBe(23);
     expect(decodeResult.raw.assumed_temperature).toBe(0);
     expect(decodeResult.raw.derate).toBe(0);
-    expect(decodeResult.remaining.text).toBe('73');
+    expect(decodeResult.raw.report_stimulus).toBe('73');
+    expect(decodeResult.remaining.text).toBe('');
   });
 
   test('decodes Southwest variant on a vectors leg', () => {
@@ -575,7 +578,7 @@ describe('Label_H1 POS', () => {
     const decodeResult = plugin.decode(message);
 
     expect(decodeResult.decoded).toBe(true);
-    expect(decodeResult.decoder.decodeLevel).toBe('partial');
+    expect(decodeResult.decoder.decodeLevel).toBe('full');
     expect(decodeResult.formatted.items[2].value).toBe(
       'RW18R@16:48:04 > VECTOR > WLMRT',
     );
@@ -592,7 +595,8 @@ describe('Label_H1 POS', () => {
     expect(decodeResult.raw.cruise_wind_speed).toBe(16);
     expect(decodeResult.raw.assumed_temperature).toBe(0);
     expect(decodeResult.raw.derate).toBe(0);
-    expect(decodeResult.remaining.text).toBe('73');
+    expect(decodeResult.raw.report_stimulus).toBe('73');
+    expect(decodeResult.remaining.text).toBe('');
   });
 
   test('decodes Southwest variant with blank fields', () => {
@@ -602,7 +606,7 @@ describe('Label_H1 POS', () => {
     const decodeResult = plugin.decode(message);
 
     expect(decodeResult.decoded).toBe(true);
-    expect(decodeResult.decoder.decodeLevel).toBe('partial');
+    expect(decodeResult.decoder.decodeLevel).toBe('full');
     expect(decodeResult.raw.altitude).toBe(0);
     expect(decodeResult.raw.wind_speed).toBeUndefined();
     expect(decodeResult.raw.gross_weight).toBeUndefined();
@@ -613,7 +617,8 @@ describe('Label_H1 POS', () => {
     expect(decodeResult.raw.center_of_gravity).toBe(22.2);
     expect(decodeResult.raw.assumed_temperature).toBe(0);
     expect(decodeResult.raw.derate).toBe(0);
-    expect(decodeResult.remaining.text).toBe('73');
+    expect(decodeResult.raw.report_stimulus).toBe('73');
+    expect(decodeResult.remaining.text).toBe('');
   });
 
   test('decodes a Southwest /PR with a field missing', () => {
@@ -624,7 +629,7 @@ describe('Label_H1 POS', () => {
     const decodeResult = plugin.decode(message);
 
     expect(decodeResult.decoded).toBe(true);
-    expect(decodeResult.decoder.decodeLevel).toBe('partial');
+    expect(decodeResult.decoder.decodeLevel).toBe('full');
     expect(decodeResult.raw.next_waypoint_distance).toBe(56);
     expect(decodeResult.raw.altitude).toBe(15800);
     expect(decodeResult.raw.gross_weight).toBe(159400);
@@ -641,7 +646,8 @@ describe('Label_H1 POS', () => {
     expect(decodeResult.raw.assumed_temperature).toBe(0);
     // The last field (Pyy/derate) is the one that is missing.
     expect(decodeResult.raw.derate).toBeUndefined();
-    expect(decodeResult.remaining.text).toBe('73');
+    expect(decodeResult.raw.report_stimulus).toBe('73');
+    expect(decodeResult.remaining.text).toBe('');
   });
 
   test('decodes Label H1 Preamble #M1BPOS <invalid>', () => {

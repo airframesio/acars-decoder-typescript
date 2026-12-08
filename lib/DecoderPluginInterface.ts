@@ -2,6 +2,7 @@ import { AlternativeRunway } from './types/alternative_runway';
 import { Route } from './types/route';
 import { RunwayLandingData } from './types/runway_landing_data';
 import { Wind } from './types/wind';
+import type { LevelWind, Qnh, TakeoffRunway } from './types/fms';
 import type { WeatherReport } from './types/weather_report';
 import type { MissionNumber } from './utils/mission_number';
 import type { Loadsheet } from './utils/loadsheet';
@@ -211,6 +212,31 @@ export interface RawFields {
   /** Date the report names, YYYY-MM-DD */
   report_date?: string;
   wind_data?: Wind[];
+  /** PWI climb winds. */
+  climb_winds?: LevelWind[];
+  /** PWI descent winds. */
+  descent_winds?: LevelWind[];
+  /** LDI takeoff data, one entry per runway. */
+  takeoff_runways?: TakeoffRunway[];
+  qnh?: Qnh;
+
+  // ARINC 702 FMS destination and responses
+  /** Predicted fuel at the destination, pounds. */
+  destination_fuel?: number;
+  /** Distance to the destination, nautical miles. */
+  destination_distance?: number;
+  /** Distance to the next waypoint, nautical miles. */
+  next_waypoint_distance?: number;
+  /** Report stimulus closing a /DT element, as sent (code list not public). */
+  report_stimulus?: string;
+  /** RES response code: AK acknowledged, AC accepted. */
+  response_code?: 'AK' | 'AC';
+  /** The uplink being answered, as sent (`085` stays `085`). */
+  response_reference?: string;
+  /** /DI times on accepted replies, seconds since midnight (same units as `eta_time`). */
+  response_times?: number[];
+  /** IEI codes a REQ uplink asks for, as sent. */
+  requested_elements?: string[];
   requested_alts?: number[];
   desired_alt?: number;
   start_point?: string;
@@ -287,8 +313,36 @@ export interface RawFields {
   clearance_altitude?: string;
   clearance_route?: string;
   clearance_reclearance?: string;
-  /** False when an oceanic clearance lacks its END OF MESSAGE trailer. */
+  /**
+   * False when an oceanic clearance lacks its END OF MESSAGE trailer. On a
+   * free-text PDC: whether the trailer was sent (Airservices PDCs are often
+   * complete without one).
+   */
   clearance_end_of_message?: boolean;
+  /** Free-text PDC issue time `ddhhmm` UTC (no month or year). */
+  pdc_issued?: string;
+  /** `australia` (Airservices) or `faa` (FAA / NAV CANADA layout). */
+  pdc_format?: string;
+  /** Read-back identifier of an FAA / NAV CANADA layout PDC. */
+  pdc_identifier?: string;
+  /** SID as spoken (`AVNEX FIVE`) when the designator is sent too. */
+  sid_name?: string;
+  /** PDC off-blocks or proposed departure time `hhmm` UTC. */
+  departure_time?: string;
+  /** FAA filed altitude in hundreds of feet, as sent (`370`). */
+  filed_altitude?: string;
+  /** Expected departure clearance time `hhmm` UTC. */
+  edct?: string;
+  /** Clearance delivery frequency, MHz as sent. */
+  clearance_frequency?: string;
+  /** Type B message sequence number of an AGM uplink (`MA 018I`). */
+  message_sequence_number?: string;
+  /** HX undelivered uplink: the label it was sent on (`A9`). */
+  undelivered_label?: string;
+  /** HX undelivered uplink: the code after the label (`IV2`). */
+  undelivered_code?: string;
+  /** HX undelivered uplink: the ground address of the HX wrapper. */
+  undelivered_ground_address?: string;
   /** North Atlantic track letter or word (raw.track is an angle). */
   nat_track?: string;
   /** Four octal digits. */
@@ -331,6 +385,18 @@ export interface RawFields {
   vertical_speed?: number;
   /** 24-bit ICAO aircraft address, six upper case hex digits. */
   icao_hex?: string;
+
+  // OUT/OFF/ON/IN reports on QP/QQ/QR/QS (utils/q_series.ts); times are seconds of the day
+  door_closed_time?: number;
+  door_open_time?: number;
+  /** Parking brake released (QP) or set (QS). */
+  parking_brake_time?: number;
+  cargo_door_closed_time?: number;
+  cargo_door_open_time?: number;
+  /** Cumulative APU running time in minutes (American `/APH`). */
+  apu_minutes?: number;
+  /** APU switched off, seconds since midnight UTC (Air Canada 4R APUOF) */
+  apu_stop_time?: number;
 
   // Airbus A318-A321 DMU header lines (C0, C1, CE), Label_H1_Airbus_ACMS and Label_H1_A02
   /** C1 report counter and the number of the previous report; absent when the unit sends `00000`. */

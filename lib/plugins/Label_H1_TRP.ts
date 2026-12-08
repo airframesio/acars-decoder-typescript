@@ -43,16 +43,42 @@ function temperature(v: string | undefined): number | undefined {
   return plausibleTemperature(t) ? t : undefined;
 }
 
+/**
+ * The wind as TRP reports send it: speed in knots, then the direction it blows from in degrees,
+ * signed (-96.33 is 263.67, stored rounded as 264) and with hundredths. Undefined when either value is not plausible.
+ */
+export function trpWind(
+  speed: string | undefined,
+  direction: string | undefined,
+): { windDirection: number; windSpeed: number } | undefined {
+  if (
+    !/^\d{1,4}\.\d\d$/.test(speed ?? '') ||
+    !/^-?\d{1,4}\.\d\d$/.test(direction ?? '')
+  ) {
+    return undefined;
+  }
+  const s = Number(speed);
+  const d = Number(direction);
+  if (s >= 400 || Math.abs(d) > 360) return undefined;
+  // 360 is north
+  const dir = Math.round((d + 360) % 360) || 360;
+  return { windDirection: dir, windSpeed: Math.round(s) };
+}
+
 // Widebody layout, one line per observation: latitude, longitude, altitude (feet), gross weight
-// (tens of pounds), true airspeed, two values that look like turbulence (EDR), two more, fuel
-// (pounds), static air temperature, a number and a state (OFF).
+// (tens of pounds), true airspeed, two values that look like turbulence (EDR), wind speed and
+// direction, fuel (pounds), static air temperature, a number and a state (OFF).
 const WIDE_LINE =
-  /^\s*(-?\d{1,2}\.\d{4})\s*(-?\d{1,3}\.\d{4})(\d{5})(\d{5})(\d{4})(\d\.\d{3}\d\.\d{3}\s*-?\d+\.\d\d\s*-?\d+\.\d\d\s*\d+)(-?\d{1,3})(\s+\d+\w*)$/;
+  /^\s*(-?\d{1,2}\.\d{4})\s*(-?\d{1,3}\.\d{4})(\d{5})(\d{5})(\d{4})(\d\.\d{3}\d\.\d{3})\s*(-?\d+\.\d\d)\s*(-?\d+\.\d\d)\s*(\d+)(-?\d{1,3})(\s+\d+\w*)$/;
 
 /**
- * American Airlines weather track reports on H1 (`TRP`, and `A38`/`A39` with `C1TRP`): the
- * aircraft's position, flight level, true airspeed and static air temperature every few
- * minutes, with values that look like turbulence data and are not decoded yet.
+ * American and Alaska weather track reports on H1 (`TRP`, `TRP#`, and `A38`/`A39` with
+ * `C1TRP`): the aircraft's position, flight level, true airspeed, wind and static air
+ * temperature every few minutes, with values that look like turbulence data and are not
+ * decoded yet.
+ *
+ * In the `TRP` layouts the eighth and ninth values after the time are the wind speed (knots)
+ * and direction (degrees, signed: -96.33 is 263.67, stored as 264), whichever line they are on.
  *
  * - `TRP HHMMSS lat lon FL weight TAS ...` and a second line whose seventh value is the
  *   temperature;
@@ -61,7 +87,9 @@ const WIDE_LINE =
  * - `TRP <origin> <destination> ... HHMMSS` then one fixed width line per point (widebodies);
  * - `A38/A3xx38,1,1/C1TRP,HHMMSS,<origin>,<destination>,...` then `/C2` to `/C6` positions
  *   (lat and lon in ten thousandths, FL, weight, TAS, ...) and as many groups whose last value
- *   is the temperature.
+ *   is the temperature;
+ * - `TRP#HHMMSS#lat#lon#FL#weight#TAS#...` (Alaska): the single point layout with `#` between
+ *   the values, the temperature zero padded (`009`, `-07`).
  */
 export class Label_H1_TRP extends DecoderPlugin {
   name = 'label-h1-trp';
@@ -69,7 +97,16 @@ export class Label_H1_TRP extends DecoderPlugin {
   qualifiers() {
     return {
       labels: ['H1'],
-      preambles: ['TRP ', 'A38/', 'A39/'],
+      preambles: [
+        'TRP ',
+        'TRP#',
+        ' TRP#',
+        '\r\nTRP#',
+        '\nTRP#',
+        '\rTRP#',
+        'A38/',
+        'A39/',
+      ],
     };
   }
 
@@ -79,6 +116,8 @@ export class Label_H1_TRP extends DecoderPlugin {
     let reportTime: number | undefined;
     if (text.startsWith('TRP ')) {
       reportTime = this.decodeTrp(decodeResult, text);
+    } else if (text.trimStart().startsWith('TRP#')) {
+      this.decodeHashTrp(decodeResult, text.trim());
     } else if (/^A3\d\/A3\d{4},\d,\d\/C1TRP,/.test(text)) {
       reportTime = this.decodeC1Trp(decodeResult, text);
     }
@@ -143,16 +182,18 @@ export class Label_H1_TRP extends DecoderPlugin {
       }
       const wide = line.match(WIDE_LINE);
       const pos = wide && position(Number(wide[1]), Number(wide[2]));
-      if (wide && pos && plausibleTemperature(Number(wide[7]))) {
+      if (wide && pos && plausibleTemperature(Number(wide[10]))) {
+        const wind = trpWind(wide[7], wide[8]);
         ResultFormatter.weatherObservation(decodeResult, {
           ...pos,
           altitude: Number(wide[3]),
-          temperature: Number(wide[7]),
+          temperature: Number(wide[10]),
           trueAirspeed: Number(wide[5]),
+          ...(wind ?? {}),
         });
         ResultFormatter.unknown(
           decodeResult,
-          `${wide[4]} ${wide[6].trim()}${wide[8]}`,
+          `${wide[4]} ${wide[6]}${wind ? '' : ` ${wide[7]} ${wide[8]}`} ${wide[9]}${wide[11]}`,
           nl,
         );
         continue;
@@ -185,7 +226,17 @@ export class Label_H1_TRP extends DecoderPlugin {
     if (!m || time === undefined || !pos || temp === undefined) {
       return undefined;
     }
-    others.splice(tempIndex, 1);
+    // the values after the time, on both lines: the eighth and ninth are the wind
+    const rest = m[7].trim() === '' ? [] : m[7].trim().split(/\s+/);
+    const values = [m[2], m[3], m[4], m[5], m[6], ...rest, ...others];
+    const tempAt = 5 + rest.length + tempIndex;
+    const wind = trpWind(values[7], values[8]);
+    const unknown = values
+      .map((v, i) => ({ v, i }))
+      .filter(
+        ({ i }) => i > 4 && i !== tempAt && !(wind && (i === 7 || i === 8)),
+      )
+      .map(({ v }) => v);
     return {
       observation: {
         ...pos,
@@ -193,9 +244,61 @@ export class Label_H1_TRP extends DecoderPlugin {
         altitude: Number(m[4]) * 100,
         temperature: temp,
         trueAirspeed: Number(m[6]),
+        ...(wind ?? {}),
       },
-      unknown: [m[5], m[7].trim(), ...others].filter((v) => v !== ''),
+      unknown: [m[5], ...unknown].filter((v) => v !== ''),
     };
+  }
+
+  /** `TRP#HHMMSS#lat#lon#FL#weight#TAS#...`, 21 values per point. */
+  private decodeHashTrp(decodeResult: DecodeResult, text: string) {
+    const values = text
+      .split('#')
+      .slice(1)
+      .map((v) => v.trim());
+    if (values[values.length - 1] === '') values.pop();
+    const unknown: string[] = [];
+    let i = 0;
+    for (; i + 15 <= values.length; i += 21) {
+      const v = values.slice(i, i + 21);
+      const time = hhmmss(v[0]);
+      const pos =
+        /^-?\d{1,3}\.\d+$/.test(v[1]) && /^-?\d{1,3}\.\d+$/.test(v[2])
+          ? position(Number(v[1]), Number(v[2]))
+          : undefined;
+      // zero padded: 009, -07
+      const t = /^-?\d{1,3}$/.test(v[14]) ? Number(v[14]) || 0 : NaN;
+      if (
+        time === undefined ||
+        !pos ||
+        !/^\d{1,3}$/.test(v[3]) ||
+        !/^\d{3}$/.test(v[5]) ||
+        !plausibleTemperature(t)
+      ) {
+        break;
+      }
+      const wind = trpWind(v[8], v[9]);
+      ResultFormatter.weatherObservation(decodeResult, {
+        ...pos,
+        time,
+        altitude: Number(v[3]) * 100,
+        temperature: t,
+        trueAirspeed: Number(v[5]),
+        ...(wind ?? {}),
+      });
+      unknown.push(
+        ...v.filter(
+          (_, j) =>
+            j === 4 ||
+            j === 6 ||
+            j === 7 ||
+            (j >= 10 && j !== 14) ||
+            (!wind && (j === 8 || j === 9)),
+        ),
+      );
+    }
+    unknown.push(...values.slice(i));
+    ResultFormatter.unknownArr(decodeResult, unknown, '#');
   }
 
   /** Returns the report's time, if it has one. */
