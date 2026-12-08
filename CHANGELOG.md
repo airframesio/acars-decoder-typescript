@@ -356,6 +356,17 @@ All notable changes to this project will be documented in this file.
     latitude 40; the message still decodes, with the coordinates in `remaining` and no
     position.
 
+### Fixed (output values change)
+
+- `Label_20_POS`: the position is degrees and decimal minutes in tenths (`POSN44332W093335`
+  is 44° 33.2′ N, 93° 33.5′ W = 44.553, -93.558), as the ARINC 702 `POSN` field is read. It
+  was read as thousandths of a degree (44.332, -93.335), 8–24 nm from the aircraft. A
+  position whose minutes are 60 or more, or out of range, is now left in `remaining` and
+  the decode is partial.
+
+Stored positions from earlier versions for label 20 POS reports will move even though the
+message text is the same.
+
 ## 1.17.0
 
 ### Added
