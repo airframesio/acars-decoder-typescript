@@ -81,6 +81,8 @@ export class Label_H1_PO6 extends DecoderPlugin {
       [
         m[1],
         m[2],
+        // the month: the observation carries only the day
+        `month ${m[6]}`,
         m[9].trim(),
         m[10],
         m[13],

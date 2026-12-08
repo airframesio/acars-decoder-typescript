@@ -84,15 +84,23 @@ export class Label_H1_WX02 extends DecoderPlugin {
     }
     if (day !== undefined) obs.day = day;
     obs.time = Number(m[5]) * 3600 + Number(m[6]) * 60;
+    // values that are not plausible stay in remaining
+    const unread: string[] = [];
     if (m[8] !== ' ') {
       const t = (m[8] === 'M' ? -Number(m[9]) : Number(m[9])) / 10 || 0;
       if (plausibleTemperature(t)) obs.temperature = t;
+      else unread.push(`${m[8]}${m[9]}`);
+    } else if (m[9] !== '000') {
+      unread.push(m[9]);
     }
     // 360 is north
     if (Number(m[10]) <= 360) {
       obs.windDirection = Number(m[10]);
       obs.windSpeed = Number(m[11]);
+    } else {
+      unread.push(`${m[10]}${m[11]}`);
     }
-    return { observation: obs, unknown: m[12].trim() };
+    unread.push(m[12].trim());
+    return { observation: obs, unknown: unread.join(' ') };
   }
 }

@@ -15,7 +15,16 @@ describe('Label H1 TRP weather track report', () => {
     expect(plugin.name).toBe('label-h1-trp');
     expect(plugin.qualifiers()).toEqual({
       labels: ['H1'],
-      preambles: ['TRP ', 'TRP#', ' TRP#', '\r\nTRP#', 'A38/', 'A39/'],
+      preambles: [
+        'TRP ',
+        'TRP#',
+        ' TRP#',
+        '\r\nTRP#',
+        '\nTRP#',
+        '\rTRP#',
+        'A38/',
+        'A39/',
+      ],
     });
   });
 

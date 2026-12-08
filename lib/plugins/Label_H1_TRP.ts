@@ -97,7 +97,16 @@ export class Label_H1_TRP extends DecoderPlugin {
   qualifiers() {
     return {
       labels: ['H1'],
-      preambles: ['TRP ', 'TRP#', ' TRP#', '\r\nTRP#', 'A38/', 'A39/'],
+      preambles: [
+        'TRP ',
+        'TRP#',
+        ' TRP#',
+        '\r\nTRP#',
+        '\nTRP#',
+        '\rTRP#',
+        'A38/',
+        'A39/',
+      ],
     };
   }
 

@@ -93,6 +93,18 @@ describe('Label H1 WX02 Airbus weather report', () => {
     ]);
   });
 
+  test('keeps an implausible temperature and wind in remaining', () => {
+    const result = decoder.decode({
+      label: 'H1',
+      text: '/WX02GN08KDENKORD N39871W10467301122655M9992710820XXXX2400J820)\r\nN39871W10467301132655M3849990820XXXX2400J820)',
+    });
+    expect(result.raw.weather_observations![0].temperature).toBeUndefined();
+    expect(result.raw.weather_observations![1].windDirection).toBeUndefined();
+    expect(result.remaining.text).toBe(
+      'GN,M999 0XXXX2400J820),999082 0XXXX2400J820)',
+    );
+  });
+
   test('does not decode a header without observations', () => {
     const result = plugin.decode({
       label: 'H1',
