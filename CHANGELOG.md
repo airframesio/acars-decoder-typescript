@@ -205,6 +205,16 @@ All notable changes to this project will be documented in this file.
 
 ### Added
 
+- `Label_41_42_Bizjet` (`label-41-42-bizjet`): uplinks on labels 41 (`MSG01`-`MSG09`) and 42
+  (`TWX`, `WTA`, `SIG` and `MWX` replies). Business-aviation datalink services send them keyed
+  with a two-digit table key; the body is read with a new `BIZJET` set in
+  `lib/utils/aoc_cipher_tables.ts`. Key `00`, and a type sent with no key (usual for `MSG01`,
+  which airlines also use), are plain. The decoded header gives the day and time the message
+  was written and its kind; a header whose day or time is impossible is not decoded, and a
+  message that ends inside the kind gives no kind and decodes as partial. A message cut off
+  by a second header keeps both parts (`raw.parts`) and decodes as partial, as does any
+  character no table position covers yet (`AOC_CIPHER_UNREAD`). `raw` gets `message_type`, `table_key`,
+  `message_timestamp`, `message_kind`, `part_cut` and `text`.
 - `Label_1L_3L_4L_AocCipher` (`label-1l-3l-4l-aoc-cipher`): airline operations (AOC)
   messages from the Lufthansa group, Austrian, Eurowings, Air Dolomiti and the German Air
   Force, on 1L (downlink) and 3L / 4L (uplink). Encoded bodies are read with nine character
@@ -273,6 +283,9 @@ All notable changes to this project will be documented in this file.
 
 ### Changed
 
+- `GAF_350` tables: the uplink `_` (one position per table) is now read, so GAF A350
+  uplinks that use it (such as `ISSUED AT DATE_TIME: 29-07-26_19:56 UTC`) decode in full
+  instead of not at all. No other position changes.
 - `Label_H1_Airbus_ACMS`: a CC date sent with its year (`DDMMYY`, Brussels Airlines) is read
   as a date instead of a clock, and the flight number is the field after the airports, not the
   last field (TAP and Brussels add fields after it). The CC line and the C0, C1 and CE lines
