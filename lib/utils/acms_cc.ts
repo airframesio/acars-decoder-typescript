@@ -135,6 +135,11 @@ export interface CcBlock {
 export function parseCcFields(fields: string[]): CcBlock {
   if (fields.length === 0) return { invalid: [] };
 
+  // one optional trailing delimiter (`,`) must not change the layout
+  // classification; genuine extra values stay in `invalid` below
+  if (fields[fields.length - 1] === '') fields = fields.slice(0, -1);
+  if (fields.length === 0) return { invalid: [] };
+
   const first = fields[0].replace(/^\.+/, '');
   const invalid: string[] = [];
 

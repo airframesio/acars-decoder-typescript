@@ -612,9 +612,24 @@ describe('Label H1 Airbus ACMS report header lines', () => {
   });
 
   test('rejects a report whose CC line is malformed', () => {
+    // matching envelope (A04/A32004): the malformed CC must be caught by the
+    // section validation, not by the report-number check
     const text =
-      'A04/A32001,1,1/CCB....R,52,000068,A./C171,12345,4000,06,0000,0,0000,01,X/CE0911,00618,271,XXX,XXXX,XXX,C63015/';
+      'A04/A32004,1,1/CCB....R,52,000068,A./C171,12345,4000,06,0000,0,0000,01,X/CE0911,00618,271,XXX,XXXX,XXX,C63015/';
     expect(plugin.decode({ label: 'H1', text }).decoded).toBe(false);
+  });
+
+  test('accepts a CC with an optional trailing comma', () => {
+    // the trailing delimiter must not flip the layout classification nor
+    // reject the report
+    const text =
+      'A04/A32004,1,1/CCOCT26,152643,KDCA,KBOS,1015,/C105,48401,5000,44,0010,0,0100,44,X/CE0911,00618,271,262,7429,282,C63015/';
+    const result = plugin.decode({ label: 'H1', text });
+
+    expect(result.decoded).toBe(true);
+    expect(result.raw.departure_icao).toBe('KDCA');
+    expect(result.raw.arrival_icao).toBe('KBOS');
+    expect(result.raw.flight_number).toBe('1015');
   });
 
   test('never emits a date-like CC first field as a tail', () => {
@@ -638,6 +653,17 @@ describe('Label H1 Airbus ACMS report header lines', () => {
     expect(result.message.text).toBe(text);
   });
 
+  test('routes a station-prefixed message through the public decoder', () => {
+    const text =
+      '/QUKAXBA HFDPWCR.A320,072748,1,1,TB000000/REP004,00,00,1/CCG-GATP,OCT25,070403,EGKK,LDDU,0034/C105,85704,4000,45,0010,0,0100,45,X/CE0123,01356,148,244,6550,310,C52088/';
+    const result = new MessageDecoder().decode({ label: 'H1', text });
+
+    expect(result.decoded).toBe(true);
+    expect(result.decoder.name).toBe('label-h1-airbus-acms');
+    expect(result.raw.tail).toBe('G-GATP');
+    expect(result.remaining.text).toContain('/QUKAXBA HFDPWCR.');
+  });
+
   test('flags a cut report and keeps the partial last value', () => {
     // cut inside the final EC line, which has fewer values than its layout:
     // the complete values are read, the partial last one is flagged
@@ -649,6 +675,26 @@ describe('Label H1 Airbus ACMS report header lines', () => {
     expect(result.raw.report_truncated).toBe(true);
     expect(result.raw.truncated_last_value).toBe('0');
     expect(result.decoder.decodeLevel).toBe('partial');
+  });
+
+  test('a cut line whose layouts disagree stays unread (no mislabeled values)', () => {
+    // REP015 S1 has a 7-field and a 3-field layout; cut after two values, the
+    // positions disagree across layouts and must not be decoded
+    const text =
+      'A321,123841,1,2,TB000000/REP015,85,02,1/CCG-TNEJ,NOV22,090605,HECA,EGLL,0399/' +
+      'C0TFC050BA040101/C107,66301,4510,66,0011,0,1100,66,X/' +
+      'CE0090,00178,151,229,7466,258,F22A04/EC59D392,03379,06,0200,2199/EE59D394,03/S100123,00010,';
+    const result = plugin.decode({ label: 'H1', text });
+
+    expect(result.decoded).toBe(true);
+    expect(result.raw.report_truncated).toBe(true);
+    const maint = result.raw.maintenance as unknown as {
+      parameters?: Array<{ line: string }>;
+    };
+    expect(maint?.parameters?.some((p) => p.line === 'S1') ?? false).toBe(
+      false,
+    );
+    expect(result.remaining.text).toContain('S100123,00010,');
   });
 
   test('a cut final line with its layout value count stays unread', () => {

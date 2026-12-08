@@ -94,26 +94,36 @@ export function readDmuBody(
     // a line may end with a comma before the next `/`
     if (values.length > 1 && values[values.length - 1] === '') values.pop();
     const isCutLast = cut && n === last;
-    let layout = pickLayout(def, engine, code, values.length);
-    let vals = values;
-    if (!layout && isCutLast && values.length > 0) {
-      // cut final line: read the values proven complete, keep a possibly
-      // partial last value aside
-      const complete = partialLast ? values.slice(0, -1) : values;
-      if (partialLast) out.truncatedLast = values[values.length - 1];
-      if (complete.length === 0) return;
-      layout = pickLayoutPrefix(def, engine, code, complete.length);
-      if (!layout) return;
-      vals = complete;
-    } else if (!layout || isCutLast) {
+    const layout = pickLayout(def, engine, code, values.length);
+    if (layout) {
+      if (isCutLast) return; // a cut line may have lost values: left unread
+      out.read[n] = true;
+      layout.forEach((key, i) =>
+        readValue(out, code, key, values[i].trim(), units),
+      );
       return;
     }
+    if (!isCutLast || values.length === 0) return;
+    // cut final line with fewer values than any layout: decode only the
+    // positions where ALL candidate layouts agree, keep the ambiguous values
+    // raw, and report a possibly partial last value separately
+    const complete = partialLast ? values.slice(0, -1) : values;
+    if (partialLast) out.truncatedLast = values[values.length - 1];
+    if (complete.length === 0) return;
+    const candidates = lineLayouts(def, engine, code).filter(
+      (fields) => fields.length >= complete.length,
+    );
+    if (candidates.length === 0) return;
+    const agreed = complete.map((_, i) => {
+      const codes = new Set(candidates.map((fields) => fields[i]));
+      return codes.size === 1 ? candidates[0][i] : undefined;
+    });
+    if (agreed.every((key) => key === undefined)) return; // fully ambiguous
     out.read[n] = true;
-    // a cut line may have fewer values than its layout's fields: only the
-    // complete values present are read
-    layout
-      .slice(0, vals.length)
-      .forEach((key, i) => readValue(out, code, key, vals[i].trim(), units));
+    agreed.forEach((key, i) => {
+      if (key === undefined) out.unread.push(`${code} ? ${complete[i].trim()}`);
+      else readValue(out, code, key, complete[i].trim(), units);
+    });
   });
   return out;
 }
@@ -145,18 +155,6 @@ function pickLayout(
   return lineLayouts(def, engine, code).find(
     (fields) => fields.length === count,
   );
-}
-
-/** Shortest layout with at least `count` fields, for the complete prefix of a cut line. */
-function pickLayoutPrefix(
-  def: DmuReportDef,
-  engine: string | undefined,
-  code: string,
-  count: number,
-): string[] | undefined {
-  return lineLayouts(def, engine, code)
-    .filter((fields) => fields.length >= count)
-    .sort((a, b) => a.length - b.length)[0];
 }
 
 function readValue(

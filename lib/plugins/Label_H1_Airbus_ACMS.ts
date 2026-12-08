@@ -158,6 +158,10 @@ export class Label_H1_Airbus_ACMS extends DecoderPlugin {
           { length: 100 },
           (_, i) => `R${String(i).padStart(2, '0')}/A3`,
         ),
+        // ground-station prefix (`/QUKAXBA HFDPWCR.…`): stripped in decode()
+        // before parsing; non-ACMS slash messages fail here and fall through
+        // to the other plugins
+        '/',
       ],
     };
   }
@@ -842,7 +846,9 @@ export class Label_H1_Airbus_ACMS extends DecoderPlugin {
 
     const section = body
       .split('/')
-      .find((s) => /^C[C1]\.?[A-Z0-9-]{2,8},/.test(s));
+      // dots allowed in the registration so a malformed CC (e.g. `CCB....R,…`)
+      // is still found here and can be rejected by the validation below
+      .find((s) => /^C[C1]\.?[A-Z0-9.-]{2,8},/.test(s));
     if (!section) return;
     const f = section.split(',');
     const unread: string[] = [];
