@@ -69,6 +69,11 @@ export class Label_MA extends DecoderPlugin {
       if (!messageText) {
         if (!pdu.complete) {
           ResultFormatter.unknown(decodeResult, 'incomplete', '/');
+        } else if (!pdu.crcOk) {
+          ResultFormatter.unknown(decodeResult, 'crc failed', '/');
+        } else {
+          // an empty message, read in full
+          this.setDecodeLevel(decodeResult, true);
         }
         return decodeResult;
       }

@@ -500,7 +500,11 @@ export class Label_H1_Airbus_ACMS extends DecoderPlugin {
     const h01 =
       /^H01,(\d{3}),(\d\d),(\d\d),(\d+),(\d+),\.*([A-Z0-9-]{2,8}),(\d+),(\d+),(\d\d),(\d\d),(\d\d),(\d\d),(\d\d),(\d\d),(\d+)$/;
     const route = /^NX,([A-Z]{4}) ([A-Z]{4})$/;
-    if (!h01.test(blocks[0]) && !blocks.some((b) => route.test(b))) {
+    // Only report 081 is known to carry the route this way.
+    if (
+      !h01.test(blocks[0]) &&
+      !(report.report === 'REP081' && blocks.some((b) => route.test(b)))
+    ) {
       return undefined;
     }
     const unread: string[] = [];
@@ -508,7 +512,9 @@ export class Label_H1_Airbus_ACMS extends DecoderPlugin {
     for (const block of blocks) {
       const h = h01.exec(block);
       if (h) {
-        ResultFormatter.tail(result, h[6]);
+        // dashes: not entered yet
+        if (/[A-Z0-9]/.test(h[6])) ResultFormatter.tail(result, h[6]);
+        else unread.push(h[6]);
         const ts = utcEpoch(
           2000 + Number(h[11]),
           Number(h[10]),
@@ -524,9 +530,10 @@ export class Label_H1_Airbus_ACMS extends DecoderPlugin {
         } else {
           unread.push(h.slice(9, 15).join(','));
         }
-        // The report and counters repeat the REP block; the numbers
-        // between them and the tail, and after it, are not known.
-        unread.push(h[4], h[5], h[7], h[8], h[15]);
+        // The report and counters repeat the REP block (kept, like the
+        // A380's, so a disagreement stays visible); the numbers between
+        // them and the tail, and after it, are not known.
+        unread.push(h[1], h[2], h[3], h[4], h[5], h[7], h[8], h[15]);
         continue;
       }
       if (block.startsWith('H02,')) {
@@ -536,12 +543,14 @@ export class Label_H1_Airbus_ACMS extends DecoderPlugin {
         if (r) {
           ResultFormatter.departureAirport(result, r[1]);
           ResultFormatter.arrivalAirport(result, r[2]);
-        } else if (!/^-*$/.test(f[0] ?? '')) {
+        } else if (f[0] !== '-'.repeat(9)) {
+          // nine dashes (the width of `KSFO LFPO`): not entered yet
           unread.push(f[0]);
         }
         if (/^[A-Z0-9]{2,8}$/.test(flight) && !/^0+$/.test(flight)) {
           ResultFormatter.flightNumber(result, flight);
-        } else if (!/^-*$/.test(flight)) {
+        } else if (flight !== '' && flight !== '-'.repeat(10)) {
+          // ten dashes: not entered yet
           unread.push(flight);
         }
         const software = f
@@ -561,7 +570,9 @@ export class Label_H1_Airbus_ACMS extends DecoderPlugin {
       }
       if (block.startsWith('H03,') || block === 'H03') {
         const trigger = block.substring(4).trim();
-        if (trigger) report.name = trigger;
+        // what triggered the report (`Stable Frame`); a number is kept
+        if (/[A-Za-z]/.test(trigger)) report.name = trigger;
+        else if (trigger) rest.push(block);
         continue;
       }
       const nx = route.exec(block);

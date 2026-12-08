@@ -165,7 +165,7 @@ describe('Label_MA', () => {
       expect(r.raw.flight_number).toBeUndefined();
       expect(r.formatted.items.filter((i) => i.code === 'TAIL').length).toBe(1);
       expect(r.remaining.text).toBe(
-        'TB000000,81,01/2060,03728,3,0,010/A01,0,XXXXX,00600,X,1,0,1,011,011,1,1',
+        'TB000000,81,01/216,81,01,2060,03728,3,0,010/A01,0,XXXXX,00600,X,1,0,1,011,011,1,1',
       );
     });
 
@@ -205,7 +205,7 @@ describe('Label_MA', () => {
       expect(r.raw.flight_number).toBe('DLH400');
       expect(r.raw.maintenance?.report).toBe('REP002');
       expect(r.remaining.text).toBe(
-        'TB000000,02,04/5000,00931,3,0,080/H03,/incomplete',
+        'TB000000,02,04/002,02,04,5000,00931,3,0,080/H03,/incomplete',
       );
     });
 
