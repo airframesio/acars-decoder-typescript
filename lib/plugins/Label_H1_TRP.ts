@@ -45,7 +45,7 @@ function temperature(v: string | undefined): number | undefined {
 
 /**
  * The wind as TRP reports send it: speed in knots, then the direction it blows from in degrees,
- * signed (-96.33 is 263.67) and with hundredths. Undefined when either value is not plausible.
+ * signed (-96.33 is 263.67, stored rounded as 264) and with hundredths. Undefined when either value is not plausible.
  */
 export function trpWind(
   speed: string | undefined,
@@ -78,7 +78,7 @@ const WIDE_LINE =
  * decoded yet.
  *
  * In the `TRP` layouts the eighth and ninth values after the time are the wind speed (knots)
- * and direction (degrees, signed: -96.33 is 263.67), whichever line they are on.
+ * and direction (degrees, signed: -96.33 is 263.67, stored as 264), whichever line they are on.
  *
  * - `TRP HHMMSS lat lon FL weight TAS ...` and a second line whose seventh value is the
  *   temperature;
