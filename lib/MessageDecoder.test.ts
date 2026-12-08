@@ -99,7 +99,8 @@ describe('MessageDecoder', () => {
     expect(decodeResult.message.sublabel).toBeUndefined();
     expect(decodeResult.message.text).toContain('T02!<<,');
     expect(decodeResult.raw.maintenance?.aircraft_type).toBe('A350');
-    expect(decodeResult.remaining.text).toContain('H01,035,01,02');
+    // H01 and H02 are read; their unknown numbers and the A10/A11 rows stay.
+    expect(decodeResult.remaining.text).toContain('4000,00066,3,0,071/A10,');
   });
 
   test('C-band core seamless decode', () => {
