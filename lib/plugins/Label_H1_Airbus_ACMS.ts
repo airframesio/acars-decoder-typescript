@@ -250,7 +250,11 @@ export class Label_H1_Airbus_ACMS extends DecoderPlugin {
     let ccMalformed = false;
     {
       const parts = body.split('/');
-      const bare = parts.findIndex((p) => /^CC[^,/]*$/.test(p));
+      // the CC block is the first body segment (slashed form), or the one
+      // right after the REP block (modern form); a bare CC-looking segment
+      // further down is just a body line and must not trigger the repair
+      const at = parts[0]?.startsWith('REP') ? 1 : 0;
+      const bare = at < parts.length && /^CC[^,/]*$/.test(parts[at]) ? at : -1;
       if (bare >= 0 && bare + 1 < parts.length) {
         const continuationIsCut =
           cut && parts.slice(bare + 2).every((p) => p === '');

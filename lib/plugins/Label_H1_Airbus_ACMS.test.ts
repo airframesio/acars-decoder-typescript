@@ -592,6 +592,25 @@ describe('Label H1 Airbus ACMS report header lines', () => {
     expect(result.raw.arrival_icao).toBe('EDDM');
   });
 
+  test('rejoins a split CC after the REP block (modern form)', () => {
+    const text =
+      'A320,006831,1,1,TB000000/REP004,65,02,1/CCEI/DEI,NOV10,072926,EIDW,EDDM,0000/C105,23015,4000,06,0000,0,0000,01,X/CE0175,02945,159,254,7429,282,C63015/';
+    const result = plugin.decode({ label: 'H1', text });
+
+    expect(result.decoded).toBe(true);
+    expect(result.raw.tail).toBe('EI-DEI');
+  });
+
+  test('a bare CC-looking segment mid-body does not reject the report', () => {
+    const text =
+      'A320,006831,1,1,TB000000/REP004,00,00,1/CCG-GATP,OCT25,070403,EGKK,LDDU,0034/C105,65210,4000,05,0000,0,0000,00,X/CE0130,00528,158,240,5981,346,C22088/CCXX/S10910,0910,0982,7930,3996,3432,0979/';
+    const result = plugin.decode({ label: 'H1', text });
+
+    expect(result.decoded).toBe(true);
+    expect(result.raw.tail).toBe('G-GATP');
+    expect(result.remaining.text).toContain('CCXX');
+  });
+
   test('rejects a report whose CC line is malformed', () => {
     const text =
       'A04/A32001,1,1/CCB....R,52,000068,A./C171,12345,4000,06,0000,0,0000,01,X/CE0911,00618,271,XXX,XXXX,XXX,C63015/';
