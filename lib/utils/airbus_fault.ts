@@ -90,8 +90,6 @@ export function decodeAirbusFault(
       value: fault.reported_by.join(', '),
     });
   }
-  if (parsed.unparsed.length)
-    ResultFormatter.unknownArr(result, parsed.unparsed, '/');
   if (!isNaN(epoch)) {
     ResultFormatter.timestamp(result, epoch);
   }
@@ -105,5 +103,7 @@ export function decodeAirbusFault(
       value: FLIGHT_PHASES[fault.flight_phase] ?? String(fault.flight_phase),
     });
   }
+  if (parsed.unparsed.length)
+    ResultFormatter.unknownArr(result, parsed.unparsed, '/');
   return true;
 }

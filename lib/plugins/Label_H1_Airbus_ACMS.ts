@@ -644,8 +644,8 @@ export class Label_H1_Airbus_ACMS extends DecoderPlugin {
         body,
       );
     if (h01) {
-      // DD,MM,YY,hh,mm,ss after the tail.
-      ResultFormatter.tail(result, h01[1]);
+      // DD,MM,YY,hh,mm,ss after the tail; a tail of dashes is not entered yet.
+      if (/[A-Z0-9]/.test(h01[1])) ResultFormatter.tail(result, h01[1]);
       const ts = utcEpoch(
         Number(h01[4]),
         Number(h01[3]),
