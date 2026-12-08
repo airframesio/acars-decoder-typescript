@@ -26,6 +26,7 @@ import {
   parseUalPneumatic,
   utcEpoch,
 } from '../utils/maintenance';
+import { parseMoreReports, REPORT_PHASES } from '../utils/maintenance_reports';
 import { ResultFormatter } from '../utils/result_formatter';
 
 /**
@@ -66,6 +67,19 @@ export class Label_H1_Maintenance extends DecoderPlugin {
         'CRZN',
         'SB01',
         '- #EI',
+        // maintenance_reports.ts: engine reports and doors pages, Boeing
+        // named ACMS reports, B07B and B43C second blocks, A220 CSV
+        // reports, Embraer MM and Air France fuel reports.
+        '<',
+        'SS',
+        'AHM',
+        'EB',
+        'B07B',
+        'FAUTO',
+        'SED',
+        'R',
+        'MM',
+        'OP ',
         // Delta 239 reports, Southwest engine snapshots (8X201, 7X773) and
         // CRJ MDC pages numbered `2-115`.
         ...'0123456789'.split(''),
@@ -94,7 +108,8 @@ export class Label_H1_Maintenance extends DecoderPlugin {
       this.boeingAhm(result, text) ||
       this.cruiseReport(result, text) ||
       this.sb01(result, text) ||
-      this.eiCommand(result, text);
+      this.eiCommand(result, text) ||
+      this.moreReports(result, text);
     if (!decoded) {
       return this.failUnknown(result, text, options);
     }
@@ -570,6 +585,67 @@ export class Label_H1_Maintenance extends DecoderPlugin {
     if (apu.unparsed.length > 0) {
       ResultFormatter.unknown(result, apu.unparsed.join(','), ',');
     }
+    return true;
+  }
+
+  /** The layouts of maintenance_reports.ts. */
+  private moreReports(result: DecodeResult, text: string): boolean {
+    const r = parseMoreReports(text);
+    if (!r) return false;
+    const family = r.report.family;
+    result.formatted.description =
+      family === 'engine_report'
+        ? 'Engine Report'
+        : family === 'door_report'
+          ? 'Doors Report'
+          : family === 'fuel_report'
+            ? 'Fuel Report'
+            : 'ACMS Report';
+    if (r.tail) ResultFormatter.tail(result, r.tail);
+    if (r.flight) ResultFormatter.flightNumber(result, r.flight);
+    if (r.departure) ResultFormatter.departureAirport(result, r.departure);
+    if (r.arrival) ResultFormatter.arrivalAirport(result, r.arrival);
+    if (r.timestamp !== undefined) {
+      ResultFormatter.timestamp(result, r.timestamp);
+    } else {
+      dayAndTime(result, r);
+    }
+    if (r.latitude !== undefined && r.longitude !== undefined) {
+      ResultFormatter.position(result, {
+        latitude: r.latitude,
+        longitude: r.longitude,
+      });
+    }
+    if (r.altitude !== undefined) ResultFormatter.altitude(result, r.altitude);
+    const phase = r.report.phase;
+    if (phase) {
+      ResultFormatter.raw(
+        result,
+        'flight_phase',
+        'PHASE',
+        'Flight Phase',
+        REPORT_PHASES[phase] ? `${REPORT_PHASES[phase]} (${phase})` : phase,
+      );
+    }
+    if (r.report.software) {
+      ResultFormatter.raw(
+        result,
+        'software_version',
+        'SWVER',
+        'Software Version',
+        r.report.software,
+      );
+    }
+    reportItems(result, r.report);
+    for (const d of r.report.doors ?? []) {
+      result.formatted.items.push({
+        type: 'door',
+        code: 'DOOR',
+        label: `${d.door} Door ${d.state === 'open' ? 'Open' : 'Closed'}`,
+        value: `Day ${d.day} ${d.time.substring(0, 2)}:${d.time.substring(2, 4)}:${d.time.substring(4, 6)}`,
+      });
+    }
+    remaining(result, r.unread);
     return true;
   }
 
