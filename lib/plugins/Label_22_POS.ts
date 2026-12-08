@@ -36,6 +36,9 @@ export class Label_22_POS extends DecoderPlugin {
       decodeResult,
       CoordinateUtils.decodeStringCoordinatesDMS(fields[0]),
     );
+    if (!decodeResult.raw.position) {
+      ResultFormatter.unknown(decodeResult, fields[0]);
+    }
 
     ResultFormatter.timestamp(
       decodeResult,

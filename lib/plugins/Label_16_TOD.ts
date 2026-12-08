@@ -145,16 +145,18 @@ export class Label_16_TOD extends DecoderPlugin {
     } else {
       ResultFormatter.unknown(decodeResult, fields[2]);
     }
-    // Fuel on board, as sent: it falls steadily as the ETA nears (75 at
-    // landing, 212 with nearly four hours to go on Ryanair). The unit is the
-    // airline's (hundreds of kg or lb on most).
-    if (/^\s*\d{1,6}\s*$/.test(fields[3])) {
+    const temp = fields[4].split('/');
+    const posFields = temp[0].trim().split(/\s+/);
+    // Fuel on board on the decimal-degree form: it falls steadily as the ETA
+    // nears (75 at landing, 212 with nearly four hours to go on Ryanair), so
+    // it is hundreds of the airline's mass unit (kg on Ryanair). The
+    // degrees-and-minutes form sends larger numbers (3740) whose unit is not
+    // known yet, so that field stays in remaining.
+    if (posFields.length !== 2 && /^\s*\d{1,6}\s*$/.test(fields[3])) {
       ResultFormatter.currentFuel(decodeResult, Number(fields[3]));
     } else if (fields[3].trim() !== '') {
       ResultFormatter.unknown(decodeResult, fields[3]);
     }
-    const temp = fields[4].split('/');
-    const posFields = temp[0].trim().split(/\s+/);
     let position: { latitude: number; longitude: number } | undefined;
     if (posFields.length === 4) {
       position = {
@@ -183,10 +185,10 @@ export class Label_16_TOD extends DecoderPlugin {
     }
     if (position && isValidPosition(position.latitude, position.longitude)) {
       ResultFormatter.position(decodeResult, position);
-    } else if (posFields.length === 4 || posFields.length === 2) {
+    } else if (temp[0].trim() !== '') {
+      // Includes redacted positions (`N . MMMM.MMM`).
       ResultFormatter.unknown(decodeResult, temp[0]);
     }
-    // Other position fields are redacted (`N . MMMM.MMM`).
 
     if (temp.length > 1) {
       ResultFormatter.flightNumber(decodeResult, temp[1]);
@@ -194,14 +196,7 @@ export class Label_16_TOD extends DecoderPlugin {
     if (trailing && !/^-+$/.test(trailing)) {
       ResultFormatter.unknown(decodeResult, trailing);
     }
-    // A redacted position (`N . MMMM.MMM`) leaves the report partial.
-    this.setDecodeLevel(
-      decodeResult,
-      true,
-      decodeResult.remaining.text || !decodeResult.raw.position
-        ? 'partial'
-        : 'full',
-    );
+    this.setDecodeLevel(decodeResult, true);
     return decodeResult;
   }
 }

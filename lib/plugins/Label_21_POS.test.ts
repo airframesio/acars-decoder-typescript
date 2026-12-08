@@ -23,7 +23,7 @@ describe('Label_21_POS', () => {
 
   test('decodes valid', () => {
     message.text =
-      'POSN 39.841W 75.790, 220,184218,17222,22051,  34,- 4,204748,KTPA';
+      'POSN 39.841W 75.791, 220,184218,17222,22051,  34,- 4,204748,KTPA';
     const decodeResult = plugin.decode(message);
     expect(decodeResult.decoded).toBe(true);
     expect(decodeResult.decoder.decodeLevel).toBe('full');
@@ -31,7 +31,7 @@ describe('Label_21_POS', () => {
     expect(decodeResult.formatted.items[0].type).toBe('aircraft_position');
     expect(decodeResult.formatted.items[0].code).toBe('POS');
     expect(decodeResult.formatted.items[0].label).toBe('Aircraft Position');
-    expect(decodeResult.formatted.items[0].value).toBe('39.841 N, 75.790 W');
+    expect(decodeResult.formatted.items[0].value).toBe('39.841 N, 75.791 W');
     expect(decodeResult.formatted.items[1].type).toBe('time');
     expect(decodeResult.formatted.items[1].code).toBe('TIMESTAMP');
     expect(decodeResult.formatted.items[1].label).toBe('Message Timestamp');

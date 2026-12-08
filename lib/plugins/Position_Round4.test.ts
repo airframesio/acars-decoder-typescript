@@ -44,7 +44,7 @@ describe('Position report fixtures, round 4', () => {
       [e.temperature, r.raw.outside_air_temperature],
       [e.total_air_temperature, r.raw.total_air_temperature],
       [e.heading, r.raw.heading],
-      [e.indicated_airspeed, r.raw.indicated_airspeed],
+      [e.calibrated_airspeed, r.raw.calibrated_airspeed],
       [e.mach, r.raw.mach],
       [e.flight, r.raw.flight_number],
       [e.departure, r.raw.departure_icao],
@@ -70,5 +70,61 @@ describe('Position report fixtures, round 4', () => {
       const r = decoder.decode({ label, text });
       expect(r.decoder.name).not.toMatch(/-(pos|pox|pos01)$/);
     }
+  });
+
+  test('refuses 29 February in a non-leap year', () => {
+    const text = (date: string) =>
+      `061230,37995,0815, 18240,N 48.215,E 11.430,${date},29875, 61,- 63`;
+    expect(
+      decoder.decode({ label: '17', text: text('29FEB26') }).decoder.name,
+    ).not.toBe('label-17-pos');
+    const leap = decoder.decode({ label: '17', text: text('29FEB24') });
+    expect(leap.decoder.name).toBe('label-17-pos');
+    expect(leap.raw.message_timestamp).toBe(
+      Date.parse('2024-02-29T06:12:30Z') / 1000,
+    );
+  });
+
+  test('keeps a wind direction that is not in hundredths', () => {
+    const r = decoder.decode({
+      label: '17',
+      text: '061230,37995,0815, 18240,N 48.215,E 11.430,08DEC26,265, 61,- 63',
+    });
+    expect(r.raw.wind_direction).toBeUndefined();
+    expect(r.decoder.decodeLevel).toBe('partial');
+    expect(r.remaining.text).toContain('265');
+  });
+
+  test('keeps a label 22 position it cannot read', () => {
+    const r = decoder.decode({
+      label: '22',
+      text: 'N 370860W 972407,-------,061105,36010, , , ,M 55,25812 94, 248,',
+    });
+    expect(r.raw.position).toBeUndefined();
+    expect(r.decoder.decodeLevel).toBe('partial');
+    expect(r.remaining.text).toContain('N 370860W 972407');
+  });
+
+  test('keeps a label 21 position it cannot read', () => {
+    const r = decoder.decode({
+      label: '21',
+      text: 'POSN 39.84W 75.790, 220,184218,17222,22051,  34,- 4,204748,KTPA',
+    });
+    expect(r.raw.position).toBeUndefined();
+    expect(r.decoder.decodeLevel).toBe('partial');
+    expect(r.remaining.text).toContain('39.84W 75.790');
+  });
+
+  test('label 80 keeps one report time when /UTC is also sent', () => {
+    const r = decoder.decode({
+      label: '80',
+      text: '3N01 POSRPT 0123/08 MROC/KJFK .N999AV/04H 11:02 /UTC 143605/POS N3110.4W07702.6/FL 370',
+    });
+    const stamps = r.formatted.items.filter(
+      (i) => i.label === 'Message Timestamp',
+    );
+    expect(stamps.length).toBe(1);
+    expect(r.raw.message_timestamp).toBe(14 * 3600 + 36 * 60 + 5);
+    expect(r.remaining.text).toContain('04H 11:02');
   });
 });

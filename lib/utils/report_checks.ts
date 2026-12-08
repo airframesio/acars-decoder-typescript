@@ -95,11 +95,13 @@ export function windHundredths(
 ): { direction: number; speed: number } | undefined {
   const d = direction.trim();
   const s = speed.trim();
-  if (!/^\d{1,5}$/.test(d) || !/^\d{1,3}$/.test(s)) {
+  // Every sample sends four or five digits; a shorter field may be whole
+  // degrees, so it is left to the caller's remaining text.
+  if (!/^\d{4,5}$/.test(d) || !/^\d{1,3}$/.test(s)) {
     return undefined;
   }
   const degrees = Number(d) / 100;
-  if (degrees > 360 || Number(s) > 300) {
+  if (degrees > 360 || Number(s) >= 300) {
     return undefined;
   }
   return { direction: degrees, speed: Number(s) };
@@ -127,5 +129,12 @@ export function dayMonthYear(
   ) {
     return undefined;
   }
-  return [2000 + Number(m[3]), monthIndex(m[2]) + 1, Number(m[1])];
+  const year = 2000 + Number(m[3]);
+  const month = monthIndex(m[2]) + 1;
+  const day = Number(m[1]);
+  // isDayMonth allows 29 February in every year; with a year, ask utcEpoch.
+  if (Number.isNaN(utcEpoch(year, month, day, 0, 0, 0))) {
+    return undefined;
+  }
+  return [year, month, day];
 }

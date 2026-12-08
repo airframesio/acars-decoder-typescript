@@ -73,8 +73,16 @@ export class Label_11_POS extends DecoderPlugin {
       }
     };
     const cas = int('CAS');
+    // CAS is calibrated airspeed, not indicated.
     take('CAS', cas >= 0 && cas < 1000, () =>
-      ResultFormatter.indicatedAirspeed(decodeResult, cas),
+      ResultFormatter.raw(
+        decodeResult,
+        'calibrated_airspeed',
+        'CAS',
+        'Calibrated Airspeed',
+        `${cas} knots`,
+        cas,
+      ),
     );
     const alt = int('ALT');
     take('ALT', !Number.isNaN(alt), () =>

@@ -20,7 +20,7 @@ import { ResultFormatter } from '../utils/result_formatter';
 // departure and destination, a value not decoded yet, a signed value not
 // decoded yet, static air temperature (C), Mach, three values not decoded
 // yet, the last and next waypoints and two values not decoded yet.
-const HEAD = /^(\d{4})([+-]\d{3,4})([+-]\d{1,5})\/(-?\d{1,5})(?:\s+(.*))?$/;
+const HEAD = /^(\d{4})([+-]\d{4})([+-]\d{1,5})\/(-?\d{1,5})(?:\s+(.*))?$/;
 
 export class Label_2F_POS extends DecoderPlugin {
   name = 'label-2f-pos';

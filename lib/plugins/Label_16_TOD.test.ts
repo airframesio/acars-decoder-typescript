@@ -90,7 +90,7 @@ describe('Label 16 Time of Day', () => {
       'Estimated Time of Arrival',
     );
     expect(decodeResult.formatted.items[1].value).toBe('12:06:00');
-    expect(decodeResult.remaining.text).toBeUndefined();
+    expect(decodeResult.remaining.text).toContain('N . MMMM.MMM');
     expect(decodeResult.raw.fuel_on_board).toBe(92);
   });
 
@@ -99,7 +99,7 @@ describe('Label 16 Time of Day', () => {
     const decodeResult = plugin.decode(message);
 
     expect(decodeResult.decoded).toBe(true);
-    expect(decodeResult.decoder.decodeLevel).toBe('full');
+    expect(decodeResult.decoder.decodeLevel).toBe('partial');
     expect(decodeResult.decoder.name).toBe('label-16-tod');
     expect(decodeResult.formatted.description).toBe('Position Report');
     expect(decodeResult.message).toBe(message);
@@ -107,9 +107,10 @@ describe('Label 16 Time of Day', () => {
     expect(decodeResult.raw.position.latitude).toBeCloseTo(38.599, 3);
     expect(decodeResult.raw.position.longitude).toBeCloseTo(-78.981, 3);
     expect(decodeResult.raw.altitude).toBe(20274);
-    expect(decodeResult.formatted.items.length).toBe(5);
-    expect(decodeResult.remaining.text).toBeUndefined();
-    expect(decodeResult.raw.fuel_on_board).toBe(3740);
+    expect(decodeResult.formatted.items.length).toBe(4);
+    // Unit of the degrees-and-minutes fuel field is not known yet.
+    expect(decodeResult.remaining.text).toContain('3740');
+    expect(decodeResult.raw.fuel_on_board).toBeUndefined();
   });
 
   test('decodes variant 3 with large minutes', () => {

@@ -1,7 +1,7 @@
 import { DecoderPlugin } from '../DecoderPlugin';
 import { DecodeResult, Message, Options } from '../DecoderPluginInterface';
 import {
-  isDayMonth,
+  utcEpoch,
   isValidPosition,
   signedTemperature,
   windHundredths,
@@ -36,7 +36,9 @@ export class Label_38_POS extends DecoderPlugin {
     const latitude = m ? (m[7] === 'S' ? -1 : 1) * Number(m[8]) : NaN;
     if (
       !m ||
-      !isDayMonth(Number(m[2]), Number(m[3])) ||
+      Number.isNaN(
+        utcEpoch(2000 + Number(m[4]), Number(m[3]), Number(m[2]), 0, 0, 0),
+      ) ||
       !isValidPosition(latitude, longitude)
     ) {
       return this.failUnknown(decodeResult, message.text, options);
@@ -44,6 +46,7 @@ export class Label_38_POS extends DecoderPlugin {
     ResultFormatter.flightNumber(decodeResult, m[1]);
     ResultFormatter.day(decodeResult, Number(m[2]));
     ResultFormatter.month(decodeResult, Number(m[3]));
+    decodeResult.raw.year = 2000 + Number(m[4]);
     ResultFormatter.position(decodeResult, { latitude, longitude });
     ResultFormatter.altitude(decodeResult, Number(m[9]));
     // Not filled on the samples seen: '-------' and ' '.
