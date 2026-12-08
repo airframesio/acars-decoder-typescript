@@ -600,7 +600,9 @@ export class Label_H1_Maintenance extends DecoderPlugin {
           ? 'Doors Report'
           : family === 'fuel_report'
             ? 'Fuel Report'
-            : 'ACMS Report';
+            : family === 'embraer_mm'
+              ? 'Embraer MM Report'
+              : 'ACMS Report';
     if (r.tail) ResultFormatter.tail(result, r.tail);
     if (r.flight) ResultFormatter.flightNumber(result, r.flight);
     if (r.departure) ResultFormatter.departureAirport(result, r.departure);
