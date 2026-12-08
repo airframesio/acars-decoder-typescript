@@ -12,11 +12,18 @@ const END_POS_MODEL = 14;
 const FULL_DISTANCES = 128;
 const ALIGN_BITS = 4;
 
+/** Most bytes a stream may unpack to; message bodies are a few kilobytes. */
+export const LZMA_MAX_OUTPUT = 1 << 20;
+
 /**
- * Decompresses LZMA-alone data. `complete` is false when the input stops before the stream ends; `data` then
- * holds what was decoded so far. Throws on data that is not LZMA.
+ * Decompresses LZMA-alone data. `complete` is false when the input stops before the stream ends, or the
+ * stream ends before the size its header gives; `data` then holds what was decoded so far. Throws on data
+ * that is not LZMA, and on a stream that would unpack to more than `maxOutput` bytes.
  */
-export function lzmaAlone(src: Uint8Array): {
+export function lzmaAlone(
+  src: Uint8Array,
+  maxOutput: number = LZMA_MAX_OUTPUT,
+): {
   data: Uint8Array;
   complete: boolean;
 } {
@@ -37,7 +44,7 @@ export function lzmaAlone(src: Uint8Array): {
   if (sizeKnown) {
     if (src[11] || src[12] || src[10] > 0x1f) throw new Error('size too large');
     for (let i = 7; i >= 0; i--) unpack = unpack * 256 + src[5 + i];
-    if (unpack > 1 << 24) throw new Error('size too large');
+    if (unpack > maxOutput) throw new Error('size too large');
   }
 
   let pos = 13;
@@ -139,6 +146,10 @@ export function lzmaAlone(src: Uint8Array): {
     const pbMask = (1 << pb) - 1,
       lpMask = (1 << lp) - 1;
     const back = (dist: number) => out[out.length - dist - 1];
+    const put = (b: number) => {
+      if (out.length >= maxOutput) throw new Error('output too large');
+      out.push(b);
+    };
 
     for (;;) {
       if (sizeKnown && out.length >= unpack) break;
@@ -159,7 +170,7 @@ export function lzmaAlone(src: Uint8Array): {
           } while (sym < 0x100);
         }
         while (sym < 0x100) sym = (sym << 1) | bit(lit, base + sym);
-        out.push(sym - 0x100);
+        put(sym - 0x100);
         state = state < 4 ? 0 : state < 10 ? state - 3 : state - 6;
         continue;
       }
@@ -169,7 +180,7 @@ export function lzmaAlone(src: Uint8Array): {
         if (!bit(isRepG0, state)) {
           if (!bit(isRep0Long, (state << POS_BITS_MAX) + ps)) {
             state = state < 7 ? 9 : 11;
-            out.push(back(rep0));
+            put(back(rep0));
             continue;
           }
         } else {
@@ -205,13 +216,19 @@ export function lzmaAlone(src: Uint8Array): {
             dist += direct(nb - ALIGN_BITS) * 16 + rtree(align, 0, ALIGN_BITS);
           rep0 = dist;
         }
-        if (rep0 === 0xffffffff) break; // end marker
+        if (rep0 === 0xffffffff) {
+          // end marker: the stream is whole only if it gave the declared size
+          return {
+            data: Uint8Array.from(out),
+            complete: !sizeKnown || out.length === unpack,
+          };
+        }
         if (rep0 >= dictSize || rep0 >= out.length)
           throw new Error('bad distance');
       }
       len += 2;
       for (let i = 0; i < len && !(sizeKnown && out.length >= unpack); i++)
-        out.push(back(rep0));
+        put(back(rep0));
     }
     return { data: Uint8Array.from(out), complete: true };
   } catch (e) {

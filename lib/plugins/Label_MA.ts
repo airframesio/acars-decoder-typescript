@@ -160,8 +160,11 @@ export class Label_MA extends DecoderPlugin {
       label: 'MIAM Application',
       value: app.appId ?? '',
     });
-    // the payload as received: everything after the header delimiter
-    const payload = frame.substring(frame.search(/[|/]/) + 1);
+    // the payload as received: everything after the header delimiter, `/` in
+    // base-41 frames (`TBB0...`) and `|` in ascii85 ones, whose header may
+    // itself hold a `/`
+    const delimiter = /^T[AB.-][AB]/.test(frame) ? '/' : '|';
+    const payload = frame.substring(frame.indexOf(delimiter) + 1);
     const full = dispatchMiamApp(decodeResult, pdu, payload);
     this.setDecodeLevel(decodeResult, true, full ? 'full' : 'partial');
     return decodeResult;

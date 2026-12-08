@@ -156,6 +156,16 @@ describe('dispatchMiamApp', () => {
     expect(r.remaining.text).toBe('{"fnr":{"s":"C"}}');
   });
 
+  test('keeps unread fields inside the out/off/on/in events', () => {
+    const r = result();
+    const text =
+      '{"fnr":{"a":"LH","n":906,"d":"2025-12-03Z"},"dep":"EDDF","std":"2025-12-03T11:10:00Z","out":{"t":"2025-12-03T11:19:00Z","f":5200,"x":7},"off":{"t":"2025-12-03T11:33:00Z"},"on":{"t":"2025-12-03T12:41:00Z"},"in":{"t":"2025-12-03T12:47:00Z","f":"2580"}}';
+    expect(dispatchMiamApp(r, pdu('2OO', text), '')).toBe(false);
+    expect(r.raw.out_fuel).toBe(5200);
+    expect(r.raw.in_fuel).toBeUndefined();
+    expect(r.remaining.text).toBe('{"out":{"x":7},"in":{"f":"2580"}}');
+  });
+
   test('lists the keys of EFB data with no handler of its own', () => {
     const r = result();
     const text =
@@ -187,6 +197,19 @@ describe('dispatchMiamApp', () => {
     const r = result();
     dispatchMiamApp(r, pdu('2AC', '{"apt":"EDDB"'), '');
     expect(r.formatted.items.map((i) => i.code)).toEqual(['TEXT']);
+  });
+
+  test('keeps a body that did not unpack as received', () => {
+    const r = result();
+    const p = pdu('0TU', '', false);
+    delete p.non_acars!.data;
+    delete p.non_acars!.text;
+    expect(dispatchMiamApp(r, p, 'PAYLOAD')).toBe(false);
+    expect(r.remaining.text).toBe('PAYLOAD/incomplete');
+    // a whole, empty body is read in full
+    const e = result();
+    expect(dispatchMiamApp(e, pdu('0TU', ''), '')).toBe(true);
+    expect(e.remaining.text).toBeUndefined();
   });
 
   test('routes only whole bodies', () => {

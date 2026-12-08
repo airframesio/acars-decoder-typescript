@@ -63,6 +63,10 @@ export function dispatchMiamApp(
   const data = app.data;
   const text = app.text;
   if (!data || !data.length) {
+    // a body that did not unpack stays as received
+    if (payload && (!pdu.complete || !pdu.crcOk)) {
+      decodeResult.remaining = { text: payload };
+    }
     if (!pdu.complete) {
       ResultFormatter.unknown(decodeResult, 'incomplete', '/');
       return false;
@@ -381,10 +385,10 @@ function outOffOnIn(decodeResult: DecodeResult, text: string): boolean | null {
     fnr?: { a?: unknown; n?: unknown; d?: unknown; [k: string]: unknown };
     dep?: unknown;
     std?: unknown;
-    out?: { t?: unknown; f?: unknown };
-    off?: { t?: unknown };
-    on?: { t?: unknown };
-    in?: { t?: unknown; f?: unknown };
+    out?: { t?: unknown; f?: unknown; [k: string]: unknown };
+    off?: { t?: unknown; [k: string]: unknown };
+    on?: { t?: unknown; [k: string]: unknown };
+    in?: { t?: unknown; f?: unknown; [k: string]: unknown };
     [k: string]: unknown;
   };
   const times = [out, off, on, inn].map((e) => isoTime(e?.t));
@@ -434,8 +438,21 @@ function outOffOnIn(decodeResult: DecodeResult, text: string): boolean | null {
       inn.f,
     );
   }
-  // anything else (a flight number suffix `fnr.s`, new keys) is not read
+  // anything else (a flight number suffix `fnr.s`, new keys, a fuel that is
+  // not a number) is not read
   if (Object.keys(fnrRest).length) rest.fnr = fnrRest;
+  const events: [string, Record<string, unknown> | undefined, boolean][] = [
+    ['out', out, true],
+    ['off', off, false],
+    ['on', on, false],
+    ['in', inn, true],
+  ];
+  for (const [name, event, fuel] of events) {
+    const unread = { ...event };
+    delete unread.t;
+    if (fuel && typeof unread.f === 'number') delete unread.f;
+    if (Object.keys(unread).length) rest[name] = unread;
+  }
   if (Object.keys(rest).length) {
     decodeResult.remaining = { text: JSON.stringify(rest) };
     return false;
