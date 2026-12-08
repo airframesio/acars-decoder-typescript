@@ -46,6 +46,12 @@ describe('Label C1 D-ATIS and PDC', () => {
     expect(r.raw.text).not.toMatch(/END OF MESSAGE/);
   });
 
+  test('a D-ATIS cut at 220 characters is partial', () => {
+    const r = decode(fx('Qantas D-ATIS cut'));
+    expect(r.formatted.description).toBe('D-ATIS');
+    expect(r.decoder.decodeLevel).toBe('partial');
+  });
+
   test('Airservices PDC', () => {
     const r = decode(fx('Qantas PDC on the dash line'));
     expect(r.decoder.decodeLevel).toBe('full');
