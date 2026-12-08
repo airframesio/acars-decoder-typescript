@@ -42,7 +42,12 @@ export class Label_H1_WxPosReport extends DecoderPlugin {
       temperature,
     };
     const gmt = rest.match(GMT);
-    if (gmt && Number(gmt[1]) <= 23 && Number(gmt[2]) <= 59) {
+    if (
+      gmt &&
+      Number(gmt[1]) <= 23 &&
+      Number(gmt[2]) <= 59 &&
+      Number(gmt[3] ?? 0) <= 59
+    ) {
       obs.time =
         Number(gmt[1]) * 3600 + Number(gmt[2]) * 60 + Number(gmt[3] ?? 0);
       rest = rest.replace(gmt[0], '');

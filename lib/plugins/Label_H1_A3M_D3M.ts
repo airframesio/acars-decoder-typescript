@@ -110,6 +110,8 @@ export class Label_H1_A3M_D3M extends DecoderPlugin {
         else {
           if (takeoff && Number(m[7]) >= 1 && Number(m[7]) <= 31) {
             obs.day = Number(m[7]);
+          } else if (takeoff) {
+            unknown.push(m[7]);
           }
           obs.time = time;
         }
