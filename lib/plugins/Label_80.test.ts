@@ -40,7 +40,7 @@ describe('Label 80', () => {
     expect(decodeResult.raw.fuel_on_board).toBe(100);
     //expect(decodeResult.raw.eta_time).toBe('15000');
     expect(decodeResult.formatted.items.length).toBe(10);
-    expect(decodeResult.remaining.text).toBe('3N01 POSRPT/');
+    expect(decodeResult.remaining.text).toBe('3N01 POSRPT');
   });
   test('decodes POSRPT variant 2', () => {
     // https://app.airframes.io/messages/2416917371
@@ -69,10 +69,11 @@ describe('Label 80', () => {
     //expect(decodeResult.raw.wind_data[0].windDirection).toBe(306);
     expect(decodeResult.raw.fuel_on_board).toBe(9414);
     expect(decodeResult.raw.eta_time).toBe(51960);
-    expect(decodeResult.formatted.items.length).toBe(13);
-    expect(decodeResult.remaining.text).toBe(
-      '3N01 POSRPT/04H 11:02////SWND 110/DWND 306',
-    );
+    expect(decodeResult.raw.wind_speed).toBe(110);
+    expect(decodeResult.raw.wind_direction).toBe(306);
+    expect(decodeResult.raw.message_timestamp).toBe(11 * 3600 + 2 * 60);
+    expect(decodeResult.formatted.items.length).toBe(16);
+    expect(decodeResult.remaining.text).toBe('3N01 POSRPT/04H');
   });
 
   test('decodes POSRPT variant 3', () => {
@@ -96,7 +97,7 @@ describe('Label 80', () => {
     expect(decodeResult.raw.fuel_on_board).toBe(105);
     expect(decodeResult.raw.eta_time).toBe(58920);
     expect(decodeResult.formatted.items.length).toBe(11);
-    expect(decodeResult.remaining.text).toBe('N3950.1/W07548.3 3P01 POSRPT//');
+    expect(decodeResult.remaining.text).toBe('N3950.1/W07548.3 3P01 POSRPT');
   });
 
   test('decodes POSRPT with zero tenths of a minute', () => {
@@ -155,7 +156,7 @@ describe('Label 80', () => {
     expect(decodeResult.raw.tail).toBe('N613AZ');
     expect(decodeResult.raw.eta_time).toBe(46440);
     expect(decodeResult.formatted.items.length).toBe(6);
-    expect(decodeResult.remaining.text).toBe('3701 INRANG//ERT');
+    expect(decodeResult.remaining.text).toBe('3701 INRANG/ERT');
   });
 
   test('does not decode INR variant 1', () => {
