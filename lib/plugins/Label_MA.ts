@@ -66,7 +66,12 @@ export class Label_MA extends DecoderPlugin {
 
       const messageText = acars.text;
       decodeResult.decoder.decodeLevel = 'partial';
-      if (!messageText) return decodeResult;
+      if (!messageText) {
+        if (!pdu.complete) {
+          ResultFormatter.unknown(decodeResult, 'incomplete', '/');
+        }
+        return decodeResult;
+      }
 
       // A complete PDU whose CRC matches is decoded as sent. A PDU received
       // cut short (the header announces more bytes than arrived) cannot be
@@ -86,9 +91,11 @@ export class Label_MA extends DecoderPlugin {
       }
       if (text === undefined) {
         decodeResult.remaining = { text: messageText };
-        if (!pdu.crcOk && pdu.complete) {
-          ResultFormatter.unknown(decodeResult, 'crc failed', '/');
-        }
+        ResultFormatter.unknown(
+          decodeResult,
+          pdu.complete ? 'crc failed' : 'incomplete',
+          '/',
+        );
         return decodeResult;
       }
 
@@ -111,12 +118,13 @@ export class Label_MA extends DecoderPlugin {
           ),
         );
         decodeResult.remaining = { ...decoded.remaining };
+        if (cut) ResultFormatter.unknown(decodeResult, cut, '/');
       } else {
         if (pdu.complete) ResultFormatter.text(decodeResult, text);
-        decodeResult.remaining = { text };
+        // undecoded: the whole text as received, cut field included
+        decodeResult.remaining = { text: messageText };
       }
       if (!pdu.complete) {
-        if (cut) ResultFormatter.unknown(decodeResult, cut, '/');
         ResultFormatter.unknown(decodeResult, 'incomplete', '/');
       }
     }

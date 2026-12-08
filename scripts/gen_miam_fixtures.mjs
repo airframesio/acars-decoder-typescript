@@ -120,6 +120,11 @@ const REP002 =
 const LABEL80 =
   '3D01 RMPSRV 0812/02 LEMD/MMUN .EC-ZZZ\r\n/LAV Y/CAB Y/MEDA N/SEC N/WAS N/WAT N/FUEL N';
 
+const FREE_TEXT =
+  'GOOD MORNING PLEASE ADVISE THE STATION THAT WE NEED ONE WHEELCHAIR ON ARRIVAL AND A CATERING TOP UP FOR THE RETURN SECTOR THANK YOU VERY MUCH';
+const SLASH_TEXT =
+  'REQ/ONE WHEELCHAIR ON ARRIVAL/CATERING TOP UP FOR THE RETURN SECTOR/PLEASE CONFIRM WITH THE STATION BEFORE LANDING/THANK YOU VERY MUCH CREW';
+
 const cases = [];
 function add(name, note, opts, expected) {
   const f = frame(opts);
@@ -160,6 +165,31 @@ add(
     expected: { decoded: true, version: 1, msg_num: 38, compressed: true, crc_ok: false, complete: false, tail: 'D-AZZZ', label: 'H1', sublabel: 'DF', inner_text: partial, crc: full.crc },
   });
 }
+function addCut(name, note, opts, keep, expected) {
+  const full = frame(opts);
+  const f = frame({ ...opts, keepBodyChars: keep });
+  const partial = inflatePartialB85(f.text.substring(f.text.indexOf('|') + 1));
+  cases.push({
+    name,
+    note,
+    text: f.text,
+    expected: { ...expected, inner_text: partial, crc: full.crc },
+  });
+}
+addCut(
+  'v1_deflate_truncated_no_slash',
+  'Cut frame whose inflated text has no `/` yet: nothing to decode.',
+  { tail: '.N500ZZ', msgNum: 7, appId: 'H1DF', text: FREE_TEXT, deflate: true },
+  60,
+  { decoded: true, version: 1, msg_num: 7, compressed: true, crc_ok: false, complete: false, tail: 'N500ZZ', label: 'H1', sublabel: 'DF' },
+);
+addCut(
+  'v1_deflate_truncated_undecoded',
+  'Cut frame on a label nothing decodes (free text with slashes).',
+  { tail: '.N500ZZ', msgNum: 8, appId: 'Q9', text: SLASH_TEXT, deflate: true },
+  70,
+  { decoded: true, version: 1, msg_num: 8, compressed: true, crc_ok: false, complete: false, tail: 'N500ZZ', label: 'Q9' },
+);
 add(
   'v2_plain_label80',
   'v2 data PDU (CRC-16, no registration) carrying a label 80 message (2-char app id).',

@@ -61,7 +61,8 @@ describe('Label_MA', () => {
     expect(decodeResult.raw.label).toBe('H1');
     expect(decodeResult.raw.sublabel).toBe('DF');
     expect(decodeResult.raw.tail).toBe('ET-BAY');
-    expect(decodeResult.remaining.text).toBe('A350,000243,1,1,');
+    // cut short: the header announces more bytes than arrived
+    expect(decodeResult.remaining.text).toBe('A350,000243,1,1,/incomplete');
     expect(decodeResult.formatted.items.length).toBe(3);
   });
 
@@ -206,6 +207,23 @@ describe('Label_MA', () => {
       expect(r.remaining.text).toBe(
         'TB000000,02,04/5000,00931,3,0,080/H03,/incomplete',
       );
+    });
+
+    test('marks a cut frame with nothing to decode yet as incomplete', () => {
+      const c = fixture('v1_deflate_truncated_no_slash');
+      const r = plugin.decode({ label: 'MA', text: c.text });
+      expect(r.decoded).toBe(true);
+      expect(r.decoder.decodeLevel).toBe('partial');
+      expect(r.remaining.text).toBe(c.expected.inner_text + '/incomplete');
+    });
+
+    test('keeps the text of an undecoded cut frame as received', () => {
+      const c = fixture('v1_deflate_truncated_undecoded');
+      const r = plugin.decode({ label: 'MA', text: c.text });
+      expect(r.decoded).toBe(true);
+      expect(r.decoder.decodeLevel).toBe('partial');
+      expect(r.raw.label).toBe('Q9');
+      expect(r.remaining.text).toBe(c.expected.inner_text + '/incomplete');
     });
 
     test('decodes a v2 PDU', () => {
