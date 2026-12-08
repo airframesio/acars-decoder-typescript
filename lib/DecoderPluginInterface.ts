@@ -343,8 +343,8 @@ export interface RawFields {
   /**
    * Fuel flow (Label_H1_A02): one value, or one entry per engine block. `fuel_flow_unit` is set
    * only when an entry is a number, which is already in that unit (sent x10 for lb/h, as sent
-   * for kg/h). A sample of only X or - is `undefined`; when the unit is not known, entries are
-   * the sent text.
+   * for kg/h). A sample of only X or - is `undefined` in the array, or the text `'not available'`
+   * when the report has a single value; when the unit is not known, entries are the sent text.
    */
   fuel_flow?: number | string | Array<number | string | undefined>;
   fuel_flow_unit?: 'kg/h' | 'lb/h';
