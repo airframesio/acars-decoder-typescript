@@ -17,7 +17,7 @@ export class Label_H1_WRN extends DecoderPlugin {
     if (!decodeAirbusFault(decodeResult, message.text, '/WN')) {
       return this.failUnknown(decodeResult, message.text, options);
     }
-    this.setDecodeLevel(decodeResult, true, 'partial');
+    this.setDecodeLevel(decodeResult, true);
     return decodeResult;
   }
 }

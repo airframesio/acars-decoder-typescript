@@ -64,6 +64,88 @@ describe('Airbus post-flight report (MPF)', () => {
     expect(r.unparsed).toEqual([',261207230200220000']);
     r = parseAirbusPostFlight(head.replace('PITOT\r', 'PI'))!;
     expect(r.report.faults).toHaveLength(1);
+    expect(r.unparsed).toEqual([',26120722210030310006ANTI ICE STBY PI']);
+    const result = new MessageDecoder().decode({
+      label: 'H1',
+      text: head.replace('PITOT\r', 'PI'),
+    });
+    expect(result.decoder.decodeLevel).toBe('partial');
+    expect(result.remaining.text).toContain('ANTI ICE STBY PI');
+  });
+
+  test('reads records ended by LF, CRLF or LFCR', () => {
+    const head =
+      'MPF/               /AN.N562UW/FIAAL792D   /DM261207204900/DAKSEA/DSKPHL/WN26120722200027000006F/CTL';
+    // One fault ending in LF.
+    let r = parseAirbusPostFlight(head + '\n')!;
+    expect(r.report.faults).toHaveLength(1);
+    expect(r.unparsed).toEqual([]);
+    // Two faults separated by LF.
+    r = parseAirbusPostFlight(
+      head + '\n,26120722210030310006ANTI ICE STBY PITOT\n',
+    )!;
+    expect(r.report.faults!.map((f) => f.description)).toEqual([
+      'F/CTL',
+      'ANTI ICE STBY PITOT',
+    ]);
+    // A good fault ending CRLF, then a torn head.
+    r = parseAirbusPostFlight(head + '\r\n,261207230200220000')!;
+    expect(r.report.faults).toHaveLength(1);
+    expect(r.unparsed).toEqual([',261207230200220000']);
+    // The long report with LF breaks and a torn head: the tear is not a
+    // reporting system.
+    r = parseAirbusPostFlight(
+      A321.replace(/\r/g, '\n').trimEnd() + '\n,261207230200220000',
+    )!;
+    expect(r.report.faults).toHaveLength(14);
+    expect(r.report.faults![13].reported_by).toEqual(['LGCIU 2']);
+    expect(r.unparsed).toEqual([',261207230200220000']);
+  });
+
+  test('keeps unread digits, impossible dates and odd airports', () => {
+    let r = parseAirbusPostFlight(
+      'MPF/               /AN.N562UW/FIAAL792D   /DM261132204900/DASEA/DSSFO/WN26120722200027000099F/CTL\r',
+    )!;
+    expect(r.report.faults).toHaveLength(1);
+    expect(r.report.faults![0].flight_phase).toBeUndefined();
+    expect(r.unparsed).toEqual(['DM261132204900', '99']);
+    const result = new MessageDecoder().decode({
+      label: 'H1',
+      text: 'MPF/               /AN.N562UW/FIAAL792D   /DM261207204900/DASEA/DSSFO/WN26120722200027000006F/CTL\r',
+    });
+    expect(result.decoder.decodeLevel).toBe('full');
+    expect(result.raw.departure_iata).toBe('SEA');
+    expect(result.raw.arrival_iata).toBe('SFO');
+    expect(result.raw.departure_icao).toBeUndefined();
+  });
+
+  test('a report whose only record was cut still reads the header', () => {
+    const text =
+      'MPF/               /AN.N562UW/FIAAL792D   /DM261207204900/DAKSEA/DSKPHL/WN26120722200027000006F/CT';
+    const r = parseAirbusPostFlight(text)!;
+    expect(r.report.faults).toEqual([]);
+    expect(r.unparsed).toEqual(['/WN26120722200027000006F/CT']);
+    const result = new MessageDecoder().decode({ label: 'H1', text });
+    expect(result.decoder.decodeLevel).toBe('partial');
+    expect(result.raw.tail).toBe('N562UW');
+  });
+
+  test('formats each fault with its phase and full time', () => {
+    const result = new MessageDecoder().decode({ label: 'H1', text: A321 });
+    const first = result.formatted.items.find((i) => i.code === 'WRN')!;
+    expect(first.value).toBe(
+      'ATA 27-00-00 Flight Controls F/CTL in phase 6 (In Flight) at 2026-12-07 22:20:00',
+    );
+  });
+
+  test('decodes behind a #CFB sublabel', () => {
+    const result = new MessageDecoder().decode({
+      label: 'H1',
+      text: '#CFB' + A321,
+    });
+    expect(result.decoded).toBe(true);
+    expect(result.decoder.name).toBe('label-h1-dfb-label-h1-maintenance');
+    expect(result.raw.maintenance.faults).toHaveLength(14);
   });
 
   test('decodes through the message decoder', () => {
@@ -95,7 +177,7 @@ describe('Airbus post-flight report (MPF)', () => {
     expect(result.raw.flight_phase).toBe('06');
     expect(result.formatted.items.at(-1)).toMatchObject({
       code: 'PHASE',
-      value: 'Cruise',
+      value: 'In Flight',
     });
   });
 });

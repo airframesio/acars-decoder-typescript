@@ -111,10 +111,21 @@ export class Label_H1_Maintenance extends DecoderPlugin {
     const pfr = parseAirbusPostFlight(text);
     if (!pfr) return false;
     result.formatted.description = 'Post Flight Report';
-    if (pfr.tail) ResultFormatter.tail(result, pfr.tail.replace(/^\./, ''));
+    if (pfr.tail) ResultFormatter.tail(result, pfr.tail);
     if (pfr.flight) ResultFormatter.flightNumber(result, pfr.flight);
-    if (pfr.departure) ResultFormatter.departureAirport(result, pfr.departure);
-    if (pfr.arrival) ResultFormatter.arrivalAirport(result, pfr.arrival);
+    // Four letters are ICAO, three IATA; anything else stays unread.
+    const kind = (code: string) =>
+      /^[A-Z]{4}$/.test(code)
+        ? 'ICAO'
+        : /^[A-Z]{3}$/.test(code)
+          ? 'IATA'
+          : null;
+    const dep = kind(pfr.departure);
+    if (dep) ResultFormatter.departureAirport(result, pfr.departure, dep);
+    else if (pfr.departure) pfr.unparsed.push(`DA${pfr.departure}`);
+    const arr = kind(pfr.arrival);
+    if (arr) ResultFormatter.arrivalAirport(result, pfr.arrival, arr);
+    else if (pfr.arrival) pfr.unparsed.push(`DS${pfr.arrival}`);
     if (!isNaN(pfr.start)) ResultFormatter.timestamp(result, pfr.start);
     reportItems(result, pfr.report);
     if (pfr.unparsed.length)

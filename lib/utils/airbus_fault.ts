@@ -1,28 +1,22 @@
 import { DecodeResult } from '../DecoderPluginInterface';
-import { parseAirbusFault, utcEpoch } from './maintenance';
+import {
+  AIRBUS_FLIGHT_PHASES,
+  parseAirbusFault,
+  utcEpoch,
+} from './maintenance';
 import { ResultFormatter } from './result_formatter';
 
-/** Airbus CFDS flight phases, as the two digits after the ATA reference. */
-export const FLIGHT_PHASES: Record<number, string> = {
-  1: 'Power On',
-  2: 'Engine Start',
-  3: 'Takeoff Roll',
-  4: 'Takeoff',
-  5: 'Climb',
-  6: 'Cruise',
-  7: 'Descent',
-  8: 'Approach',
-  9: 'Landing Roll',
-  10: 'Engine Shutdown',
-};
+/** Airbus FWC flight phases, as the two digits after the ATA reference. */
+export const FLIGHT_PHASES = AIRBUS_FLIGHT_PHASES;
 
 /**
  * Decodes an Airbus CFDS warning (`WRN/.../WN...`) or failure
  * (`FLR/.../FR...`) message into `result`: the record time, the fault text
  * (as before: `warning_message` / `fault_message`), its ATA reference and
  * system, and on failures the reporting systems (`/ID`). Header fields
- * between the type and the record (`PNRC12860AA07`) and the digits after the
- * ATA reference stay in `remaining`. Returns false when the text is not one.
+ * between the type and the record (`PNRC12860AA07`) and digits after the
+ * ATA reference that are not a flight phase 01-10 stay in `remaining`; a
+ * phase becomes `raw.flight_phase` (as sent) and a Flight Phase item. Returns false when the text is not one.
  */
 export function decodeAirbusFault(
   result: DecodeResult,

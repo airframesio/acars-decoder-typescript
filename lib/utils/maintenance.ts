@@ -38,9 +38,10 @@ export interface MaintenanceFault {
   /** Date of the fault as sent. */
   date?: string;
   /**
-   * Airbus CFDS flight phase the fault happened in (1 power on, 2 engine
-   * start, 3 takeoff roll, 4 takeoff, 5 climb, 6 cruise, 7 descent,
-   * 8 approach, 9 landing roll, 10 engine shutdown).
+   * Airbus flight phase the fault happened in, on the Flight Warning
+   * Computer scale the CFDS post-flight report uses (names in
+   * `AIRBUS_FLIGHT_PHASES`; 6 is every airborne moment above 1500 ft on
+   * climb and down to 800 ft on descent).
    */
   flight_phase?: number;
   /** Seconds since the epoch (UTC) of the fault, when the record has a full date. */
@@ -239,6 +240,28 @@ export function utcEpoch(
   return ms / 1000;
 }
 
+/**
+ * Airbus Flight Warning Computer flight phases 1-10, as the CFDS records
+ * (live WRN/FLR and the post-flight report) number them:
+ * 1 electrical power until the first engine start, 2 first engine start
+ * until takeoff power (taxi out), 3 takeoff power to 80 kt, 4 80 kt to
+ * liftoff, 5 liftoff to 1500 ft (two minutes at most), 6 airborne outside 5
+ * and 7, 7 below 800 ft until touchdown, 8 touchdown to 80 kt, 9 80 kt until
+ * the second engine stops (taxi in), 10 five minutes after engine shutdown.
+ */
+export const AIRBUS_FLIGHT_PHASES: Record<number, string> = {
+  1: 'Power On',
+  2: 'Engine Start / Taxi',
+  3: 'Takeoff to 80 kt',
+  4: '80 kt to Liftoff',
+  5: 'Initial Climb',
+  6: 'In Flight',
+  7: 'Below 800 ft',
+  8: 'Landing Roll',
+  9: 'Taxi In',
+  10: 'Engine Shutdown',
+};
+
 /** True for a valid HHMMSS clock. */
 export function isHhmmss(value: string): boolean {
   return /^(?:[01]\d|2[0-3])[0-5]\d[0-5]\d$/.test(value);
@@ -267,7 +290,15 @@ export function faultSummary(fault: MaintenanceFault): string {
   }
   if (fault.status) parts.push(`(${fault.status})`);
   if (fault.code) parts.push(`[${fault.code}]`);
-  if (fault.time) parts.push(`at ${fault.time}`);
+  if (fault.flight_phase) {
+    const name = AIRBUS_FLIGHT_PHASES[fault.flight_phase];
+    parts.push(`in phase ${fault.flight_phase}${name ? ` (${name})` : ''}`);
+  }
+  if (fault.timestamp !== undefined) {
+    // 2026-12-07 22:20:00
+    const iso = new Date(fault.timestamp * 1000).toISOString();
+    parts.push(`at ${iso.substring(0, 10)} ${iso.substring(11, 19)}`);
+  } else if (fault.time) parts.push(`at ${fault.time}`);
   return parts.join(' ');
 }
 
@@ -1509,9 +1540,11 @@ export function apuFromTables(cells: AirbusTableCell[]): {
  *   FLR/FR26113023590034510006DME1(2SD1)\r/IDDME 1
  *
  * The ATA reference matches the text (28 fuel, 29 hydraulics, 34
- * navigation, 38 water/waste). The two digits after it are `06` on nearly
- * every message and are kept unread. The `.1/WRN/` form has no seconds
- * (`WN2612010039  383100506...`) and three digits after the ATA reference.
+ * navigation, 38 water/waste). Two digits from 01 to 10 after it are the
+ * flight phase (`AIRBUS_FLIGHT_PHASES`); any other digits there (`99`, or
+ * the three of the `.1/WRN/` form, `WN2612010039  383100506...`, which also
+ * has no seconds) come back in `unparsed`. The ATA reference is in `ata`;
+ * `code` is left unset.
  */
 export function parseAirbusFault(record: string): {
   kind: 'warning' | 'failure';
@@ -1519,7 +1552,7 @@ export function parseAirbusFault(record: string): {
   date: string;
   clock: string;
   fault: MaintenanceFault;
-  /** The digits after the ATA reference, unread. */
+  /** The digits after the ATA reference when they are not a phase. */
   unparsed: string[];
 } | null {
   const m = record.match(
@@ -1536,7 +1569,6 @@ export function parseAirbusFault(record: string): {
   const chapter = ref.substring(0, 2);
   const fault: MaintenanceFault = {
     kind,
-    code: ref,
     ata_chapter: chapter,
     ata: `${chapter}-${ref.substring(2, 4)}-${ref.substring(4, 6)}`,
     system: ataSystem(chapter),
@@ -1584,15 +1616,23 @@ export interface AirbusPostFlight {
   /** Report start, seconds since the epoch (UTC); NaN when impossible. */
   start: number;
   report: MaintenanceReport;
-  /** Text of a record cut at the end of the message, unread. */
+  /**
+   * Text left unread: a record cut at the end of the message, digits after
+   * an ATA reference that are not a phase, an impossible /DM.
+   */
   unparsed: string[];
 }
 
 const PFR_HEADER =
   /^MPF\/\s*\/AN\.?([A-Z0-9-]*)\s*\/FI([A-Z0-9]*)\s*\/DM(\d\d)(\d\d)(\d\d)(\d\d)(\d\d)(\d\d)\/DA([A-Z0-9]{0,4})\s*\/DS([A-Z0-9]{0,4})\s*\//;
 const PFR_RECORD = /(\/WN|\/FR|,)(\d{10}(?:\d{2}| {2})\d{8})/g;
-/** The start of a record cut at the end of a block. */
-const PFR_CUT_HEAD = /(?:\/W|\/WN|\/F|\/FR|,|\/)[\d ]*$/;
+/**
+ * The start of a record cut at the end of a block, after the line break
+ * that ended the record before it.
+ */
+const PFR_CUT_HEAD = /[\r\n][ ]*((?:\/W|\/WN|\/F|\/FR|,|\/)[\d ]*)$/;
+/** Receivers end lines with CR, LF, CRLF or LFCR (see reportLines). */
+const LINE_END = /[\r\n][ ]*$/;
 /** The longest text one ACARS block carries. */
 const SINGLE_BLOCK = 220;
 
@@ -1601,37 +1641,44 @@ export function parseAirbusPostFlight(text: string): AirbusPostFlight | null {
   if (!h) return null;
   const n = (i: number) => Number(h[i]);
   const body = text.substring(h[0].length - 1);
-  const hasCR = text.includes('\r');
+  const hasBreak = /[\r\n]/.test(body);
   const heads = [...body.matchAll(PFR_RECORD)];
   const faults: MaintenanceFault[] = [];
   const unparsed: string[] = [];
+  const start = utcEpoch(n(3), n(4), n(5), n(6), n(7), n(8));
+  if (isNaN(start)) unparsed.push(`DM${h.slice(3, 9).join('')}`);
   let kind = '';
   for (let i = 0; i < heads.length; i++) {
     const head = heads[i];
     const at = head.index!;
     if (head[1] === '/WN') kind = 'WN';
     else if (head[1] === '/FR') kind = 'FR';
-    if (kind === '') continue;
     let end = i + 1 < heads.length ? heads[i + 1].index! : body.length;
     if (i + 1 === heads.length) {
       let seg = body.substring(at);
-      if (hasCR) {
-        // Drop the start of a record the block cut off.
-        const cut = PFR_CUT_HEAD.exec(seg);
-        if (cut && cut.index > 0 && seg[cut.index - 1] === '\r') {
-          seg = seg.substring(0, cut.index);
-          end = at + cut.index;
-          unparsed.push(body.substring(end).trim());
-        }
+      // Drop the start of a record the block cut off.
+      const cut = PFR_CUT_HEAD.exec(seg);
+      if (cut) {
+        const cutAt = cut.index + cut[0].length - cut[1].length;
+        seg = seg.substring(0, cutAt);
+        end = at + cutAt;
+        unparsed.push(body.substring(end).trim());
       }
-      const complete = hasCR
-        ? /\r$/.test(seg.replace(/[ \n]+$/, ''))
+      // A complete record ends with a line break; a text without any
+      // (a source that dropped them) is whole when longer than one block.
+      const complete = hasBreak
+        ? LINE_END.test(seg)
         : text.length > SINGLE_BLOCK;
       if (!complete) {
         // The report was cut (one block of a longer report).
         unparsed.push(seg.trim());
         break;
       }
+    }
+    if (kind === '') {
+      // A list entry before any /WN or /FR.
+      unparsed.push(body.substring(at, end).trim());
+      continue;
     }
     const record = kind + body.substring(at + head[1].length, end);
     const parsed = parseAirbusFault(record);
@@ -1651,15 +1698,15 @@ export function parseAirbusPostFlight(text: string): AirbusPostFlight | null {
       Number(parsed.clock.substring(4, 6)),
     );
     if (!isNaN(ts)) fault.timestamp = ts;
+    unparsed.push(...parsed.unparsed);
     faults.push(fault);
   }
-  if (faults.length === 0) return null;
   return {
     tail: h[1],
     flight: h[2],
     departure: h[9],
     arrival: h[10],
-    start: utcEpoch(n(3), n(4), n(5), n(6), n(7), n(8)),
+    start,
     report: {
       family: 'airbus_pfr',
       report: 'MPF',

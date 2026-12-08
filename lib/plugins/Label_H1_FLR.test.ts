@@ -27,7 +27,7 @@ describe('Label H1 Preamble FLR', () => {
     const decodeResult = plugin.decode(message);
 
     expect(decodeResult.decoded).toBe(true);
-    expect(decodeResult.decoder.decodeLevel).toBe('partial');
+    expect(decodeResult.decoder.decodeLevel).toBe('full');
     expect(decodeResult.decoder.name).toBe('label-h1-flr');
     expect(decodeResult.formatted.description).toBe('Fault Log Report');
     expect(decodeResult.message).toBe(message);
@@ -70,7 +70,7 @@ describe('Label H1 Preamble FLR', () => {
     const decodeResult = plugin.decode(message);
 
     expect(decodeResult.decoded).toBe(true);
-    expect(decodeResult.decoder.decodeLevel).toBe('partial');
+    expect(decodeResult.decoder.decodeLevel).toBe('full');
     expect(decodeResult.decoder.name).toBe('label-h1-flr');
     expect(decodeResult.formatted.description).toBe('Fault Log Report');
     expect(decodeResult.message).toBe(message);
@@ -89,7 +89,7 @@ describe('Label H1 Preamble FLR', () => {
     const decodeResult = plugin.decode(message);
 
     expect(decodeResult.decoded).toBe(true);
-    expect(decodeResult.decoder.decodeLevel).toBe('partial');
+    expect(decodeResult.decoder.decodeLevel).toBe('full');
     expect(decodeResult.decoder.name).toBe('label-h1-flr');
     expect(decodeResult.formatted.description).toBe('Fault Log Report');
     expect(decodeResult.message).toBe(message);
@@ -111,7 +111,7 @@ describe('Label H1 Preamble FLR', () => {
     const decodeResult = plugin.decode(message);
 
     expect(decodeResult.decoded).toBe(true);
-    expect(decodeResult.decoder.decodeLevel).toBe('partial');
+    expect(decodeResult.decoder.decodeLevel).toBe('full');
     expect(decodeResult.decoder.name).toBe('label-h1-flr');
     expect(decodeResult.formatted.description).toBe('Fault Log Report');
     expect(decodeResult.message).toBe(message);
@@ -143,7 +143,7 @@ describe('Label H1 Preamble FLR', () => {
     const decodeResult = plugin.decode(message);
 
     expect(decodeResult.decoded).toBe(true);
-    expect(decodeResult.decoder.decodeLevel).toBe('partial');
+    expect(decodeResult.decoder.decodeLevel).toBe('full');
     expect(decodeResult.raw.ata).toBe('34-51-00');
     expect(decodeResult.raw.reported_by).toEqual(['DME 1']);
     expect(decodeResult.formatted.items[1].value).toBe('34-51-00 (Navigation)');

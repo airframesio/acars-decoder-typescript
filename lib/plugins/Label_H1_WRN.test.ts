@@ -27,7 +27,7 @@ describe('Label H1 WRN', () => {
     const decodeResult = plugin.decode(message);
 
     expect(decodeResult.decoded).toBe(true);
-    expect(decodeResult.decoder.decodeLevel).toBe('partial');
+    expect(decodeResult.decoder.decodeLevel).toBe('full');
     expect(decodeResult.decoder.name).toBe('label-h1-wrn');
     expect(decodeResult.formatted.description).toBe('Warning Message');
     expect(decodeResult.message).toBe(message);
@@ -109,7 +109,7 @@ describe('Label H1 WRN', () => {
     const decodeResult = plugin.decode(message);
 
     expect(decodeResult.decoded).toBe(true);
-    expect(decodeResult.decoder.decodeLevel).toBe('partial');
+    expect(decodeResult.decoder.decodeLevel).toBe('full');
     expect(decodeResult.decoder.name).toBe('label-h1-wrn');
     expect(decodeResult.formatted.description).toBe('Warning Message');
     expect(decodeResult.message).toBe(message);

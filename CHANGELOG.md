@@ -11,11 +11,23 @@ All notable changes to this project will be documented in this file.
   flight, including those that happened out of radio range, as `raw.maintenance` family
   `airbus_pfr` with one `warning`/`failure` fault each (ATA, text, `reported_by`,
   `flight_phase`, `timestamp`), plus tail, flight and route. A record cut at the end of a
-  block stays in `remaining`. Same rules as microservice-event-digger and xng.
-- `MaintenanceFault.flight_phase` (Airbus CFDS phase 1-10) and `timestamp`.
+  block, an impossible `/DM`, digits after an ATA reference that are not a phase and
+  airports that are neither 4-letter ICAO nor 3-letter IATA stay in `remaining`. Records
+  may end with CR, LF, CRLF or LFCR. A report whose only record was cut still decodes
+  its header (partial). Same rules as microservice-event-digger and xng.
+- `MaintenanceFault.flight_phase` (Airbus FWC phase 1-10, names in `AIRBUS_FLIGHT_PHASES`)
+  and `timestamp`. The fault line shows the phase and the full UTC time.
 - Live Airbus WRN/FLR messages give `raw.flight_phase` (the two digits after the ATA
-  reference, `06`) and a Flight Phase item (Cruise, Engine Start...) instead of leaving
-  them in `remaining`.
+  reference, `06`) and a Flight Phase item instead of leaving them in `remaining`. Phase
+  names follow the FWC boundaries: 1 Power On, 2 Engine Start / Taxi, 3 Takeoff to 80 kt,
+  4 80 kt to Liftoff, 5 Initial Climb (to 1500 ft), 6 In Flight, 7 Below 800 ft,
+  8 Landing Roll, 9 Taxi In, 10 Engine Shutdown.
+
+### Changed
+
+- A live Airbus WRN/FLR whose only unread text was the phase is now decoded `full`
+  instead of `partial` (the level follows `remaining`).
+- Airbus WRN/FLR faults no longer repeat the ATA reference in `MaintenanceFault.code`.
 
 ## 1.19.0
 
