@@ -6,13 +6,6 @@ All notable changes to this project will be documented in this file.
 
 ### Added
 
-- QP/QQ/QR/QS OUT/OFF/ON/IN reports decode what follows the time (`utils/q_series.ts`): the fuel
-  field (`fuel_on_board`, hundreds), and American's operations station (`ops_station`) and slash
-  fields: door closed/opened (`door_closed_time`, `door_open_time`), parking brake
-  (`parking_brake_time`), cargo door closed/opened (`cargo_door_closed_time`,
-  `cargo_door_open_time`), engine start/shutdown (`engine_start_time`, `engine_stop_time`), fuel
-  (`/FUL`) and APU time (`apu_minutes`), plus `/FN` flight numbers. `/OPN`, `/PC` and `/PO` stay in
-  remaining. Shared fixtures with xng and event-digger: `lib/utils/testdata/qseries-fixtures.json`.
 - OOOI, door and ops reports on short labels (shared fixtures with xng and event-digger:
   `lib/utils/testdata/short-label-ops-fixtures.json`):
   - `Label_Delta_Header`: the Delta/Endeavor/Republic `<DD><HH><label> <origin> <destination><n>
@@ -27,6 +20,92 @@ All notable changes to this project will be documented in this file.
   - `Label_52` ground UTC clock (`2612082055931`, the weekday digit is checked), `Label_2F_PACE`
     (Finnair position request), `Label_44_PSO` (JetBlue ground message), `Label_4R_AC` (Air Canada
     `OSAFL`/`OSVFL` status with flight, route and time; `APUOF` gives `apu_stop_time`).
+
+## 1.20.0
+
+### Added
+
+- QP/QQ/QR/QS OUT/OFF/ON/IN reports decode what follows the time (`utils/q_series.ts`): the fuel
+  field (`fuel_on_board`, the four characters multiplied by 100: `0186` is 18600; pounds on
+  American), and American's operations station (`ops_station`) and slash
+  fields: door closed/opened (`door_closed_time`, `door_open_time`), parking brake
+  (`parking_brake_time`), cargo door closed/opened (`cargo_door_closed_time`,
+  `cargo_door_open_time`), engine start/shutdown (`engine_start_time`, `engine_stop_time`), fuel
+  (`/FUL`) and APU time (`apu_minutes`, a count of minutes: seven digits are `HHHHHMM`, so
+  `0170558` is 102358; six digits are tenths of an hour, so `047080` is 282480), plus `/FN` flight numbers. `/OPN`, `/PC` and `/PO` stay in
+  remaining. Shared fixtures with xng and event-digger: `lib/utils/testdata/qseries-fixtures.json`.
+- Position reports, round 4 (shared fixtures with xng and event-digger:
+  `lib/utils/testdata/position-round4-fixtures.json`):
+  - `Label_17_POS` (`label-17-pos`): the comma report Wizz Air, Delta, Wamos and others send on 17
+    (time, altitude, ETA, position, date, wind, temperature).
+  - `Label_18_POX` (`label-18-pox`): China Southern `POX,` reports (flight, route, position, flight
+    level, Mach, temperature, ETA).
+  - `Label_38_POS` (`label-38-pos`): Finnair `/AY1234/DDMMYY/E lon/N lat/...` reports.
+  - `Label_27_POS01` (`label-27-pos01`): Aeroflot `POS01` reports over HFDL.
+  - `Label_41_POS` (`label-41-pos`): Korean Air `RKSI/VVDN/08DEC26/----/...` reports.
+  - `Label_11_POS` (`label-11-pos`): China Eastern `POS CAS ...,LAT ...,LON ...` reports. `CAS` is
+    stored as `calibrated_airspeed`; `WD` is a signed direction (`-105` is 255 degrees).
+  - `Label_2F_POS` (`label-2f-pos`): Air France `0557+3976-7211/41348`, with the route, Mach,
+    temperature and waypoints when sent.
+  - `Label_32_CSV_POS` also reads SkyWest's short label 12 form (`P,E,<time>,<fuel>,R,<position>,`).
+  - Label 16 TOD gives the fourth field as `fuel_on_board` on the decimal-degree form (hundreds of
+    the airline's mass unit, kg on Ryanair; it falls steadily toward the ETA) and reads Volotea's
+    form with a value after the position. The degrees-and-minutes form's field (3740) stays in
+    remaining until its unit is known; so does a redacted position (`N . MMMM.MMM`).
+  - Frontier labels 21 and 22 give the heading, the wind (direction sent in hundredths of a degree)
+    and, on 22, the temperature. Label 21 latitudes and longitudes keep their last decimal.
+  - Label 80 reads `/WYP` (`waypoint`), `/SWND` and `/DWND` (wind), four digit Mach (`MCH 0719`),
+    the report time after a code (`/01F 05:59`), and no longer marks empty fields or a bare `FOB`
+    as undecoded. `ResultFormatter.waypoint` and `nextWaypoint` add formatted items.
+  - `Label_H1_Paren` reads KLM `(POS-...)` reports with the remark on the same line and fuel under
+    10 tonnes, and no longer leaves `RMK` undecoded.
+- Maintenance reports round 6 (`utils/maintenance_reports.ts`): `<202>`/`<301>`/`<310>`/`<340>`/`<370>`
+  engine reports (`raw.flight_phase` is the code as sent), Boeing SS0340/AHM321/EB00xx and B07B ACMS
+  reports, A220 R001/R715, Embraer `MM`, Air France `OP DATAFUEL`/`FUELPROBES`, the Emirates doors
+  page (`raw.year`, `maintenance.doors`), and wrapped A330 reports without the digit line (Qantas R86
+  APU usage). New `MaintenanceFamily` values `a220_acms`, `embraer_mm`, `fuel_report` and
+  `door_report`; `DoorEvent` is exported. Shared fixtures with xng and event-digger:
+  `lib/utils/testdata/maintenance-round6-fixtures.json`.
+- Weather observations: Alaska `TRP#` track reports and `A3B` takeoff climb reports,
+  `Label_H1_WX02` (`label-h1-wx02`, Airbus ACMS weather reports 281/286, alone as `/WX02` or behind
+  the ACMS header), `Label_H1_PO6` (`label-h1-po6`, Qantas `PO6` reports; `raw.day` and `raw.month`) and
+  `Label_H1_WxPosReport` (`label-h1-wx-pos-report`, Sun Country `WEATHER/POSITION REPORT`).
+  Shared fixtures with xng and event-digger: `lib/plugins/testdata/weather-obs-fixtures.json`.
+- ARINC 702 FMS messages (`ARINC_702`, `utils/arinc_702_helper.ts`): RES acknowledgements and acceptances
+  (`response_code`, `response_reference`, `response_times`), REQ element lists
+  (`requested_elements`), progress `/DT` `report_stimulus` and `destination_distance`, PWI climb and
+  descent winds (`climb_winds`, `descent_winds`), and LDI takeoff data (`takeoff_runways` with OAT,
+  wind and V1/VR/V2, `qnh`). Shared fixtures with xng and event-digger:
+  `lib/utils/testdata/arinc702-fms-fixtures.json`.
+
+### Changed (output a 1.19.0 caller will see)
+
+- `message_timestamp` is Unix seconds where the report sends a date (labels 17, 18 POX, 41) and
+  seconds since midnight where it does not (labels 11, 27, 2F, 21, 22 and the label 80 coded time).
+  Label 38 sends no time of day; it stores day, month and `year`.
+- `fuel_on_board` is the number as sent, and the scale depends on the sender: label 16
+  decimal-degree reports are hundreds (kg on Ryanair), label 27 hundreds of kg, KLM H1 tonnes with
+  one decimal (`7.2`), China Eastern `FOB 014260` the integer 14260, SkyWest label 12 pounds.
+- Decode levels: a label 16 comma report with a numeric fourth field and a readable position moves
+  from `partial` to `full`. Labels 21 and 22 move from `partial` to `full` when heading, wind and
+  temperature read; a position they cannot read now stays in `remaining` (level `partial`). Label
+  21's displayed position gains its last digit (`39.841` was shown as `39.840`). Label 80 drops
+  empty slash fields from `remaining` (`3701 INRANG//ERT` becomes `3701 INRANG/ERT`) and can move
+  to `full` when a bare `FOB` was the only leftover; a coded time next to `/UTC` stays in
+  `remaining`.
+- Wind directions in hundredths of a degree must be four or five digits, and speeds of 300 kt or
+  more are refused, on labels 17, 21, 22, 27, 38 and 41. Label 80 `/DWND` and label 11 `WD` are
+  whole degrees (label 11 is signed: `-105` is 255, `360` is 0). Dates with a year (`29FEB26`) must exist.
+- `Label_H1_Paren` leaves a message undecoded when its position does not read (minutes above 59).
+- QP/QQ/QR/QS reports that already decoded now read their tail (above), so a fuel field or
+  `----` placeholder no longer holds them at `partial`. QP/QQ/QR/QS slash times
+  (`engine_start_time` and the rest) are seconds since midnight; the ARINC 702 summary's
+  `engine_start_time` is day of month x 86400 plus seconds.
+- ARINC 702 PWI `raw.wind_data` keeps every `/WD` level (before, only the last one survived).
+  ARINC 702 messages whose leftover fields now read move from `partial` to `full`.
+- TRP weather track reports (TRP, TRP# and the widebody layout; not `C1TRP`) give `windSpeed`
+  and `windDirection` on each observation whose wind values are plausible: the 8th and 9th values after the time (speed, then a signed direction; both are
+  rounded, so `-96.33` is stored as 264, and north is 360).
 
 ## 1.19.0
 

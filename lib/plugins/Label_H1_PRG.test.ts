@@ -17,17 +17,18 @@ describe('Label H1 Preamble PRG', () => {
     const decodeResult = plugin.decode(message);
 
     expect(decodeResult.decoded).toBe(true);
-    expect(decodeResult.decoder.decodeLevel).toBe('partial');
+    expect(decodeResult.decoder.decodeLevel).toBe('full');
     expect(decodeResult.raw.flight_number).toBe('EXS67TP');
     // /DT element 3 is the predicted fuel remaining at destination
     // (0.1 Klbs); the trailing element is the report stimulus, not fuel.
     expect(decodeResult.raw.destination_fuel).toBe(6700);
     expect(decodeResult.raw.fuel_remaining).toBeUndefined();
     expect(decodeResult.raw.fuel_on_board).toBeUndefined();
-    // Note: message has an implicit checksum; data[4] of /DT is '29' (stimulus)
-    expect(decodeResult.remaining.text).toBe('29');
+    // data[4] of /DT is the report stimulus, kept as sent
+    expect(decodeResult.raw.report_stimulus).toBe('29');
+    expect(decodeResult.remaining.text).toBe('');
     expect(decodeResult.formatted.description).toBe('Progress Report');
-    expect(decodeResult.formatted.items.length).toBe(5);
+    expect(decodeResult.formatted.items.length).toBe(6);
   });
 
   test('decodes Label H1 Preamble PRG/LR', () => {
@@ -50,14 +51,15 @@ describe('Label H1 Preamble PRG', () => {
     const decodeResult = plugin.decode(message);
 
     expect(decodeResult.decoded).toBe(true);
-    expect(decodeResult.decoder.decodeLevel).toBe('partial');
+    expect(decodeResult.decoder.decodeLevel).toBe('full');
     expect(decodeResult.raw.flight_number).toBe('SAS87W');
     expect(decodeResult.raw.message_timestamp).toBe(1708781205);
     expect(decodeResult.raw.destination_fuel).toBe(6900);
     expect(decodeResult.raw.fuel_on_board).toBeUndefined();
-    expect(decodeResult.remaining.text).toBe('042');
+    expect(decodeResult.raw.report_stimulus).toBe('042');
+    expect(decodeResult.remaining.text).toBe('');
     expect(decodeResult.formatted.description).toBe('Progress Report');
-    expect(decodeResult.formatted.items.length).toBe(5);
+    expect(decodeResult.formatted.items.length).toBe(6);
   });
 
   test('decodes Label H1 PRG with flightplan', () => {
@@ -139,9 +141,13 @@ describe('Label H1 Preamble PRG', () => {
     expect(decodeResult.raw.position.latitude).toBe(38.584);
     expect(decodeResult.raw.position.longitude).toBe(-77.333);
     expect(decodeResult.raw.destination_fuel).toBe(6200);
+    // 524 nm from N38584W077333 to KMDW
+    expect(decodeResult.raw.destination_distance).toBe(524);
+    expect(decodeResult.raw.report_stimulus).toBe('73');
+    expect(decodeResult.remaining.text).toBe('171');
     expect(decodeResult.raw.checksum).toBe(0x2b3c);
     expect(decodeResult.formatted.description).toBe('Progress Report');
-    expect(decodeResult.formatted.items.length).toBe(6);
+    expect(decodeResult.formatted.items.length).toBe(8);
   });
 
   test('decodes Label H1 Preamble PRG <invalid>', () => {

@@ -74,8 +74,8 @@ describe('MessageReassembler', () => {
 
     const decoded = decoder.decode(whole);
     expect(decoded.decoded).toBe(true);
-    expect(decoded.formatted.items.length).toBe(25);
-    expect(decoded.formatted.items[24].value).toBe('0x0338');
+    expect(decoded.formatted.items.length).toBe(27);
+    expect(decoded.formatted.items[26].value).toBe('0x0338');
   });
 
   test('dumpvdl2 blocks join by block id, wrapping 9 to 0, once quiet', () => {
@@ -321,7 +321,7 @@ describe('MessageReassembler review cases', () => {
     expect(whole.text).toBe(PWI);
     expect(whole.complete).toBe(true);
     expect(whole.message_ids).toEqual([100, 101, 102]);
-    expect(decoder.decode(whole).formatted.items.length).toBe(25);
+    expect(decoder.decode(whole).formatted.items.length).toBe(27);
   });
 
   test('a late copy of a held letter is a duplicate, never a new message', () => {

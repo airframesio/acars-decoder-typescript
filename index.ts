@@ -11,6 +11,7 @@ export type {
 } from './lib/utils/loadsheet';
 export type {
   MaintenanceApu,
+  DoorEvent,
   MaintenanceFault,
   MaintenanceFamily,
   MaintenanceParameter,

@@ -68,7 +68,11 @@ export type MaintenanceFamily =
   | 'engine_report'
   | 'boeing_ahm'
   | 'cruise_report'
-  | 'acms_snapshot';
+  | 'acms_snapshot'
+  | 'a220_acms'
+  | 'embraer_mm'
+  | 'fuel_report'
+  | 'door_report';
 
 export interface MaintenanceReport {
   family: MaintenanceFamily;
@@ -98,6 +102,20 @@ export interface MaintenanceReport {
   lru?: MaintenanceLru;
   /** Engine start times (label 4L engine run reports). */
   engine_runs?: { engine: number; start?: string }[];
+  /** ACMS software part (`BCG3B-L200-0003`), when the report carries it. */
+  software?: string;
+  /** Door open and close times (Emirates doors page). */
+  doors?: DoorEvent[];
+}
+
+/** One door open or close time from a doors page. */
+export interface DoorEvent {
+  door: string;
+  state: 'open' | 'closed';
+  /** Day of the month as sent. */
+  day: number;
+  /** HHMMSS */
+  time: string;
 }
 
 /** One unit and its part numbers, from a Boeing 787 CFG report. */

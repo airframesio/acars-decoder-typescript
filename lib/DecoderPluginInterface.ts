@@ -2,6 +2,7 @@ import { AlternativeRunway } from './types/alternative_runway';
 import { Route } from './types/route';
 import { RunwayLandingData } from './types/runway_landing_data';
 import { Wind } from './types/wind';
+import type { LevelWind, Qnh, TakeoffRunway } from './types/fms';
 import type { WeatherReport } from './types/weather_report';
 import type { MissionNumber } from './utils/mission_number';
 import type { Loadsheet } from './utils/loadsheet';
@@ -205,6 +206,31 @@ export interface RawFields {
   /** Date the report names, YYYY-MM-DD */
   report_date?: string;
   wind_data?: Wind[];
+  /** PWI climb winds. */
+  climb_winds?: LevelWind[];
+  /** PWI descent winds. */
+  descent_winds?: LevelWind[];
+  /** LDI takeoff data, one entry per runway. */
+  takeoff_runways?: TakeoffRunway[];
+  qnh?: Qnh;
+
+  // ARINC 702 FMS destination and responses
+  /** Predicted fuel at the destination, pounds. */
+  destination_fuel?: number;
+  /** Distance to the destination, nautical miles. */
+  destination_distance?: number;
+  /** Distance to the next waypoint, nautical miles. */
+  next_waypoint_distance?: number;
+  /** Report stimulus closing a /DT element, as sent (code list not public). */
+  report_stimulus?: string;
+  /** RES response code: AK acknowledged, AC accepted. */
+  response_code?: 'AK' | 'AC';
+  /** The uplink being answered, as sent (`085` stays `085`). */
+  response_reference?: string;
+  /** /DI times on accepted replies, seconds since midnight (same units as `eta_time`). */
+  response_times?: number[];
+  /** IEI codes a REQ uplink asks for, as sent. */
+  requested_elements?: string[];
   requested_alts?: number[];
   desired_alt?: number;
   start_point?: string;

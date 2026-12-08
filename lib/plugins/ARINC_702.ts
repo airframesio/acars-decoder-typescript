@@ -21,7 +21,8 @@ export class Arinc702 extends DecoderPlugin {
     decodeResult.decoder.name = this.name;
     decodeResult.message = message;
 
-    const msg = message.text.replace(NEWLINE_REGEX, '');
+    // trailing blanks after the CRC (seen on Iridium) would hide it
+    const msg = message.text.replace(NEWLINE_REGEX, '').trimEnd();
 
     // try to decode the entire message
     let decoded = false;
