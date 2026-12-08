@@ -2,7 +2,7 @@
 
 All notable changes to this project will be documented in this file.
 
-## Unreleased
+## 1.21.0
 
 ### Added
 
@@ -65,6 +65,14 @@ All notable changes to this project will be documented in this file.
 - A live Airbus WRN/FLR whose only unread text was the phase is now decoded `full`
   instead of `partial` (the level follows `remaining`).
 - Airbus WRN/FLR faults no longer repeat the ATA reference in `MaintenanceFault.code`.
+- Label MA (MIAM): a frame received cut short (the header announces more bytes than arrived) is
+  decoded up to its last `/`, with the cut field and `incomplete` in remaining and the level kept
+  partial; when the message inside does not decode, remaining holds the text as received. A
+  complete frame whose CRC fails keeps its text in remaining with `crc failed`. The result takes
+  the inner message's description, and the tail is shown once without padding dots. Airbus ACMS
+  A350 reports read the H01 (tail, date, time), H02 (route, flight, ACMS software) and H03
+  (report name) blocks, and report 081 gives its route from the `NX,DEPT ARRV` block. Shared
+  fixtures with xng and event-digger: `lib/utils/testdata/miam-fixtures.json`.
 
 ## 1.20.0
 
