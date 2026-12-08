@@ -1,14 +1,22 @@
 import { DecodeResult } from '../DecoderPluginInterface';
-import { parseAirbusFault, utcEpoch } from './maintenance';
+import {
+  AIRBUS_FLIGHT_PHASES,
+  parseAirbusFault,
+  utcEpoch,
+} from './maintenance';
 import { ResultFormatter } from './result_formatter';
+
+/** Airbus FWC flight phases, as the two digits after the ATA reference. */
+export const FLIGHT_PHASES = AIRBUS_FLIGHT_PHASES;
 
 /**
  * Decodes an Airbus CFDS warning (`WRN/.../WN...`) or failure
  * (`FLR/.../FR...`) message into `result`: the record time, the fault text
  * (as before: `warning_message` / `fault_message`), its ATA reference and
  * system, and on failures the reporting systems (`/ID`). Header fields
- * between the type and the record (`PNRC12860AA07`) and the digits after the
- * ATA reference stay in `remaining`. Returns false when the text is not one.
+ * between the type and the record (`PNRC12860AA07`) and digits after the
+ * ATA reference that are not a flight phase 01-10 stay in `remaining`; a
+ * phase becomes `raw.flight_phase` (as sent) and a Flight Phase item. Returns false when the text is not one.
  */
 export function decodeAirbusFault(
   result: DecodeResult,
@@ -26,7 +34,7 @@ export function decodeAirbusFault(
   const fields = text.substring(0, at).split('/');
   const type = fields.findIndex((f) => /(?:WRN|FLR)$/.test(f));
   const header = fields.slice(type + 1);
-  ResultFormatter.unknownArr(result, header, '/');
+  if (header.length) ResultFormatter.unknownArr(result, header, '/');
 
   // YYMMDD; an impossible date (261131) sets no time and stays unread.
   const date = parsed.date;
@@ -84,6 +92,17 @@ export function decodeAirbusFault(
       value: fault.reported_by.join(', '),
     });
   }
-  ResultFormatter.unknownArr(result, parsed.unparsed, '/');
+  if (fault.flight_phase) {
+    // RawFields.flight_phase is the code as sent (`06`).
+    result.raw.flight_phase = String(fault.flight_phase).padStart(2, '0');
+    result.formatted.items.push({
+      type: 'flight_phase',
+      code: 'PHASE',
+      label: 'Flight Phase',
+      value: FLIGHT_PHASES[fault.flight_phase] ?? String(fault.flight_phase),
+    });
+  }
+  if (parsed.unparsed.length)
+    ResultFormatter.unknownArr(result, parsed.unparsed, '/');
   return true;
 }
