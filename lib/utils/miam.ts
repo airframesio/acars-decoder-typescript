@@ -621,7 +621,11 @@ export class MIAMCoreUtils {
     MIAMVersion,
     Record<
       MIAMCorePdu,
-      (hdr: Uint8Array, body?: Uint8Array, bodyPad?: number) => PduDecodingResult
+      (
+        hdr: Uint8Array,
+        body?: Uint8Array,
+        bodyPad?: number,
+      ) => PduDecodingResult
     >
   > = {
     [MIAMVersion.V1]: {
