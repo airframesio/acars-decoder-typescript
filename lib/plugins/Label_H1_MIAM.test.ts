@@ -1,0 +1,139 @@
+import { beforeEach, describe, expect, test } from '@jest/globals';
+import { MessageDecoder } from '../MessageDecoder';
+import { Label_H1_MIAM } from './Label_H1_MIAM';
+
+describe('Label_H1_MIAM', () => {
+  let plugin: Label_H1_MIAM;
+  let decoder: MessageDecoder;
+
+  beforeEach(() => {
+    decoder = new MessageDecoder();
+    plugin = new Label_H1_MIAM(decoder);
+  });
+
+  const decode = (text: string) => plugin.decode({ label: 'H1', text });
+  const items = (r: ReturnType<typeof decode>) =>
+    r.formatted.items.map((i) => [i.code, i.value]);
+
+  test('matches qualifiers', () => {
+    expect(plugin.name).toBe('label-h1-miam');
+    expect(plugin.qualifiers()).toEqual({
+      labels: ['H1'],
+      preambles: ['TA', 'TB', 'T-', 'T.', '#T1BT', '#T2BT'],
+    });
+  });
+
+  test('reads a deflated weather observation behind a #T2B sublabel', () => {
+    const r = decode(
+      '#T2BTBB0C:01X7EVD0YMYO/23:Q*KJLG1Y1TDJX*ER)1DTI6Q55HIF35BAB29NU*OIWZVEC91GJ*3J*ZGIIB0UKSGH9ESCMO8*H5K(V706A',
+    );
+    expect(r.decoded).toBe(true);
+    expect(r.decoder.decodeLevel).toBe('partial');
+    expect(r.formatted.description).toBe('MIAM Message');
+    expect(r.raw.miam_application).toBe('0TU');
+    expect(r.raw.sublabel).toBe('T2');
+    const text = '04EP24ENGMEDDMN58473E01018017503341M540259083GXXXX2500B03QR';
+    expect(items(r)).toEqual([
+      ['SUBLABEL', 'T2'],
+      ['MIAMAPP', '0TU'],
+      ['TEXT', text],
+    ]);
+    // the text itself is not read further
+    expect(r.remaining.text).toBe(text);
+  });
+
+  test('reads a body sent as text', () => {
+    const r = decode(
+      'T-B0DJ00A7EVD3IX87/04EP21LSZHEDDFN47277E00829410350418P013256016GXXXX2000APA-P',
+    );
+    expect(r.decoded).toBe(true);
+    expect(r.raw.miam_application).toBe('0TU');
+    expect(r.formatted.items[1].value).toBe(
+      '04EP21LSZHEDDFN47277E00829410350418P013256016GXXXX2000APA-P',
+    );
+  });
+
+  test('reads a JSON body', () => {
+    const r = decode(
+      'TBB0CU00A7QWACK5)L/IUYEYGHS58Y+AMKAGJ58F5A5IKAFGJ8Y+9(SJ1K',
+    );
+    expect(r.raw.miam_application).toBe('2AC');
+    expect(r.formatted.items[1].value).toBe('{"apt":"EDDM","type":"A"}');
+  });
+
+  test('reads a frame with no body in full', () => {
+    const r = decode('T.B0EC00A7EPAEN)Y8/');
+    expect(r.decoded).toBe(true);
+    expect(r.decoder.decodeLevel).toBe('full');
+    expect(items(r)).toEqual([['MIAMAPP', '0NC']]);
+    expect(r.remaining.text).toBeUndefined();
+  });
+
+  test('shows an encrypted body by its size and keeps it in remaining', () => {
+    const payload =
+      '1M01LYMUEOZWESHWH:EVH07ZW+IKKB2H)3*FAF19VYNI5WJW:KLQDP)I3GRPVASYLTT)UOM47(5U69(:L4Z2XWNZU354H7M5JPBM35Z4WQY+7KDL2*GKXFJ4LXB(QP15Z56QVWPUD70HDH2D';
+    const r = decode('#T2BTBB0D300Q7L0C)*Q7*/' + payload);
+    expect(r.decoded).toBe(true);
+    expect(r.decoder.decodeLevel).toBe('partial');
+    expect(items(r)).toEqual([
+      ['SUBLABEL', 'T2'],
+      ['MIAMAPP', '1TU'],
+      ['ENC', '[Encrypted: 64 bytes, 128-bit block cipher]'],
+    ]);
+    expect(r.remaining.text).toBe(payload);
+  });
+
+  test('gives the size of a one-block encrypted body', () => {
+    const r = decode(
+      'TBB0D(00Q7KRC3SFYF/1M01LYAS*AR2)D4DY02*6M:(2HQ8TE2H(3*FB5A2I7C)VXX*YGUE0OG3LTEUS1CFML0F(0(J',
+    );
+    expect(r.raw.miam_application).toBe('1FO');
+    expect(r.formatted.items[1].value).toBe(
+      '[Encrypted: 16 bytes, 128-bit block cipher]',
+    );
+  });
+
+  test('reads a cut copy as far as it goes', () => {
+    const r = decode(
+      'TAB0C)01X7EVC*DJK9/GTQTGDTNK2L5YFI:H5V7WFQANU96LJJXCPU*BGY)AVKU2OH*:SU:U1J+96)OXF:QPO(+VS9UOKS0T5P5C0IZALZ19KAQESSLXG547ZCTRUI5H7N2K:W9O6426HBCG5UWI5PZO:NZSBKZN6UN394XUI)H8Z(ZX3852)Q1+1YZEEUMT1(9Q)Q6(U+O:FL',
+    );
+    expect(r.decoded).toBe(true);
+    expect(r.decoder.decodeLevel).toBe('partial');
+    expect(r.raw.miam_application).toBe('0TU');
+    // no text item: the body is not whole
+    expect(r.formatted.items.map((i) => i.code)).toEqual(['MIAMAPP']);
+    expect(r.remaining.text).toMatch(
+      /^04EP21LGAVEDDFN38093E02354905021091M020293042GXXXX25::B8A-P\n.*\/incomplete$/s,
+    );
+  });
+
+  test('keeps a cut binary body as received', () => {
+    const payload =
+      '1M01LYQ2MJMX17TEXN1O3L0BDG(OVG2H)3*FA+0OF7Q992AK89AKSKP8BIG(PPJFO34YVZ26T80:VZ(I*KZXEC8I8I3A(ZL6VSPRVYD3OEMWT((JQ0G*:HZD8ACV76OELNV88QAAKW7L7YR(:JA3OXCZ8J7S60XUPEU8I(4:6NUQG)B0CK19U(*ILYO';
+    const r = decode('TAB0DT00Q7XKAJ)YTP/' + payload);
+    expect(r.raw.miam_application).toBe('3TD');
+    expect(r.remaining.text).toBe(payload + '/incomplete');
+  });
+
+  test('does not take a whole frame whose CRC fails', () => {
+    // one body character changed
+    const r = decode(
+      'T-B0DJ00A7EVD3IX87/04EP21LSZHEDDFN47277E00829410350418P013256016GXXXX2000APA-Q',
+    );
+    expect(r.decoded).toBe(false);
+  });
+
+  test('does not take a frame whose application id is not printable', () => {
+    expect(decode('T.B0EC02EMZ088JBE:/').decoded).toBe(false);
+  });
+
+  test('does not take other text', () => {
+    expect(decode('TBA AT GATE').decoded).toBe(false);
+    expect(decode('TBB0 NOT A FRAME/').decoded).toBe(false);
+  });
+
+  test('is reached through the message decoder', () => {
+    const r = decoder.decode({ label: 'H1', text: 'T.B0EC00A7EPAEN)Y8/' });
+    expect(r.decoder.name).toBe('label-h1-miam');
+  });
+});

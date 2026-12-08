@@ -87,6 +87,8 @@ export interface RawFields {
   leg_counter?: number;
   /** Operations station a downlink is addressed to (label 5Z `OS <station>`). */
   ops_station?: string;
+  /** MIAM application id of a message that is not an ACARS label (`0TU`, `1FO`). */
+  miam_application?: string;
   /** Message number an acknowledgement refers to. */
   acknowledged_message?: string;
   /** Runways named in a landing data request (`35`, `1L`). */

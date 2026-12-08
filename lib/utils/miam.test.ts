@@ -1,6 +1,7 @@
 import miamFixtures from './testdata/miam-fixtures.json';
 import { beforeEach, describe, expect, test } from '@jest/globals';
 import {
+  encryptedLength,
   MIAMCoreUtils,
   MIAMCoreV1Compression,
   MIAMCoreV2Compression,
@@ -120,4 +121,84 @@ describe('MIAM shared fixtures (miam-fixtures.json)', () => {
       expect(pdu.acars?.text).toBe(e.inner_text);
     });
   }
+});
+
+describe('base-41 single transfers', () => {
+  const pdu = (text: string) => {
+    const r = MIAMCoreUtils.parse(text);
+    if (!r.decoded) throw new Error(r.error);
+    return r.message.data;
+  };
+
+  test('v2, deflated, non-ACARS application', () => {
+    const p = pdu(
+      'TBB0C:01X7EVD0YMYO/23:Q*KJLG1Y1TDJX*ER)1DTI6Q55HIF35BAB29NU*OIWZVEC91GJ*3J*ZGIIB0UKSGH9ESCMO8*H5K(V706A',
+    );
+    expect(p.version).toBe(2);
+    expect(p.msgNum).toBe(8);
+    expect(p.compression).toBe(MIAMCoreV2Compression.Deflate);
+    expect(p.crcOk).toBe(true);
+    expect(p.complete).toBe(true);
+    expect(p.non_acars).toEqual({
+      appId: '0TU',
+      text: '04EP24ENGMEDDMN58473E01018017503341M540259083GXXXX2500B03QR',
+    });
+  });
+
+  test('an encrypted body gives its size, not text', () => {
+    const p = pdu(
+      'TBB0D300Q7L0C)*Q7*/1M01LYMUEOZWESHWH:EVH07ZW+IKKB2H)3*FAF19VYNI5WJW:KLQDP)I3GRPVASYLTT)UOM47(5U69(:L4Z2XWNZU354H7M5JPBM35Z4WQY+7KDL2*GKXFJ4LXB(QP15Z56QVWPUD70HDH2D',
+    );
+    expect(p.compression).toBe(MIAMCoreV2Compression.None);
+    expect(p.crcOk).toBe(true);
+    expect(p.non_acars).toEqual({ appId: '1TU', encrypted: { length: 64 } });
+  });
+
+  test('a body that stops inside a word is incomplete', () => {
+    const p = pdu(
+      'TAB0C)01X7EVC*DJK9/GTQTGDTNK2L5YFI:H5V7WFQANU96LJJXCPU*BGY)AVKU2OH*:SU:U1J+96)OXF:QPO(+VS9UOKS0T5P5C0IZALZ19KAQESSLXG547ZCTRUI5H7N2K:W9O6426HBCG5UWI5PZO:NZSBKZN6UN394XUI)H8Z(ZX3852)Q1+1YZEEUMT1(9Q)Q6(U+O:FL',
+    );
+    expect(p.complete).toBe(false);
+    expect(p.crcOk).toBe(false);
+    expect(p.non_acars?.text?.startsWith('04EP21LGAVEDDF')).toBe(true);
+  });
+
+  test('a frame with no body', () => {
+    const p = pdu('T.B0EC00A7EPAEN)Y8/');
+    expect(p.crcOk).toBe(true);
+    expect(p.non_acars).toEqual({ appId: '0NC' });
+  });
+
+  test('rejects a header that is not base 41', () => {
+    expect(MIAMCoreUtils.parse('TBBabc/').decoded).toBe(false);
+  });
+});
+
+describe('encryptedLength', () => {
+  const envelope = (ct: number, trailer = true) => {
+    const inner = [0x0a, 16, ...new Array(16).fill(7), 0x10, 1, 0x1a, 1, 0x41];
+    const out = [
+      0x0a,
+      inner.length,
+      ...inner,
+      0x12,
+      ct,
+      ...new Array(ct).fill(9),
+    ];
+    if (trailer) out.push(0x1a, 2, 1, 2);
+    return Uint8Array.from(out);
+  };
+
+  test('reads the ciphertext size of an envelope', () => {
+    expect(encryptedLength(envelope(32))).toBe(32);
+    expect(encryptedLength(envelope(16, false))).toBe(16);
+  });
+
+  test('rejects anything else', () => {
+    expect(encryptedLength(envelope(30))).toBeUndefined(); // not whole blocks
+    expect(
+      encryptedLength(new TextEncoder().encode('04EP24ENGM')),
+    ).toBeUndefined();
+    expect(encryptedLength(envelope(32).subarray(0, 40))).toBeUndefined();
+  });
 });

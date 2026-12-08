@@ -106,6 +106,7 @@ const pluginClasses = [
   Plugins.Label_H1_FLR,
   Plugins.Label_H1_M_POS,
   Plugins.Label_H1_OHMA,
+  Plugins.Label_H1_MIAM,
   Plugins.Label_H1_OFP,
   Plugins.Label_H1_Paren,
   Plugins.Label_H1_WRN,

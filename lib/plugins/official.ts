@@ -86,6 +86,7 @@ export * from './Label_H1_ATIS';
 export * from './Label_H1_EZF';
 export * from './Label_H1_FLR';
 export * from './Label_H1_M_POS';
+export * from './Label_H1_MIAM';
 export * from './Label_H1_OHMA';
 export * from './Label_H1_OFP';
 export * from './Label_H1_Paren';

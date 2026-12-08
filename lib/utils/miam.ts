@@ -1,4 +1,5 @@
 import { ascii85Decode } from './ascii85';
+import { base41Decode } from './base41';
 import { inflateData } from './compression';
 
 const textDecoder = new TextDecoder();
@@ -57,9 +58,11 @@ interface PduACARSData {
 interface PduNonACARSData {
   appId?: string;
   text?: string;
+  /** Set when the body is an encrypted envelope: the ciphertext size. */
+  encrypted?: { length: number };
 }
 
-interface Pdu {
+export interface Pdu {
   version: MIAMVersion;
   crc: number;
   crcOk: boolean;
@@ -132,6 +135,10 @@ export class MIAMCoreUtils {
             decoded: false,
             error: 'Raw MIAM message too short (' + txt.length + ' < 3) ',
           };
+        }
+
+        if (/^[AB.-][AB]/.test(txt)) {
+          return this.base41SingleTransfer(txt);
         }
 
         let bpad = txt[0];
@@ -351,6 +358,73 @@ export class MIAMCoreUtils {
     return crc;
   }
 
+  /**
+   * Single transfer in base 41: body padding (`A` none, `B` one byte, `-`
+   * body sent as text, `.` no body), header padding (`A`/`B`), 15 header
+   * characters, `/`, then the body. A trailing `#` stands for zero words.
+   * Characters after the body's last whole word mean the copy stops short.
+   */
+  private static base41SingleTransfer(txt: string): PduDecodingResult {
+    const bpad = txt[0];
+    const hpad = txt[1] === 'B' ? 1 : 0;
+    const delimIdx = txt.indexOf('/');
+    if (delimIdx === -1) {
+      return {
+        decoded: false,
+        error: 'Raw MIAM message missing header-body delimiter',
+      };
+    }
+    let rawHdr = txt.substring(2, delimIdx);
+    if (rawHdr.endsWith('#')) rawHdr = rawHdr.slice(0, -1).padEnd(15, '0');
+    const decodedHdr = rawHdr.length === 15 ? base41Decode(rawHdr) : null;
+    if (!decodedHdr) {
+      return {
+        decoded: false,
+        error: 'Base-41 decode failed for MIAM message header',
+      };
+    }
+    const hdr = decodedHdr.subarray(0, decodedHdr.length - hpad);
+
+    let body: Uint8Array | undefined = undefined;
+    let bodyPad = 0;
+    let truncated = false;
+    let rawBody = txt.substring(delimIdx + 1);
+    if (bpad === '-') {
+      body = textEncoder.encode(rawBody);
+    } else if (bpad !== '.' && rawBody.length > 0) {
+      if (rawBody.endsWith('#')) rawBody = rawBody.slice(0, -1) + '000';
+      const decoded = base41Decode(rawBody);
+      if (decoded === null) {
+        return {
+          decoded: false,
+          error: 'Base-41 decode failed for MIAM message body',
+        };
+      }
+      body = decoded;
+      truncated = rawBody.length % 3 !== 0;
+      bodyPad = bpad === 'B' ? 1 : 0;
+    }
+
+    const version = hdr[0] & 0xf;
+    const pduType = (hdr[0] >> 4) & 0xf;
+    if (version !== MIAMVersion.V2 || pduType !== MIAMCorePdu.Data) {
+      return {
+        decoded: false,
+        error:
+          'Invalid version and PDU type combination for base 41: v=' +
+          version +
+          ', pdu=' +
+          pduType,
+      };
+    }
+    return this.VersionPduHandlerTable[MIAMVersion.V2][MIAMCorePdu.Data](
+      hdr,
+      body,
+      bodyPad,
+      truncated,
+    );
+  }
+
   public static parse(txt: string): PduDecodingResult {
     const fidType = txt[0];
 
@@ -372,6 +446,7 @@ export class MIAMCoreUtils {
     hdr: Uint8Array,
     body?: Uint8Array,
     bodyPad: number = 0,
+    truncated: boolean = false,
   ): PduDecodingResult {
     if (hdr.length < minHdrSize) {
       return {
@@ -419,6 +494,12 @@ export class MIAMCoreUtils {
       hdr = hdr.subarray(7);
     } else if (version === MIAMVersion.V2) {
       hdr = hdr.subarray(1);
+      // v2 carries no PDU length; the transfer encoding says when the body
+      // stops short of a whole one.
+      if (truncated) {
+        pduIsComplete = false;
+        pduErrors.push('v2 PDU body truncated');
+      }
     }
     if (body !== undefined && pduIsComplete && body.length >= bodyPad) {
       body = body.subarray(0, body.length - bodyPad);
@@ -563,9 +644,15 @@ export class MIAMCoreUtils {
         ...(pduData ? { text: textDecoder.decode(pduData) } : {}),
       };
     } else {
+      const encrypted =
+        pduData && pduCrcIsOk ? encryptedLength(pduData) : undefined;
       pdu.non_acars = {
         appId: pduAppId,
-        ...(pduData ? { text: textDecoder.decode(pduData) } : {}),
+        ...(encrypted !== undefined
+          ? { encrypted: { length: encrypted } }
+          : pduData
+            ? { text: textDecoder.decode(pduData) }
+            : {}),
       };
     }
 
@@ -625,6 +712,7 @@ export class MIAMCoreUtils {
         hdr: Uint8Array,
         body?: Uint8Array,
         bodyPad?: number,
+        truncated?: boolean,
       ) => PduDecodingResult
     >
   > = {
@@ -658,6 +746,7 @@ export class MIAMCoreUtils {
         hdr: Uint8Array,
         body?: Uint8Array,
         bodyPad?: number,
+        truncated?: boolean,
       ) => {
         return this.corePduDataHandler(
           MIAMVersion.V2,
@@ -666,6 +755,7 @@ export class MIAMCoreUtils {
           hdr,
           body,
           bodyPad,
+          truncated,
         );
       },
       [MIAMCorePdu.Ack]: () => {
@@ -679,4 +769,46 @@ export class MIAMCoreUtils {
       },
     },
   };
+}
+
+/**
+ * Ciphertext size when the body is an encrypted envelope (as some
+ * applications send it): a protobuf message holding a 16-byte value, a small
+ * number and a short id, then a ciphertext in whole 16-byte blocks, and
+ * optionally a short trailer. Undefined when the body is anything else.
+ */
+export function encryptedLength(d: Uint8Array): number | undefined {
+  let p = 0;
+  const varint = (): number => {
+    let v = 0;
+    for (let s = 0; s <= 28; s += 7) {
+      if (p >= d.length) return -1;
+      const b = d[p++];
+      v |= (b & 0x7f) << s;
+      if (!(b & 0x80)) return v;
+    }
+    return -1;
+  };
+  if (d[p++] !== 0x0a) return undefined;
+  const innerLen = varint();
+  if (innerLen < 0) return undefined;
+  const innerEnd = p + innerLen;
+  if (d[p++] !== 0x0a || varint() !== 16) return undefined;
+  p += 16;
+  if (d[p++] !== 0x10 || varint() < 0) return undefined;
+  if (d[p++] !== 0x1a) return undefined;
+  const idLen = varint();
+  if (idLen < 0) return undefined;
+  p += idLen;
+  if (p !== innerEnd || d[p++] !== 0x12) return undefined;
+  const length = varint();
+  if (length <= 0 || length % 16 !== 0) return undefined;
+  p += length;
+  if (p < d.length) {
+    if (d[p++] !== 0x1a) return undefined;
+    const tl = varint();
+    if (tl < 0) return undefined;
+    p += tl;
+  }
+  return p === d.length ? length : undefined;
 }
