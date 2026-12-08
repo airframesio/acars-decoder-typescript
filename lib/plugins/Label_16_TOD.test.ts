@@ -25,11 +25,11 @@ describe('Label 16 Time of Day', () => {
     const decodeResult = plugin.decode(message);
 
     expect(decodeResult.decoded).toBe(true);
-    expect(decodeResult.decoder.decodeLevel).toBe('partial');
+    expect(decodeResult.decoder.decodeLevel).toBe('full');
     expect(decodeResult.decoder.name).toBe('label-16-tod');
     expect(decodeResult.formatted.description).toBe('Position Report');
     expect(decodeResult.message).toBe(message);
-    expect(decodeResult.formatted.items.length).toBe(4);
+    expect(decodeResult.formatted.items.length).toBe(5);
     expect(decodeResult.formatted.items[0].label).toBe('Message Timestamp');
     expect(decodeResult.formatted.items[0].value).toBe('00:52:36');
     expect(decodeResult.formatted.items[1].label).toBe('Altitude');
@@ -38,9 +38,11 @@ describe('Label 16 Time of Day', () => {
       'Estimated Time of Arrival',
     );
     expect(decodeResult.formatted.items[2].value).toBe('01:35:00');
-    expect(decodeResult.formatted.items[3].label).toBe('Aircraft Position');
-    expect(decodeResult.formatted.items[3].value).toBe('38.364 N, 75.226 W');
-    expect(decodeResult.remaining.text).toBe('  97');
+    expect(decodeResult.formatted.items[3].label).toBe('Fuel On Board');
+    expect(decodeResult.formatted.items[4].label).toBe('Aircraft Position');
+    expect(decodeResult.formatted.items[4].value).toBe('38.364 N, 75.226 W');
+    expect(decodeResult.remaining.text).toBeUndefined();
+    expect(decodeResult.raw.fuel_on_board).toBe(97);
   });
 
   test('decodes variant 2', () => {
@@ -49,11 +51,11 @@ describe('Label 16 Time of Day', () => {
     const decodeResult = plugin.decode(message);
 
     expect(decodeResult.decoded).toBe(true);
-    expect(decodeResult.decoder.decodeLevel).toBe('partial');
+    expect(decodeResult.decoder.decodeLevel).toBe('full');
     expect(decodeResult.decoder.name).toBe('label-16-tod');
     expect(decodeResult.formatted.description).toBe('Position Report');
     expect(decodeResult.message).toBe(message);
-    expect(decodeResult.formatted.items.length).toBe(5);
+    expect(decodeResult.formatted.items.length).toBe(6);
     expect(decodeResult.formatted.items[0].label).toBe('Message Timestamp');
     expect(decodeResult.formatted.items[0].value).toBe('11:01:12');
     expect(decodeResult.formatted.items[1].label).toBe('Altitude');
@@ -62,11 +64,13 @@ describe('Label 16 Time of Day', () => {
       'Estimated Time of Arrival',
     );
     expect(decodeResult.formatted.items[2].value).toBe('12:06:00');
-    expect(decodeResult.formatted.items[3].label).toBe('Aircraft Position');
-    expect(decodeResult.formatted.items[3].value).toBe('45.140 N, 16.341 E');
-    expect(decodeResult.formatted.items[4].label).toBe('Flight Number');
-    expect(decodeResult.formatted.items[4].value).toBe('SXS7SL');
-    expect(decodeResult.remaining.text).toBe(' 51');
+    expect(decodeResult.formatted.items[3].label).toBe('Fuel On Board');
+    expect(decodeResult.formatted.items[4].label).toBe('Aircraft Position');
+    expect(decodeResult.formatted.items[4].value).toBe('45.140 N, 16.341 E');
+    expect(decodeResult.formatted.items[5].label).toBe('Flight Number');
+    expect(decodeResult.formatted.items[5].value).toBe('SXS7SL');
+    expect(decodeResult.remaining.text).toBeUndefined();
+    expect(decodeResult.raw.fuel_on_board).toBe(51);
   });
 
   test('decodes no position', () => {
@@ -79,14 +83,15 @@ describe('Label 16 Time of Day', () => {
     expect(decodeResult.decoder.name).toBe('label-16-tod');
     expect(decodeResult.formatted.description).toBe('Position Report');
     expect(decodeResult.message).toBe(message);
-    expect(decodeResult.formatted.items.length).toBe(2);
+    expect(decodeResult.formatted.items.length).toBe(3);
     expect(decodeResult.formatted.items[0].label).toBe('Message Timestamp');
     expect(decodeResult.formatted.items[0].value).toBe('11:01:22');
     expect(decodeResult.formatted.items[1].label).toBe(
       'Estimated Time of Arrival',
     );
     expect(decodeResult.formatted.items[1].value).toBe('12:06:00');
-    expect(decodeResult.remaining.text).toBe(' 92');
+    expect(decodeResult.remaining.text).toContain('N . MMMM.MMM');
+    expect(decodeResult.raw.fuel_on_board).toBe(92);
   });
 
   test('decodes variant 3', () => {
@@ -103,7 +108,9 @@ describe('Label 16 Time of Day', () => {
     expect(decodeResult.raw.position.longitude).toBeCloseTo(-78.981, 3);
     expect(decodeResult.raw.altitude).toBe(20274);
     expect(decodeResult.formatted.items.length).toBe(4);
-    expect(decodeResult.remaining.text).toBe(' 3740');
+    // Unit of the degrees-and-minutes fuel field is not known yet.
+    expect(decodeResult.remaining.text).toContain('3740');
+    expect(decodeResult.raw.fuel_on_board).toBeUndefined();
   });
 
   test('decodes variant 3 with large minutes', () => {
@@ -131,7 +138,7 @@ describe('Label 16 Time of Day', () => {
     const decodeResult = plugin.decode(message);
 
     expect(decodeResult.decoded).toBe(true);
-    expect(decodeResult.decoder.decodeLevel).toBe('partial');
+    expect(decodeResult.decoder.decodeLevel).toBe('full');
     expect(decodeResult.raw.message_timestamp).toBe(15 * 3600 + 29 * 60 + 36);
     expect(decodeResult.raw.altitude).toBe(37988);
     expect(decodeResult.raw.position).toEqual({
@@ -228,7 +235,7 @@ describe('Label 16 Time of Day', () => {
     expect(decodeResult.decoded).toBe(true);
     expect(decodeResult.formatted.items[0].label).toBe('Message Timestamp');
     expect(decodeResult.formatted.items[0].value).toBe('16:55:00');
-    expect(decodeResult.decoder.decodeLevel).toBe('partial');
+    expect(decodeResult.decoder.decodeLevel).toBe('full');
     expect(decodeResult.raw.message_timestamp).toBe(16 * 3600 + 55 * 60);
     expect(decodeResult.raw.altitude).toBe(34983);
     expect(decodeResult.raw.eta_time).toBe(18 * 3600 + 9 * 60);
@@ -237,6 +244,26 @@ describe('Label 16 Time of Day', () => {
       longitude: -1.919,
     });
     expect(decodeResult.formatted.items[2].value).toBe('18:09:00');
-    expect(decodeResult.remaining.text).toBe(' 216');
+    expect(decodeResult.remaining.text).toBeUndefined();
+    expect(decodeResult.raw.fuel_on_board).toBe(216);
+  });
+
+  test('decodes the value after the position as undecoded', () => {
+    // Volotea, made-up values
+    message.text = '061512,34990,0742, 214,N 41.237 W 8.517, 762';
+    const decodeResult = plugin.decode(message);
+    expect(decodeResult.decoded).toBe(true);
+    expect(decodeResult.decoder.decodeLevel).toBe('partial');
+    expect(decodeResult.raw.fuel_on_board).toBe(214);
+    expect(decodeResult.raw.position).toEqual({
+      latitude: 41.237,
+      longitude: -8.517,
+    });
+    expect(decodeResult.remaining.text).toBe('762');
+
+    message.text = '061512,34990,0742, 214,N 41.237 W 8.517,----';
+    const empty = plugin.decode(message);
+    expect(empty.decoder.decodeLevel).toBe('full');
+    expect(empty.remaining.text).toBeUndefined();
   });
 });

@@ -82,3 +82,59 @@ export function utcEpoch(
   }
   return ms / 1000;
 }
+
+/**
+ * Wind sent as the direction in hundredths of a degree and the speed in
+ * knots, the pair several Airbus and Boeing position reports use
+ * (`26525, 112` is 265.25 degrees at 112 knots). Undefined when either value
+ * is missing or out of range.
+ */
+export function windHundredths(
+  direction: string,
+  speed: string,
+): { direction: number; speed: number } | undefined {
+  const d = direction.trim();
+  const s = speed.trim();
+  // Every sample sends four or five digits; a shorter field may be whole
+  // degrees, so it is left to the caller's remaining text.
+  if (!/^\d{4,5}$/.test(d) || !/^\d{1,3}$/.test(s)) {
+    return undefined;
+  }
+  const degrees = Number(d) / 100;
+  if (degrees > 360 || Number(s) >= 300) {
+    return undefined;
+  }
+  return { direction: degrees, speed: Number(s) };
+}
+
+/** `- 61`, `-51`, `M 51`, `P05`, `+25`: whole degrees C, or NaN. */
+export function signedTemperature(value: string): number {
+  const m = /^\s*([-+MP]?)\s*(\d{1,3}(?:\.\d)?)\s*$/.exec(value);
+  if (!m) {
+    return NaN;
+  }
+  const t = Number(m[2]) * (m[1] === '-' || m[1] === 'M' ? -1 : 1);
+  return Math.abs(t) <= 99 ? t : NaN;
+}
+
+/** `08DEC26` as [year, month, day], or undefined. */
+export function dayMonthYear(
+  value: string,
+): [number, number, number] | undefined {
+  const m = /^(\d{2})([A-Z]{3})(\d{2})$/.exec(value.trim());
+  if (
+    !m ||
+    monthIndex(m[2]) < 0 ||
+    !isDayMonth(Number(m[1]), monthIndex(m[2]) + 1)
+  ) {
+    return undefined;
+  }
+  const year = 2000 + Number(m[3]);
+  const month = monthIndex(m[2]) + 1;
+  const day = Number(m[1]);
+  // isDayMonth allows 29 February in every year; with a year, ask utcEpoch.
+  if (Number.isNaN(utcEpoch(year, month, day, 0, 0, 0))) {
+    return undefined;
+  }
+  return [year, month, day];
+}

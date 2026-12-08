@@ -1,3 +1,4 @@
+import miamFixtures from './testdata/miam-fixtures.json';
 import { beforeEach, describe, expect, test } from '@jest/globals';
 import {
   MIAMCoreUtils,
@@ -93,6 +94,30 @@ test('v1, compressed, acars, incomplete', () => {
   expect(decodeResult.message.data.acars.sublabel).toBe('DF');
   expect(decodeResult.message.data.acars.mfi).toBe(undefined);
   expect(decodeResult.message.data.acars.text).toBe(
-    'A350,000130,1,1,TB000000/REP019,24,02;H01,019,24,02,6400,00175,B-18910,3,0,03,11,19,08,07,01,070/H02,NZAA YBBN,CAL054  ,S',
+    'A350,000130,1,1,TB000000/REP019,24,02;H01,019,24,02,6400,00175,B-18910,3,0,03,11,19,08,07,01,070/H02,NZAA YBBN,CAL054  ,S02',
   );
+});
+
+describe('MIAM shared fixtures (miam-fixtures.json)', () => {
+  for (const c of miamFixtures.cases) {
+    test(c.name, () => {
+      const r = MIAMCoreUtils.parse(c.text);
+      const e = c.expected as Record<string, unknown>;
+      expect(r.decoded).toBe(e.decoded);
+      if (!r.decoded) return;
+      const pdu = r.message.data;
+      expect(pdu.version).toBe(e.version);
+      expect(pdu.msgNum).toBe(e.msg_num);
+      expect(pdu.compression === 1).toBe(e.compressed);
+      expect(pdu.crc >>> 0).toBe(e.crc);
+      expect(pdu.crcOk).toBe(e.crc_ok);
+      expect(pdu.complete).toBe(e.complete);
+      expect(pdu.acars?.label).toBe(e.label);
+      expect(pdu.acars?.sublabel).toBe(e.sublabel);
+      expect(
+        (pdu.acars?.tail ?? '').replace(/\./g, '').trim() || undefined,
+      ).toBe(e.tail);
+      expect(pdu.acars?.text).toBe(e.inner_text);
+    });
+  }
 });

@@ -81,6 +81,10 @@ describe('Label H1 A02', () => {
     // a gross weight of 1163 can only be hundreds of pounds
     expect(item(decodeResult, 'Gross Weight')).toBe('116300 lb / 116300 lb');
     expect(item(decodeResult, 'Fuel Flow')).toBe('2170 lb/h / 2180 lb/h');
+    expect(decodeResult.raw.gross_weight).toBe(116300);
+    expect(decodeResult.raw.gross_weight_unit).toBe('lb');
+    expect(decodeResult.raw.fuel_flow).toEqual([2170, 2180]);
+    expect(decodeResult.raw.fuel_flow_unit).toBe('lb/h');
   });
 
   test('decodes gross weight and fuel flow in kilograms', () => {
@@ -96,6 +100,8 @@ describe('Label H1 A02', () => {
     expect(decodeResult.raw.gross_weight).toBe(61590);
     expect(item(decodeResult, 'Gross Weight')).toBe('61590 kg / 61590 kg');
     expect(decodeResult.raw.fuel_flow).toEqual([1200, 1252]);
+    expect(decodeResult.raw.gross_weight_unit).toBe('kg');
+    expect(decodeResult.raw.fuel_flow_unit).toBe('kg/h');
     expect(decodeResult.raw.position).toEqual({
       latitude: -32.7,
       longitude: -56.3,
@@ -165,6 +171,20 @@ describe('Label H1 A02', () => {
 
     expect(decodeResult.decoded).toBe(false);
     expect(decodeResult.decoder.decodeLevel).toBe('none');
+  });
+
+  test('stores an unavailable fuel flow sample as undefined, or as text when it is alone', () => {
+    const a319 =
+      'A02/A31902,1,1/CCN757UW,OCT30,014329,KORD,KDCA,2769/C106,80038,5000,XX,0010,0,0100,XX,X/N10796,0796,0900,5609,XXXX,XXXXX/N20796,0796,0899,5665,XXXX,XXXXX/';
+    message.text = a319;
+    let decodeResult = plugin.decode(message);
+    expect(decodeResult.raw.fuel_flow).toEqual([undefined, undefined]);
+    expect(decodeResult.raw.fuel_flow_unit).toBeUndefined();
+
+    message.text = a319.replace('N20796,0796,0899,5665,XXXX,XXXXX/', '');
+    decodeResult = plugin.decode(message);
+    expect(decodeResult.raw.fuel_flow).toBe('not available');
+    expect(decodeResult.raw.fuel_flow_unit).toBeUndefined();
   });
 
   test('does not decode a header alone', () => {

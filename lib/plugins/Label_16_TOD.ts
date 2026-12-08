@@ -84,6 +84,15 @@ export class Label_16_TOD extends DecoderPlugin {
         fields.splice(4, 2, `${lat[1]} ${lat[2]} ${lon[1]} ${lon[2]}`);
       }
     }
+    // Volotea adds a value not decoded yet after the position:
+    // `055812,34493,0758, 224,N 40.957 W 9.254, 760` (`----` when empty).
+    let trailing: string | undefined;
+    if (
+      fields.length === 6 &&
+      /^\s*[NS]\s*\d{1,2}\.\d+\s+[EW]\s*\d{1,3}\.\d+\s*$/.test(fields[4])
+    ) {
+      trailing = fields.pop()?.trim();
+    }
     // Others lead with the flight and the date:
     // `PC25ZE/30NOV26 15:32:30,35033,1809, 216,N 50.691 E  7.582`.
     let flight: string | undefined;
@@ -136,9 +145,18 @@ export class Label_16_TOD extends DecoderPlugin {
     } else {
       ResultFormatter.unknown(decodeResult, fields[2]);
     }
-    ResultFormatter.unknown(decodeResult, fields[3]);
     const temp = fields[4].split('/');
     const posFields = temp[0].trim().split(/\s+/);
+    // Fuel on board on the decimal-degree form: it falls steadily as the ETA
+    // nears (75 at landing, 212 with nearly four hours to go on Ryanair), so
+    // it is hundreds of the airline's mass unit (kg on Ryanair). The
+    // degrees-and-minutes form sends larger numbers (3740) whose unit is not
+    // known yet, so that field stays in remaining.
+    if (posFields.length !== 2 && /^\s*\d{1,6}\s*$/.test(fields[3])) {
+      ResultFormatter.currentFuel(decodeResult, Number(fields[3]));
+    } else if (fields[3].trim() !== '') {
+      ResultFormatter.unknown(decodeResult, fields[3]);
+    }
     let position: { latitude: number; longitude: number } | undefined;
     if (posFields.length === 4) {
       position = {
@@ -167,17 +185,23 @@ export class Label_16_TOD extends DecoderPlugin {
     }
     if (position && isValidPosition(position.latitude, position.longitude)) {
       ResultFormatter.position(decodeResult, position);
-    } else if (posFields.length === 4 || posFields.length === 2) {
+    } else if (temp[0].trim() !== '') {
+      // Includes redacted positions (`N . MMMM.MMM`).
       ResultFormatter.unknown(decodeResult, temp[0]);
     }
-    // Other position fields are redacted (`N . MMMM.MMM`).
 
     if (temp.length > 1) {
       ResultFormatter.flightNumber(decodeResult, temp[1]);
     }
-    decodeResult.decoded = true;
-    decodeResult.decoder.decodeLevel = 'partial';
-
+    if (trailing && !/^-+$/.test(trailing)) {
+      ResultFormatter.unknown(decodeResult, trailing);
+    }
+    // A report without a position is never complete.
+    this.setDecodeLevel(
+      decodeResult,
+      true,
+      decodeResult.raw.position ? undefined : 'partial',
+    );
     return decodeResult;
   }
 }

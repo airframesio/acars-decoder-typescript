@@ -20,6 +20,11 @@ import { ResultFormatter } from '../utils/result_formatter';
  * ETA HHMM (empty on some aircraft). The date is also sent as
  * `01DEC26 00:18:19`.
  *
+ * SkyWest also sends a short form on label 12, with fuel on board, a letter
+ * not decoded yet (`R`, `S`) and the position:
+ *
+ *   P,E,2026-12-08 05:59:05,4650,R,N 38.798 W 104.699,
+ *
  * The same header also leads weather requests:
  *
  *   P,E,2026-12-01 00:00:02,6740,METAR,KPSC,
@@ -29,7 +34,7 @@ export class Label_32_CSV_POS extends DecoderPlugin {
 
   qualifiers() {
     return {
-      labels: ['32', '17'],
+      labels: ['32', '17', '12'],
       preambles: ['P,'],
     };
   }
@@ -93,6 +98,25 @@ export class Label_32_CSV_POS extends DecoderPlugin {
     const longitude = position
       ? (position[3] === 'W' ? -1 : 1) * Number(position[4])
       : NaN;
+    if (
+      fields.length >= 6 &&
+      fields.length < 14 &&
+      /^[A-Z]$/.test(fields[4]) &&
+      isValidPosition(latitude, longitude)
+    ) {
+      ResultFormatter.timestamp(decodeResult, time);
+      family();
+      if (/^\d+$/.test(fields[3])) {
+        ResultFormatter.currentFuel(decodeResult, Number(fields[3]));
+      } else if (fields[3].trim() !== '') {
+        ResultFormatter.unknown(decodeResult, fields[3]);
+      }
+      ResultFormatter.unknown(decodeResult, fields[4]);
+      ResultFormatter.position(decodeResult, { latitude, longitude });
+      extra(6);
+      this.setDecodeLevel(decodeResult, true);
+      return decodeResult;
+    }
     if (fields.length < 14 || !isValidPosition(latitude, longitude)) {
       this.debug(options, 'Unknown CSV position report:', message.text);
       this.setDecodeLevel(decodeResult, false);
