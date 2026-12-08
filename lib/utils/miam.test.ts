@@ -163,6 +163,19 @@ describe('base-41 single transfers', () => {
     expect(p.non_acars?.text?.startsWith('04EP21LGAVEDDF')).toBe(true);
   });
 
+  test('v2, LZMA (compression 2)', () => {
+    const p = pdu(
+      'TBB0CU03V7ERDGESW4/E6S035069)+H)+H)+H)Y83OAT)07I+ZHARX+ZVSN47:8)MI65YJ0W2VT):UGLQVC7O)2FD*MRCON*2F(F832SR9ZXRC+NS831C6N)2RVLXB*4153RFHBP)+GEX(000',
+    );
+    expect(p.compression).toBe(MIAMCoreV2Compression.LZMA);
+    expect(p.crcOk).toBe(true);
+    expect(p.complete).toBe(true);
+    expect(p.non_acars).toEqual({
+      appId: '0PW',
+      text: '/WD380,ABCDE,230028,380M50./WD340,ABCDE,231030,340M44./WD300,ABCDE,232031,300M36./DD100024006.',
+    });
+  });
+
   test('a frame with no body', () => {
     const p = pdu('T.B0EC00A7EPAEN)Y8/');
     expect(p.crcOk).toBe(true);

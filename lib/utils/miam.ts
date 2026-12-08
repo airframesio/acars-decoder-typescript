@@ -1,6 +1,7 @@
 import { ascii85Decode } from './ascii85';
 import { base41Decode } from './base41';
 import { inflateData } from './compression';
+import { lzmaAlone } from './lzma';
 
 const textDecoder = new TextDecoder();
 const textEncoder = new TextEncoder();
@@ -42,6 +43,7 @@ export enum MIAMCoreV1Compression {
 export enum MIAMCoreV2Compression {
   None = 0x0,
   Deflate = 0x1,
+  LZMA = 0x2,
 }
 
 const MIAMCoreV1CRCLength = 4;
@@ -578,6 +580,20 @@ export class MIAMCoreUtils {
         ) >= 0
       ) {
         pduData = body;
+      } else if (
+        version === MIAMVersion.V2 &&
+        pduCompression === MIAMCoreV2Compression.LZMA
+      ) {
+        try {
+          const unpacked = lzmaAlone(body);
+          pduData = unpacked.data;
+          if (!unpacked.complete) {
+            pduIsComplete = false;
+            pduErrors.push('LZMA stream ends early');
+          }
+        } catch (e) {
+          pduErrors.push('LZMA decoding failed for body: ' + e);
+        }
       } else {
         pduErrors.push(
           'Unsupported v' + version + ' compression type: ' + pduCompression,

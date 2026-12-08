@@ -12,6 +12,9 @@ All notable changes to this project will be documented in this file.
   (`lib/utils/base41.ts`), a trailing `#` stands for zero words, and a body that stops inside a
   word is incomplete. A whole frame whose CRC fails, or whose application id is not printable,
   is left to other plugins.
+- `MIAMCoreUtils` unpacks v2 compression 2 (LZMA, "alone" format) with a small decoder of its own
+  (`lib/utils/lzma.ts`, no dependency); a stream that ends early is read as far as it goes and
+  the message is incomplete.
 - `Label_MA` reads MIAM messages for applications that are not an ACARS label (`0TU`, `2AC`):
   the application id (`raw.miam_application`), then the body as text, which stays in
   `remaining`. An encrypted body is shown by its size, `[Encrypted: 64 bytes, 128-bit block
