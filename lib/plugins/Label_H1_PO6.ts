@@ -1,5 +1,6 @@
 import { DecoderPlugin } from '../DecoderPlugin';
 import { DecodeResult, Message, Options } from '../DecoderPluginInterface';
+import { isDayMonth } from '../utils/report_checks';
 import { ResultFormatter } from '../utils/result_formatter';
 import {
   plausibleTemperature,
@@ -47,10 +48,7 @@ export class Label_H1_PO6 extends DecoderPlugin {
     const sat = m ? Number(m[11]) || 0 : NaN;
     if (
       !m ||
-      day < 1 ||
-      day > 31 ||
-      month < 1 ||
-      month > 12 ||
+      !isDayMonth(day, month) ||
       hh > 23 ||
       mm > 59 ||
       !plausibleTemperature(sat) ||
@@ -66,6 +64,8 @@ export class Label_H1_PO6 extends DecoderPlugin {
     }
     ResultFormatter.departureAirport(decodeResult, m[3]);
     ResultFormatter.arrivalAirport(decodeResult, m[4]);
+    ResultFormatter.day(decodeResult, day);
+    ResultFormatter.month(decodeResult, month);
     const time = hh * 3600 + mm * 60;
     ResultFormatter.weatherObservation(decodeResult, {
       latitude: round(m[18] === 'S' ? -lat : lat),
@@ -81,8 +81,6 @@ export class Label_H1_PO6 extends DecoderPlugin {
       [
         m[1],
         m[2],
-        // the month: the observation carries only the day
-        `month ${m[6]}`,
         m[9].trim(),
         m[10],
         m[13],

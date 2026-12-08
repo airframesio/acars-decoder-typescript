@@ -2,16 +2,18 @@
 
 All notable changes to this project will be documented in this file.
 
-## Unreleased
+## 1.20.0
 
 ### Added
 
 - QP/QQ/QR/QS OUT/OFF/ON/IN reports decode what follows the time (`utils/q_series.ts`): the fuel
-  field (`fuel_on_board`, hundreds), and American's operations station (`ops_station`) and slash
+  field (`fuel_on_board`, the four characters multiplied by 100: `0186` is 18600; pounds on
+  American), and American's operations station (`ops_station`) and slash
   fields: door closed/opened (`door_closed_time`, `door_open_time`), parking brake
   (`parking_brake_time`), cargo door closed/opened (`cargo_door_closed_time`,
   `cargo_door_open_time`), engine start/shutdown (`engine_start_time`, `engine_stop_time`), fuel
-  (`/FUL`) and APU time (`apu_minutes`), plus `/FN` flight numbers. `/OPN`, `/PC` and `/PO` stay in
+  (`/FUL`) and APU time (`apu_minutes`, a count of minutes: seven digits are `HHHHHMM`, so
+  `0170558` is 102358; six digits are tenths of an hour, so `047080` is 282480), plus `/FN` flight numbers. `/OPN`, `/PC` and `/PO` stay in
   remaining. Shared fixtures with xng and event-digger: `lib/utils/testdata/qseries-fixtures.json`.
 - Position reports, round 4 (shared fixtures with xng and event-digger:
   `lib/utils/testdata/position-round4-fixtures.json`):
@@ -45,6 +47,17 @@ All notable changes to this project will be documented in this file.
   APU usage). New `MaintenanceFamily` values `a220_acms`, `embraer_mm`, `fuel_report` and
   `door_report`; `DoorEvent` is exported. Shared fixtures with xng and event-digger:
   `lib/utils/testdata/maintenance-round6-fixtures.json`.
+- Weather observations: Alaska `TRP#` track reports and `A3B` takeoff climb reports,
+  `Label_H1_WX02` (`label-h1-wx02`, Airbus ACMS weather reports 281/286, alone as `/WX02` or behind
+  the ACMS header), `Label_H1_PO6` (`label-h1-po6`, Qantas `PO6` reports; `raw.day` and `raw.month`) and
+  `Label_H1_WxPosReport` (`label-h1-wx-pos-report`, Sun Country `WEATHER/POSITION REPORT`).
+  Shared fixtures with xng and event-digger: `lib/plugins/testdata/weather-obs-fixtures.json`.
+- ARINC 702 FMS messages (`ARINC_702`, `utils/arinc_702_helper.ts`): RES acknowledgements and acceptances
+  (`response_code`, `response_reference`, `response_times`), REQ element lists
+  (`requested_elements`), progress `/DT` `report_stimulus` and `destination_distance`, PWI climb and
+  descent winds (`climb_winds`, `descent_winds`), and LDI takeoff data (`takeoff_runways` with OAT,
+  wind and V1/VR/V2, `qnh`). Shared fixtures with xng and event-digger:
+  `lib/utils/testdata/arinc702-fms-fixtures.json`.
 
 ### Changed (output a 1.19.0 caller will see)
 
@@ -62,8 +75,18 @@ All notable changes to this project will be documented in this file.
   to `full` when a bare `FOB` was the only leftover; a coded time next to `/UTC` stays in
   `remaining`.
 - Wind directions in hundredths of a degree must be four or five digits, and speeds of 300 kt or
-  more are refused, in every plugin. Dates with a year (`29FEB26`) must exist.
+  more are refused, on labels 17, 21, 22, 27, 38 and 41. Label 80 `/DWND` and label 11 `WD` are
+  whole degrees (label 11 is signed: `-105` is 255, `360` is 0). Dates with a year (`29FEB26`) must exist.
 - `Label_H1_Paren` leaves a message undecoded when its position does not read (minutes above 59).
+- QP/QQ/QR/QS reports that already decoded now read their tail (above), so a fuel field or
+  `----` placeholder no longer holds them at `partial`. QP/QQ/QR/QS slash times
+  (`engine_start_time` and the rest) are seconds since midnight; the ARINC 702 summary's
+  `engine_start_time` is day of month x 86400 plus seconds.
+- ARINC 702 PWI `raw.wind_data` keeps every `/WD` level (before, only the last one survived).
+  ARINC 702 messages whose leftover fields now read move from `partial` to `full`.
+- TRP weather track reports (TRP, TRP# and the widebody layout; not `C1TRP`) give `windSpeed`
+  and `windDirection` on each observation whose wind values are plausible: the 8th and 9th values after the time (speed, then a signed direction; both are
+  rounded, so `-96.33` is stored as 264, and north is 360).
 
 ## 1.19.0
 
