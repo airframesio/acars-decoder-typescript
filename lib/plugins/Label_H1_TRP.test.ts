@@ -15,7 +15,16 @@ describe('Label H1 TRP weather track report', () => {
     expect(plugin.name).toBe('label-h1-trp');
     expect(plugin.qualifiers()).toEqual({
       labels: ['H1'],
-      preambles: ['TRP ', 'A38/', 'A39/'],
+      preambles: [
+        'TRP ',
+        'TRP#',
+        ' TRP#',
+        '\r\nTRP#',
+        '\nTRP#',
+        '\rTRP#',
+        'A38/',
+        'A39/',
+      ],
     });
   });
 
@@ -36,6 +45,8 @@ describe('Label H1 TRP weather track report', () => {
         altitude: 28000,
         temperature: -39,
         trueAirspeed: 457,
+        windDirection: 264, // -96.33
+        windSpeed: 82,
       },
     ]);
   });
@@ -60,6 +71,8 @@ describe('Label H1 TRP weather track report', () => {
       altitude: 38000,
       temperature: -51,
       trueAirspeed: 458,
+      windDirection: 258,
+      windSpeed: 103,
     });
   });
 
@@ -79,8 +92,47 @@ describe('Label H1 TRP weather track report', () => {
         altitude: 6500,
         temperature: -1,
         trueAirspeed: 270,
+        windDirection: 219,
+        windSpeed: 24,
       },
     ]);
+  });
+
+  test('decodes an Alaska report with # between the values', () => {
+    const text =
+      ' TRP#061230#047.5012#-122.1045#142#120.3# 341#0009120#0.02611#0039.00#0279.15#' +
+      ' 01.150#00.801#00.020#-0.031#-03#06#00#00# 281#0#0005102# ';
+    const result = decoder.decode({ label: 'H1', text });
+    expect(result.decoded).toBe(true);
+    expect(result.decoder.name).toBe('label-h1-trp');
+    expect(result.raw.weather_observations).toEqual([
+      {
+        latitude: 47.5012,
+        longitude: -122.1045,
+        time: 22350, // 06:12:30
+        altitude: 14200,
+        temperature: -3,
+        trueAirspeed: 341,
+        windDirection: 279,
+        windSpeed: 39,
+      },
+    ]);
+    expect(result.remaining.text).toBe(
+      '120.3#0009120#0.02611#01.150#00.801#00.020#-0.031#06#00#00#281#0#0005102',
+    );
+  });
+
+  test('reads a zero padded temperature above freezing', () => {
+    const text =
+      'TRP#060118#037.7012#-122.3810#118#118.6# 327#0008701#0.02518#0024.00#0003.51#' +
+      ' 01.120#00.866#00.019#00.004#008#10#N0#00# 274#0#0002650#';
+    const result = decoder.decode({ label: 'H1', text });
+    expect(result.decoded).toBe(true);
+    expect(result.raw.weather_observations![0]).toMatchObject({
+      temperature: 8,
+      windDirection: 4,
+      windSpeed: 24,
+    });
   });
 
   test('decodes a widebody report', () => {
@@ -98,6 +150,8 @@ describe('Label H1 TRP weather track report', () => {
         altitude: 37993,
         temperature: -52,
         trueAirspeed: 483,
+        windDirection: 257,
+        windSpeed: 112,
       },
       {
         latitude: 42.7957,
@@ -105,6 +159,8 @@ describe('Label H1 TRP weather track report', () => {
         altitude: 38006,
         temperature: -50,
         trueAirspeed: 482,
+        windDirection: 257,
+        windSpeed: 112,
       },
     ]);
   });
