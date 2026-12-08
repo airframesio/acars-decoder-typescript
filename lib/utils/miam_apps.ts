@@ -1,5 +1,6 @@
 import { DecodeResult } from '../DecoderPluginInterface';
 import { WeatherObservation } from '../types/weather_observation';
+import { Arinc702Helper } from './arinc_702_helper';
 import { Pdu } from './miam';
 import { ResultFormatter } from './result_formatter';
 import { plausibleTemperature, splitLines } from './weather_observation_utils';
@@ -13,6 +14,7 @@ type AppHandler = (decodeResult: DecodeResult, text: string) => boolean | null;
 
 /** Application handlers, by application id. */
 const APPS: Record<string, AppHandler> = {
+  '0PW': fmsWinds,
   '0TU': weatherObservations,
 };
 
@@ -229,4 +231,35 @@ function weatherObservations(
 
 function round(v: number): number {
   return Math.round(v * 1e5) / 1e5;
+}
+
+// --------------------------------------------------------------- 0PW
+
+/** One waypoint: name, direction and speed, then level and temperature. */
+const WD_POINT = '[A-Z0-9]{1,7},\\d{6}(?:,\\d{3}[PM]\\d{1,2})?';
+/** Winds at one flight level, by waypoint. */
+const WD_FIELD = new RegExp(`^WD\\d{3},${WD_POINT}(?:\\.${WD_POINT})*\\.?$`);
+/** Climb or descent winds: level, direction and speed per group. */
+const LEVEL_FIELD = /^(?:CB|DD)\d{9}(?:\.\d{9})*\.?$/;
+
+/**
+ * FMS wind uplinks (application 0PW): `/WD` winds at each cruise level by
+ * waypoint and `/DD` descent winds, written as in PWI uplinks. Every field
+ * must fit, or the body is left as text.
+ */
+function fmsWinds(decodeResult: DecodeResult, text: string): boolean | null {
+  if (!text.startsWith('/')) return null;
+  const fields = text.substring(1).split('/');
+  if (!fields.every((f) => WD_FIELD.test(f) || LEVEL_FIELD.test(f))) {
+    return null;
+  }
+  decodeResult.formatted.description = 'Pilot Weather Information';
+  for (const field of fields) {
+    // a closing `.` ends the last group, as after the waypoints of /WD
+    Arinc702Helper.processWinds(
+      decodeResult,
+      field.startsWith('WD') ? field : field.replace(/\.$/, ''),
+    );
+  }
+  return !decodeResult.remaining.text;
 }

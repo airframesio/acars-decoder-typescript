@@ -20,7 +20,9 @@ All notable changes to this project will be documented in this file.
   (`lib/utils/miam_apps.ts`). An encrypted body is shown by its size, `[Encrypted: 64 bytes,
   128-bit block cipher]`, and stays in `remaining` as received. Weather observations (`0TU`)
   give the day, origin, destination and one `weather_observations` entry per line (position,
-  time, altitude, temperature, wind). Other bodies are passed on as text, which stays in
+  time, altitude, temperature, wind). FMS wind uplinks (`0PW`) give `wind_data` per level and
+  waypoint and `descent_winds`, through the PWI wind fields of `Arinc702Helper` (new
+  `Arinc702Helper.processWinds`). Other bodies are passed on as text, which stays in
   `remaining`; a cut body that is not text stays as received.
 - `Label_H1_Airbus_ACMS`: the bodies of the standard A318-A321 reports are read with their
   layouts (`lib/utils/airbus_dmu_layouts.ts`): engine cruise, cruise performance, take-off,

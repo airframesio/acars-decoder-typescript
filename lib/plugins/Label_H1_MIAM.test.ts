@@ -106,6 +106,21 @@ describe('Label_H1_MIAM', () => {
     expect(r.formatted.items[1].value).toBe('{"apt":"EDDM","type":"A"}');
   });
 
+  test('reads an LZMA-packed FMS wind uplink in full', () => {
+    const r = decode(
+      'TBB0CU03V7ERDGESW4/E6S035069)+H)+H)+H)Y83OAT)07I+ZHARX+ZVSN47:8)MI65YJ0W2VT):UGLQVC7O)2FD*MRCON*2F(F832SR9ZXRC+NS831C6N)2RVLXB*4153RFHBP)+GEX(000',
+    );
+    expect(r.decoder.decodeLevel).toBe('full');
+    expect(r.formatted.description).toBe('Pilot Weather Information');
+    expect(items(r)).toEqual([
+      ['MIAMAPP', '0PW'],
+      ['WIND', 'ABCDE at FL380: 230° at 28kt, -50°C at FL380'],
+      ['WIND', 'ABCDE at FL340: 231° at 30kt, -44°C at FL340'],
+      ['WIND', 'ABCDE at FL300: 232° at 31kt, -36°C at FL300'],
+      ['DES_WIND', 'FL100: 24° at 6kt'],
+    ]);
+  });
+
   test('reads a frame with no body in full', () => {
     const r = decode('T.B0EC00A7EPAEN)Y8/');
     expect(r.decoded).toBe(true);

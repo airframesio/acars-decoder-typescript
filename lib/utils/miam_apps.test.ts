@@ -62,6 +62,48 @@ describe('dispatchMiamApp', () => {
     expect(r.remaining.text).toBe('04EP/G XXXX 21 4A ZOF;J');
   });
 
+  test('reads FMS wind uplinks', () => {
+    const r = result();
+    const text =
+      '/WD380,TELEM,230028,380M50.VASLA,222030,380M49.BVR,211021,380M49.BBB,157022,380M49.EPKOS,136027,380M50.VIKAS,130028,380M50' +
+      '/WD400,TELEM,226035,400M56.VASLA,214033,400M55.BVR,201025,400M55.BBB,157024,400M55.EPKOS,134029,400M55.VIKAS,129030,400M55' +
+      '/WD430,TELEM,214045,430M62.VASLA,206037,430M63.BVR,197029,430M63.BBB,158025,430M63.EPKOS,130030,430M62.VIKAS,126030,430M62' +
+      '/WD320,TELEM,239024,320M34.VASLA,247019,320M34.BVR,230013,320M33.BBB,218007,320M33.EPKOS,097008,320M34.VIKAS,094010,320M34' +
+      '/WD340,TELEM,235026,340M40.VASLA,233021,340M39.BVR,225015,340M39.BBB,176010,340M39.EPKOS,122016,340M39.VIKAS,119018,340M39' +
+      '/WD360,TELEM,231026,360M45.VASLA,226026,360M44.BVR,221017,360M44.BBB,160018,360M45.EPKOS,135023,360M45.VIKAS,130023,360M45' +
+      '/WD240,TELEM,220013,240M14.VASLA,229012,240M13.BVR,239010,240M13.BBB,303011,240M13.EPKOS,025010,240M13.VIKAS,037012,240M13' +
+      '/WD270,TELEM,246015,270M20.VASLA,250014,270M20.BVR,260011,270M20.BBB,294005,270M20.EPKOS,050005,270M20.VIKAS,061006,270M20' +
+      '/WD300,TELEM,245020,300M28.VASLA,255017,300M28.BVR,245012,300M29.BBB,249009,300M28.EPKOS,055005,300M29.VIKAS,054006,300M29' +
+      '/WD200,TELEM,197011,200M6.VASLA,175011,200M6.BVR,218008,200M5.BBB,288013,200M5.EPKOS,006011,200M5.VIKAS,020012,200M5' +
+      '/WD100,TELEM,265002,100P10.VASLA,244009,100P10.BVR,224010,100P10.BBB,233006,100P10.EPKOS,020004,100P10.VIKAS,019005,100P10' +
+      '/WD150,TELEM,209009,150P2.VASLA,211012,150P2.BVR,223011,150P2.BBB,237007,150P2.EPKOS,041002,150P2.VIKAS,038004,150P2' +
+      '/DD100024006.200047014.310074017.350093026.390111031';
+    expect(dispatchMiamApp(r, pdu('0PW', text), '')).toBe(true);
+    expect(r.formatted.description).toBe('Pilot Weather Information');
+    // twelve levels, six waypoints each
+    expect(r.raw.wind_data).toHaveLength(72);
+    expect(r.raw.wind_data![0]).toEqual({
+      waypoint: { name: 'TELEM' },
+      flightLevel: 380,
+      windDirection: 230,
+      windSpeed: 28,
+      temperature: { flightLevel: 380, degreesC: -50 },
+    });
+    expect(r.raw.wind_data![71].temperature).toEqual({
+      flightLevel: 150,
+      degreesC: 2,
+    });
+    expect(r.raw.descent_winds).toHaveLength(5);
+    expect(r.remaining.text).toBeUndefined();
+  });
+
+  test('passes FMS wind text on when a field does not fit', () => {
+    const r = result();
+    dispatchMiamApp(r, pdu('0PW', '/WD380,TELEM,230028,380M50./XX1'), '');
+    expect(r.formatted.items.map((i) => i.code)).toEqual(['TEXT']);
+    expect(r.raw.wind_data).toBeUndefined();
+  });
+
   test('routes only whole bodies', () => {
     const r = result();
     const text = '04EP24ENGMEDDMN58473E01018017503341M540259083GXXXX2500B03QR';
