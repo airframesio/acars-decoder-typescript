@@ -21,9 +21,9 @@ const GROUP_SOURCE =
   '(?:([NS])(\\d{2})(\\d{3})([EW])(\\d{3})(\\d{3}))?(\\d{4})?(\\d{4})([PM])(\\d{3})(\\d{3})(\\d{3})([A-Z]\\d{4})';
 
 // A3B (Alaska): the first observation has a position, DDHHMM and no wind; the altitude may be
-// negative (`-042`, tens of feet: pressure altitude under a high QNH). Same groups as
-// GROUP_SOURCE, plus the day (14) and the letter and digits split (13 is the letter, 15 the
-// digits).
+// negative (`-042`, tens of feet: pressure altitude under a high QNH). Groups: 1-6 position,
+// 7 day, 8 time (HHMM), 9 altitude, 10 sign, 11 temperature, 12 wind direction, 13 wind speed,
+// 14 letter, 15 the four digits after it.
 const GROUP_B_SOURCE =
   '(?:([NS])(\\d{2})(\\d{3})([EW])(\\d{3})(\\d{3}))?(?:(\\d{2})(\\d{4}))?(-\\d{3}|\\d{4})([PM])(\\d{3})(?:(\\d{3})(\\d{3})([A-Z]))?(\\d{4})\\s*';
 

@@ -25,6 +25,8 @@ describe('Label H1 PO6 position weather report', () => {
     expect(result.decoder.decodeLevel).toBe('partial');
     expect(result.raw.departure_icao).toBe('YSSY');
     expect(result.raw.arrival_icao).toBe('YBBN');
+    expect(result.raw.day).toBe(8);
+    expect(result.raw.month).toBe(12);
     expect(result.raw.weather_observations).toEqual([
       {
         latitude: -33.02,
@@ -37,8 +39,15 @@ describe('Label H1 PO6 position weather report', () => {
       },
     ]);
     expect(result.remaining.text).toBe(
-      "0000123456,412,month 12,1104,2.1,0.712,70212,' ''',19 0 0 0 0,12044251 47",
+      "0000123456,412,1104,2.1,0.712,70212,' ''',19 0 0 0 0,12044251 47",
     );
+  });
+
+  test('does not decode a day that is not in its month', () => {
+    const text =
+      "PO60000123456 412YSSYYBBN310421301104 2.1-21.6 214500.712 70212' '''1CLMB7 19 0 0 0 0S 3301.2E15210.4 12044251 47";
+    const result = decoder.decode({ label: 'H1', text });
+    expect(result.decoder.name).not.toBe('label-h1-po6');
   });
 
   test('does not decode an impossible position', () => {
