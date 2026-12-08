@@ -50,6 +50,12 @@ All notable changes to this project will be documented in this file.
   the ACMS header), `Label_H1_PO6` (`label-h1-po6`, Qantas `PO6` reports) and
   `Label_H1_WxPosReport` (`label-h1-wx-pos-report`, Sun Country `WEATHER/POSITION REPORT`).
   Shared fixtures with xng and event-digger: `lib/plugins/testdata/weather-obs-fixtures.json`.
+- ARINC 702 FMS messages (`ARINC_702`, `utils/arinc_702_helper.ts`): RES acknowledgements and acceptances
+  (`response_code`, `response_reference`, `response_times`), REQ element lists
+  (`requested_elements`), progress `/DT` `report_stimulus` and `destination_distance`, PWI climb and
+  descent winds (`climb_winds`, `descent_winds`), and LDI takeoff data (`takeoff_runways` with OAT,
+  wind and V1/VR/V2, `qnh`). Shared fixtures with xng and event-digger:
+  `lib/utils/testdata/arinc702-fms-fixtures.json`.
 
 ### Changed (output a 1.19.0 caller will see)
 
@@ -69,6 +75,8 @@ All notable changes to this project will be documented in this file.
 - Wind directions in hundredths of a degree must be four or five digits, and speeds of 300 kt or
   more are refused, in every plugin. Dates with a year (`29FEB26`) must exist.
 - `Label_H1_Paren` leaves a message undecoded when its position does not read (minutes above 59).
+- ARINC 702 PWI `raw.wind_data` keeps every `/WD` level (before, only the last one survived).
+  ARINC 702 messages whose leftover fields now read move from `partial` to `full`.
 - TRP weather track reports (all layouts) give `windSpeed` and `windDirection` on each
   observation: the 8th and 9th values after the time (a signed direction, `-96.33` is 264).
 
