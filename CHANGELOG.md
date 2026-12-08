@@ -2,7 +2,7 @@
 
 All notable changes to this project will be documented in this file.
 
-## Unreleased
+## 1.20.0
 
 ### Added
 
@@ -45,6 +45,11 @@ All notable changes to this project will be documented in this file.
   APU usage). New `MaintenanceFamily` values `a220_acms`, `embraer_mm`, `fuel_report` and
   `door_report`; `DoorEvent` is exported. Shared fixtures with xng and event-digger:
   `lib/utils/testdata/maintenance-round6-fixtures.json`.
+- Weather observations: Alaska `TRP#` track reports and `A3B` takeoff climb reports,
+  `Label_H1_WX02` (`label-h1-wx02`, Airbus ACMS weather reports 281/286, alone as `/WX02` or behind
+  the ACMS header), `Label_H1_PO6` (`label-h1-po6`, Qantas `PO6` reports) and
+  `Label_H1_WxPosReport` (`label-h1-wx-pos-report`, Sun Country `WEATHER/POSITION REPORT`).
+  Shared fixtures with xng and event-digger: `lib/plugins/testdata/weather-obs-fixtures.json`.
 
 ### Changed (output a 1.19.0 caller will see)
 
@@ -64,6 +69,8 @@ All notable changes to this project will be documented in this file.
 - Wind directions in hundredths of a degree must be four or five digits, and speeds of 300 kt or
   more are refused, in every plugin. Dates with a year (`29FEB26`) must exist.
 - `Label_H1_Paren` leaves a message undecoded when its position does not read (minutes above 59).
+- TRP weather track reports (all layouts) give `windSpeed` and `windDirection` on each
+  observation: the 8th and 9th values after the time (a signed direction, `-96.33` is 264).
 
 ## 1.19.0
 
