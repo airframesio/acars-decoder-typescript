@@ -128,6 +128,15 @@ describe('Label H1 Airbus ACMS reports', () => {
     );
   });
 
+  test('the loose H01 reader stores no dash tail either', () => {
+    // An extra field after the H01 counters: the strict reader refuses it.
+    const text =
+      'A350,000354,1,1,TB000000/REP035,01,02;H01,035,01,02,4000,00066,.------,3,0,08,12,19,06,58,42,071,9/' +
+      'H02,KSFO LFPO,FBU711  ,';
+    const result = plugin.decode({ label: 'H1', text });
+    expect(result.raw.tail).toBeUndefined();
+  });
+
   test('reads an NX route on report 081 only', () => {
     const cc = plugin.decode({
       label: 'H1',

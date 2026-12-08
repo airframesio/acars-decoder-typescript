@@ -124,13 +124,14 @@ describe('Label C1 D-ATIS and PDC', () => {
     expect(r.remaining.text).toBe('082560');
   });
 
-  test('a PDC issue time that is not a clock is left out', () => {
+  test('a PDC issue time that is not a clock stays unread', () => {
     const f = fx('Qantas PDC on the dash line');
     const r = decoder.decode({
       label: 'C1',
       text: f.text.replace('PDC 080515', 'PDC 089999'),
     });
-    expect(r.decoder.decodeLevel).toBe('full');
+    expect(r.decoder.decodeLevel).toBe('partial');
+    expect(r.remaining.text).toBe('089999');
     expect(r.raw.pdc_issued).toBeUndefined();
     expect(r.raw.callsign).toBe('QF9968');
   });
