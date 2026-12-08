@@ -127,4 +127,11 @@ describe('Position report fixtures, round 4', () => {
     expect(r.raw.message_timestamp).toBe(14 * 3600 + 36 * 60 + 5);
     expect(r.remaining.text).toContain('04H 11:02');
   });
+
+  test('label 16 without a position is partial', () => {
+    const r = decoder.decode({ label: '16', text: '110122,,1206, 92, ' });
+    expect(r.decoder.name).toBe('label-16-tod');
+    expect(r.raw.position).toBeUndefined();
+    expect(r.decoder.decodeLevel).toBe('partial');
+  });
 });
