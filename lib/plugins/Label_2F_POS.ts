@@ -20,7 +20,9 @@ import { ResultFormatter } from '../utils/result_formatter';
 // departure and destination, a value not decoded yet, a signed value not
 // decoded yet, static air temperature (C), Mach, three values not decoded
 // yet, the last and next waypoints and two values not decoded yet.
-const HEAD = /^(\d{4})([+-]\d{4})([+-]\d{1,5})\/(-?\d{1,5})(?:\s+(.*))?$/;
+// Latitude and longitude are unpadded hundredths of a degree (`+518` is
+// 5.18, `-312` is -3.12), so neither has a fixed width.
+const HEAD = /^(\d{4})([+-]\d{1,4})([+-]\d{1,5})\/(-?\d{1,5})(?:\s+(.*))?$/;
 
 export class Label_2F_POS extends DecoderPlugin {
   name = 'label-2f-pos';

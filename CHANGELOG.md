@@ -57,7 +57,6 @@ All notable changes to this project will be documented in this file.
 - Wind directions in hundredths of a degree must be four or five digits, and speeds of 300 kt or
   more are refused, in every plugin. Dates with a year (`29FEB26`) must exist.
 - `Label_H1_Paren` leaves a message undecoded when its position does not read (minutes above 59).
-  `Label_2F_POS` requires a four-digit latitude.
 
 ## 1.19.0
 
