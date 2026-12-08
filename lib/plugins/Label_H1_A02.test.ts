@@ -81,6 +81,10 @@ describe('Label H1 A02', () => {
     // a gross weight of 1163 can only be hundreds of pounds
     expect(item(decodeResult, 'Gross Weight')).toBe('116300 lb / 116300 lb');
     expect(item(decodeResult, 'Fuel Flow')).toBe('2170 lb/h / 2180 lb/h');
+    expect(decodeResult.raw.gross_weight).toBe(116300);
+    expect(decodeResult.raw.gross_weight_unit).toBe('lb');
+    expect(decodeResult.raw.fuel_flow).toEqual([2170, 2180]);
+    expect(decodeResult.raw.fuel_flow_unit).toBe('lb/h');
   });
 
   test('decodes gross weight and fuel flow in kilograms', () => {
