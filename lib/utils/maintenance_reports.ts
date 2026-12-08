@@ -29,6 +29,8 @@ export interface MoreReport {
   arrival?: string;
   /** Seconds since the epoch, when the report sends a full date. */
   timestamp?: number;
+  /** Two-digit years as sent are added to 2000. */
+  year?: number;
   /** Reports without a year (Embraer MM): month, day and HHMMSS. */
   month?: number;
   day?: number;
@@ -306,7 +308,8 @@ export function parseA220Acms(text: string): MoreReport | null {
   if (!isNaN(ts)) r.timestamp = ts;
   else r.unread.push(`${m[15]}:${m[16]}:${m[17]} ${m[12]}:${m[13]}:${m[14]}`);
   let rest = text.substring(m[0].length);
-  const pos = A220_POSITION.exec(rest);
+  // Only R715 has been seen ending with a position.
+  const pos = report === 'R715' ? A220_POSITION.exec(rest) : null;
   if (pos) {
     const lat = Number(pos[1]);
     const lon = Number(pos[2]);
@@ -340,7 +343,8 @@ export function parseEmbraerMm(text: string): MoreReport | null {
   const m = EMBRAER_MM.exec(text);
   if (!m) return null;
   const [h, mi, s, mo, d] = m.slice(1, 6).map(Number);
-  if (h > 23 || mi > 59 || s > 59 || mo < 1 || mo > 12 || d < 1 || d > 31) {
+  // No year is sent: 2000 is a leap year, so February 29 is allowed.
+  if (h > 23 || mi > 59 || s > 59 || isNaN(utcEpoch(2000, mo, d))) {
     return null;
   }
   let rest = text.substring(m[0].length);
@@ -356,7 +360,11 @@ export function parseEmbraerMm(text: string): MoreReport | null {
   if (pos) {
     const lat = Number(pos[2]);
     const lon = Number(pos[3]);
-    if (Math.abs(lat) <= 90 && Math.abs(lon) <= 180) {
+    if (
+      Math.abs(lat) <= 90 &&
+      Math.abs(lon) <= 180 &&
+      (lat !== 0 || lon !== 0)
+    ) {
       r.latitude = lat;
       r.longitude = lon;
       r.unread.push(pos[1]);
@@ -396,10 +404,19 @@ export function parseFuelReport(text: string): MoreReport | null {
   };
   if (m[1] === 'DATAFUEL' && words.length >= 2) {
     const [hhmm, alt] = words;
-    if (/^([01]\d|2[0-3])[0-5]\d$/.test(hhmm) && /^-?\d{1,5}$/.test(alt)) {
+    if (/^([01]\d|2[0-3])[0-5]\d$/.test(hhmm)) {
       r.time = `${hhmm}00`;
-      r.altitude = Number(alt);
-      words.splice(0, 2);
+      words.splice(0, 1);
+      // Same window as the Southwest snapshot: anything else is another
+      // column and stays unread.
+      if (
+        /^-?\d{1,5}$/.test(alt) &&
+        Number(alt) >= -2000 &&
+        Number(alt) <= 60000
+      ) {
+        r.altitude = Number(alt);
+        words.splice(0, 1);
+      }
     }
   }
   if (words.length) r.unread.push(words.join(' '));
@@ -416,46 +433,81 @@ export function parseFuelReport(text: string): MoreReport | null {
 const DOORS_TITLE = /^<REP(\d{3}[A-Z]?) (.+?)>/;
 const DOOR_LINE = /\b([LR]\d|[A-Z]{2,5}) DOOR (OPEN|CLOSED)\s*:/g;
 const DOOR_TIME = /(\d\d),(\d\d):(\d\d):(\d\d)/g;
+const DOOR_EMPTY = /\.\.,\.\.:\.\.:\.\./g;
+const DOORS_DATE = /DATE:(\d\d)-(\d\d)-(\d\d)/;
 
 export function parseDoorsPage(text: string): MoreReport | null {
   const t = DOORS_TITLE.exec(text);
   if (!t || !/DOOR/.test(t[2])) return null;
   const doors: DoorEvent[] = [];
-  const marks = [...text.matchAll(DOOR_LINE)];
+  const unread: string[] = [];
+  let body = text.substring(t[0].length);
+  const date = DOORS_DATE.exec(body);
+  let year: number | undefined;
+  let month: number | undefined;
+  let day: number | undefined;
+  if (date) {
+    const [d, mo, y] = date.slice(1, 4).map(Number);
+    if (!isNaN(utcEpoch(2000 + y, mo, d))) {
+      year = 2000 + y;
+      month = mo;
+      day = d;
+    } else {
+      unread.push(date[0]);
+    }
+    body = body.replace(date[0], ' ');
+  }
+  const marks = [...body.matchAll(DOOR_LINE)];
+  if (marks.length) unread.push(...words(body.substring(0, marks[0].index)));
   marks.forEach((mark, i) => {
-    const end = i + 1 < marks.length ? marks[i + 1].index : text.length;
-    const slots = text.substring(mark.index! + mark[0].length, end);
+    const end = i + 1 < marks.length ? marks[i + 1].index : body.length;
+    let slots = body.substring(mark.index! + mark[0].length, end);
     for (const tm of slots.matchAll(DOOR_TIME)) {
-      if (Number(tm[2]) > 23 || Number(tm[3]) > 59 || Number(tm[4]) > 59)
+      const dd = Number(tm[1]);
+      if (
+        dd < 1 ||
+        dd > 31 ||
+        Number(tm[2]) > 23 ||
+        Number(tm[3]) > 59 ||
+        Number(tm[4]) > 59
+      ) {
+        unread.push(tm[0]);
         continue;
+      }
       doors.push({
         door: mark[1],
         state: mark[2] === 'OPEN' ? 'open' : 'closed',
-        day: Number(tm[1]),
+        day: dd,
         time: `${tm[2]}${tm[3]}${tm[4]}`,
       });
     }
+    slots = slots.replace(DOOR_TIME, ' ').replace(DOOR_EMPTY, ' ');
+    unread.push(...words(slots));
   });
+  // A title alone does not make a doors page.
+  if (!doors.length) return null;
   const title = t[2]
     .toLowerCase()
     .split(/\s+/)
     .map((w) => (w ? w[0].toUpperCase() + w.substring(1) : w))
     .join(' ');
-  const r: MoreReport = {
+  return {
     report: {
       family: 'door_report',
       report: `REP${t[1]}`,
       name: title,
       doors,
     },
-    unread: [],
+    year,
+    month,
+    day,
+    unread,
   };
-  const date = /DATE:(\d\d)-(\d\d)-(\d\d)/.exec(text);
-  if (date) {
-    r.day = Number(date[1]);
-    r.month = Number(date[2]);
-  }
-  return r;
+}
+
+function words(s: string): string[] {
+  const w = s.trim();
+  return w ? [w.replace(/\s+/g, ' ')] : [];
 }
 
 /** Tries each layout of this file. */

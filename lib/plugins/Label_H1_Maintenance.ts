@@ -608,6 +608,16 @@ export class Label_H1_Maintenance extends DecoderPlugin {
     if (r.timestamp !== undefined) {
       ResultFormatter.timestamp(result, r.timestamp);
     } else {
+      if (r.year !== undefined) {
+        ResultFormatter.raw(
+          result,
+          'year',
+          'YEAR',
+          'Year',
+          String(r.year),
+          r.year,
+        );
+      }
       dayAndTime(result, r);
     }
     if (r.latitude !== undefined && r.longitude !== undefined) {
@@ -625,6 +635,7 @@ export class Label_H1_Maintenance extends DecoderPlugin {
         'PHASE',
         'Flight Phase',
         REPORT_PHASES[phase] ? `${REPORT_PHASES[phase]} (${phase})` : phase,
+        phase,
       );
     }
     if (r.report.software) {

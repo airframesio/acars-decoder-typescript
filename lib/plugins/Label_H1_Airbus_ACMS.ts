@@ -67,8 +67,11 @@ const WRAPPED_INNER_PLUGINS = new Set([
 // `A33` is the A330 and the report number is repeated. The digit line is
 // not decoded (kept in remaining). Qantas, Lufthansa and China Eastern send
 // the same reports without the digit line (`R86/A33086,1,1`).
-const WRAPPED =
-  /^(?:#[A-Z]{3})?(?:(\d{12,30})\r?\n(?:\r?\n)?)?R(\d\d)\/(A3\d)(\d{3}),(\d),(\d)[ \t]*\r?\n/;
+// Lines may end CR LF, LF CR, LF or a bare CR (as reportLines splits them).
+const NL = '(?:\\r\\n|\\n\\r|\\n|\\r)';
+const WRAPPED = new RegExp(
+  `^(?:#[A-Z]{3})?(?:(\\d{12,30})${NL}(?:${NL})?)?R(\\d\\d)\\/(A3\\d)(\\d{3}),(\\d),(\\d)[ \\t]*${NL}`,
+);
 
 // Qantas A330 APU usage report (R86) as a table:
 //   ACID    FLT NO   TIME     DATE    FROM TO   FLT CNT SW VER
@@ -461,11 +464,6 @@ export class Label_H1_Airbus_ACMS extends DecoderPlugin {
   }
 
   /**
-   * The CC (or C1) block: tail, then the date (MMMDD), time (HHMMSS),
-   * departure, arrival and flight number, each of which may be blank or
-   * missing.
-   */
-  /**
    * Reads the Qantas APU usage table (QANTAS_APU_IDENT); returns the body
    * without what was read, or undefined when the table is not there.
    */
@@ -498,13 +496,22 @@ export class Label_H1_Airbus_ACMS extends DecoderPlugin {
     const v = QANTAS_APU_VALUES.exec(rest);
     if (v) {
       report.apu = { serial: v[2], cycles: Number(v[3]) };
-      if (v[4] !== undefined) report.apu.hours = Number(v[4]);
+      if (v[4] !== undefined) {
+        report.apu.hours = Number(v[4]);
+        // hours only: the minutes and seconds stay readable as sent.
+        unread.push(`${v[4]}:${v[5]}:${v[6]}`);
+      }
       report.parameters = [{ name: 'TAT', value: Number(v[1]), unit: 'C' }];
       rest = rest.replace(v[0], '');
     }
     return [...unread, rest.trim()].filter((x) => x).join('/');
   }
 
+  /**
+   * The CC (or C1) block: tail, then the date (MMMDD), time (HHMMSS),
+   * departure, arrival and flight number, each of which may be blank or
+   * missing.
+   */
   private headerBlock(
     result: DecodeResult,
     body: string,

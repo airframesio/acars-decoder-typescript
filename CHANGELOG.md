@@ -13,6 +13,13 @@ All notable changes to this project will be documented in this file.
   `cargo_door_open_time`), engine start/shutdown (`engine_start_time`, `engine_stop_time`), fuel
   (`/FUL`) and APU time (`apu_minutes`), plus `/FN` flight numbers. `/OPN`, `/PC` and `/PO` stay in
   remaining. Shared fixtures with xng and event-digger: `lib/utils/testdata/qseries-fixtures.json`.
+- Maintenance reports round 6 (`utils/maintenance_reports.ts`): `<202>`/`<301>`/`<310>`/`<340>`/`<370>`
+  engine reports (`raw.flight_phase` is the code as sent), Boeing SS0340/AHM321/EB00xx and B07B ACMS
+  reports, A220 R001/R715, Embraer `MM`, Air France `OP DATAFUEL`/`FUELPROBES`, the Emirates doors
+  page (`raw.year`, `maintenance.doors`), and wrapped A330 reports without the digit line (Qantas R86
+  APU usage). New `MaintenanceFamily` values `a220_acms`, `embraer_mm`, `fuel_report` and
+  `door_report`; `DoorEvent` is exported. Shared fixtures with xng and event-digger:
+  `lib/utils/testdata/maintenance-round6-fixtures.json`.
 
 ## 1.19.0
 
