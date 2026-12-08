@@ -2,6 +2,25 @@
 
 All notable changes to this project will be documented in this file.
 
+## Unreleased
+
+### Added
+
+- OOOI, door and ops reports on short labels (shared fixtures with xng and event-digger:
+  `lib/utils/testdata/short-label-ops-fixtures.json`):
+  - `Label_Delta_Header`: the Delta/Endeavor/Republic `<DD><HH><label> <origin> <destination><n>
+    /FN <flight>` header on labels 24, 30, 32, 39, 44, 4J and 4T (day, route, flight). Label 4J
+    door reports (`/L1 DOOR OPEN 055912`, coded `0412PO055611 PAX LEFT`) give `door_event`, label
+    4T gives the `IN TIME`, label 30 is free text. Label 24/32/39/44 bodies stay in remaining.
+  - `Label_11Through14_OOOI`: one-line reports with seconds on labels 23 and 24
+    (`INN01YX4410/08080559KLGAKDSM055912 61`), version 02 (`ONN020245/...`) and ANA's station form
+    (`INN01A080557120561RJCC0554...`).
+  - `Label_10_ETA` accepts flights ending in letters (`KLM82C`); new `Label_20_RST` (KLM RST).
+  - `Label_Finnair_Slash`: Finnair `/AY1173/OFF01/...` and `/FIN7K/ETA01/...` (labels 11-14, 2D).
+  - `Label_52` ground UTC clock (`2612082055931`, the weekday digit is checked), `Label_2F_PACE`
+    (Finnair position request), `Label_44_PSO` (JetBlue ground message), `Label_4R_AC` (Air Canada
+    `OSAFL`/`OSVFL` status with flight, route and time; `APUOF` gives `apu_stop_time`).
+
 ## 1.20.0
 
 ### Added
