@@ -68,6 +68,7 @@ describe('Label H1 Airbus ACMS reports', () => {
     expect(result.raw.calibrated_airspeed).toBe(250);
     expect(result.raw.mach).toBe(0.439);
     expect(result.raw.gross_weight).toBe(62950);
+    expect(result.raw.gross_weight_unit).toBe('kg');
     expect(result.raw.center_of_gravity).toBe(32.4);
     expect(result.raw.dmu_software).toBe('I21A21');
     const item = (code: string) =>

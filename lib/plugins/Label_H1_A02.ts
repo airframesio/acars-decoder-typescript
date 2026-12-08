@@ -511,8 +511,10 @@ export class Label_H1_A02 extends DecoderPlugin {
             ? { multiplier: 10, decimals: 0, unit: ' kg' }
             : { decimals: 0, unit: ' kg/h' }
           : undefined;
-    if (scale) {
+    if (scale && unit) {
       this.field(decodeResult, { ...field, scale }, values);
+      if (weight) decodeResult.raw.gross_weight_unit = unit;
+      else decodeResult.raw.fuel_flow_unit = unit === 'lb' ? 'lb/h' : 'kg/h';
     } else {
       this.field(
         decodeResult,

@@ -321,6 +321,46 @@ export interface RawFields {
   /** 24-bit ICAO aircraft address, six upper case hex digits. */
   icao_hex?: string;
 
+  // Airbus A318-A321 DMU header lines (C0, C1, CE), Label_H1_Airbus_ACMS and Label_H1_A02
+  /** C1 report counter and the number of the previous report; absent when the unit sends `00000`. */
+  report_counter?: { counter: number; previous_report: string };
+  /** C1 trigger code as sent (`4510`); its name is only in the formatted item. */
+  trigger_code?: string;
+  /** C1 left and right pack flow digits as sent (`['50', '48']`), unscaled. */
+  pack_flow?: [string, string];
+  /** Names of the open bleed valves; empty when all are closed. */
+  bleed_valves_open?: string[];
+  crossfeed_open?: boolean;
+  apu_bleed_open?: boolean;
+  /** DMU software id (`I21A21`); the engine maker is only in the formatted item. */
+  dmu_software?: string;
+  /** C0 line: DMU maker, engine and software. */
+  dmu_unit?: { vendor: string; engine: string; software: string };
+  /** Four-digit year, when the report's date carries one. */
+  year?: number;
+  /** Unit of `gross_weight` on Airbus DMU reports, after scaling. */
+  gross_weight_unit?: 'kg' | 'lb';
+  /** Fuel flow per engine (Label_H1_A02), scaled when the unit is known. */
+  fuel_flow?: number | number[];
+  fuel_flow_unit?: 'kg/h' | 'lb/h';
+
+  // AOC messages on 1L/3L/4L (Label_1L_3L_4L_AocCipher)
+  /** Downlink message type code (`209`). */
+  aoc_type?: string;
+  /** Character table set (fleet id such as `LH_MAIN`), or `plain` for plain text. */
+  aoc_tables?: string;
+  /** Uplink header (prefix and subcode). */
+  aoc_uplink?: string;
+  /** 3L uplink command. */
+  aoc_command?: string;
+  aoc_id?: string;
+  waypoint?: string;
+  next_waypoint?: string;
+  station?: string;
+  /** Seconds since midnight. */
+  event_time?: number;
+  airports?: string[];
+
   // Allow plugin-specific fields
   [key: string]: unknown;
 }

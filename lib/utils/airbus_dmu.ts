@@ -340,6 +340,7 @@ export function dmuAirItems(result: DecodeResult, air: DmuAirData) {
       `${air.gross_weight} ${air.gross_weight_unit}`,
       air.gross_weight,
     );
+    result.raw.gross_weight_unit = air.gross_weight_unit;
   }
   if (air.cg !== undefined) {
     ResultFormatter.raw(

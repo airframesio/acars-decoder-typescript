@@ -96,6 +96,8 @@ describe('Label H1 A02', () => {
     expect(decodeResult.raw.gross_weight).toBe(61590);
     expect(item(decodeResult, 'Gross Weight')).toBe('61590 kg / 61590 kg');
     expect(decodeResult.raw.fuel_flow).toEqual([1200, 1252]);
+    expect(decodeResult.raw.gross_weight_unit).toBe('kg');
+    expect(decodeResult.raw.fuel_flow_unit).toBe('kg/h');
     expect(decodeResult.raw.position).toEqual({
       latitude: -32.7,
       longitude: -56.3,
