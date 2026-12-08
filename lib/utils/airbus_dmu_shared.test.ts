@@ -8,6 +8,7 @@ import {
   DMU_COMMON_TRIGGERS,
   DMU_REPORT_TRIGGERS,
   DMU_TENTATIVE_TRIGGERS,
+  DMU_TRIGGER_RULES,
 } from './airbus_dmu_triggers';
 
 // xng and microservice-event-digger read the standard A318-A321 reports from these
@@ -29,6 +30,7 @@ describe('shared Airbus DMU files', () => {
           common_triggers: DMU_COMMON_TRIGGERS,
           report_triggers: DMU_REPORT_TRIGGERS,
           tentative_triggers: DMU_TENTATIVE_TRIGGERS,
+          trigger_rules: DMU_TRIGGER_RULES,
         }),
       ),
     );
@@ -39,11 +41,17 @@ describe('shared Airbus DMU files', () => {
     name: string;
     label: string;
     text: string;
+    remaining_includes?: string[];
     expected: unknown;
   }[] = read('airbus-dmu-fixtures.json').cases;
   test.each(cases.map((c) => [c.name, c]))('%s', (_, c) => {
     const result = decoder.decode({ label: c.label, text: c.text });
     expect(result.decoded).toBe(true);
+    // the TB field and the lines not read stay in remaining
+    expect(result.decoder.decodeLevel).toBe('partial');
+    for (const line of c.remaining_includes ?? []) {
+      expect(result.remaining.text).toContain(line);
+    }
     expect(airbusDmuExpected(result)).toEqual(c.expected);
   });
 });

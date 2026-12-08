@@ -23,6 +23,7 @@ import {
   DMU_COMMON_TRIGGERS,
   DMU_REPORT_TRIGGERS,
   DMU_TENTATIVE_TRIGGERS,
+  DMU_TRIGGER_RULES,
 } from '../lib/utils/airbus_dmu_triggers';
 import { airbusDmuExpected } from '../lib/utils/airbus_dmu_shared';
 
@@ -37,6 +38,7 @@ const layouts = {
   common_triggers: DMU_COMMON_TRIGGERS,
   report_triggers: DMU_REPORT_TRIGGERS,
   tentative_triggers: DMU_TENTATIVE_TRIGGERS,
+  trigger_rules: DMU_TRIGGER_RULES,
 };
 fs.writeFileSync(
   path.join(dir, 'airbus-dmu-layouts.json'),

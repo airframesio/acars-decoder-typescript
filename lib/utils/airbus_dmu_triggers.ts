@@ -183,6 +183,19 @@ export const DMU_TENTATIVE_TRIGGERS: Record<string, Record<string, string>> = {
  * <22>, <26>, <27>); pass undefined for an airline's own report, whose codes only the common
  * ones can name.
  */
+/**
+ * How dmuTriggerMeaning applies the tables, written out for the other decoders
+ * (`trigger_rules` in testdata/airbus-dmu-layouts.json).
+ */
+export const DMU_TRIGGER_RULES: string[] = [
+  "1. The report's own table (report_triggers[report]) by the exact code.",
+  '2. A report key ending in X (600X) covers the codes whose first three characters match and whose last character is a digit 1-9: 6001-6009, never 6000.',
+  '3. The common table (common_triggers) by the exact code.',
+  "4. Any other four-digit code starting with 3 is airline-programmed start logic: common_triggers['3000'].",
+  "5. The report's tentative table (tentative_triggers[report]), with ' (tentative)' appended.",
+  '6. Otherwise there is no meaning: leave trigger_meaning out and keep the code in trigger.',
+];
+
 export function dmuTriggerMeaning(
   code: string,
   report?: string,

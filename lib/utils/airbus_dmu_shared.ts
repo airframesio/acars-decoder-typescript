@@ -1,4 +1,5 @@
 import { DecodeResult } from '../DecoderPluginInterface';
+import { dmuTriggerMeaning } from './airbus_dmu_triggers';
 
 /**
  * What a decoded standard A318-A321 report holds, in the shape the shared fixtures
@@ -71,10 +72,8 @@ export function airbusDmuExpected(result: DecodeResult): AirbusDmuExpected {
   set('gross_weight_unit', raw.gross_weight_unit);
   set('cg', raw.center_of_gravity);
   set('dmu_software', raw.dmu_software);
-  const trigger = result.formatted.items.find((i) => i.code === 'CODE');
-  if (trigger && raw.trigger_code) {
-    const meaning = trigger.value.substring(raw.trigger_code.length + 1);
-    if (meaning !== '(not identified)') set('trigger_meaning', meaning);
+  if (raw.trigger_code) {
+    set('trigger_meaning', dmuTriggerMeaning(raw.trigger_code, rep?.[1]));
   }
   out.parameters = (m.parameters ?? []).map(
     (p: {

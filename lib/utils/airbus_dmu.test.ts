@@ -117,6 +117,16 @@ describe('Airbus DMU header lines', () => {
     expect(air!.unread).toEqual(['GW 2800', 'CG 2-4']);
   });
 
+  test('reads signed zeros in CE as zero, not negative zero', () => {
+    // toBe uses Object.is, so -0 fails
+    const z = parseDmuCe('CEN000,N0000,-00,-00,1328,-00,C41046')!;
+    expect(z.tat).toBe(0);
+    expect(z.altitude).toBe(0);
+    expect(z.cas).toBe(0);
+    expect(z.mach).toBe(0);
+    expect(z.cg).toBe(0);
+  });
+
   test('reads not-available values in CE as absent', () => {
     const air = parseDmuCe('CE----,-----,---,---,XXXX,---,XXXXXX');
     expect(air).toEqual({});
