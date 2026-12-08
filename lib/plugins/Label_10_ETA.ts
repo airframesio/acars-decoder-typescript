@@ -6,8 +6,9 @@ import { ResultFormatter } from '../utils/result_formatter';
 // KLM ETA report: a number, day, message time, flight, departure, arrival,
 // ETA day and time, then the arrival again and a number.
 // 'ETA31A22055150KLC1708 ELLXEHAM220602EHAM  30'
+// The flight can end in letters: 'ETA53A08055901KLM82C LKPREHAM...'
 const ETA_REGEX =
-  /^ETA(\d{2})A(0[1-9]|[12]\d|3[01])(\d{6})([A-Z]{3}\d{1,4}) ([A-Z]{4})([A-Z]{4})(0[1-9]|[12]\d|3[01])(\d{4})(.*)$/s;
+  /^ETA(\d{2})A(0[1-9]|[12]\d|3[01])(\d{6})([A-Z]{3}\d{1,4}[A-Z]{0,2}) ([A-Z]{4})([A-Z]{4})(0[1-9]|[12]\d|3[01])(\d{4})(.*)$/s;
 const CLOCK_REGEX = /^([01]\d|2[0-3])[0-5]\d([0-5]\d)?$/;
 
 export class Label_10_ETA extends DecoderPlugin {

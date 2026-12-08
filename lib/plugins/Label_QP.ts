@@ -1,6 +1,7 @@
 import { DateTimeUtils } from '../DateTimeUtils';
 import { DecoderPlugin } from '../DecoderPlugin';
 import { DecodeResult, Message, Options } from '../DecoderPluginInterface';
+import { decodeQSeriesTail } from '../utils/q_series';
 import { ResultFormatter } from '../utils/result_formatter';
 
 export class Label_QP extends DecoderPlugin {
@@ -28,9 +29,11 @@ export class Label_QP extends DecoderPlugin {
     const time = message.text.substring(8, 12);
     if (/^\d{4}$/.test(time)) {
       ResultFormatter.out(decodeResult, DateTimeUtils.convertHHMMSSToTod(time));
-      ResultFormatter.unknown(decodeResult, message.text.substring(12));
-    } else {
+      decodeQSeriesTail(decodeResult, 'QP', message.text.substring(12));
+    } else if (/^(?: {4}|-{4})$/.test(time)) {
       // time not reported (e.g. 'KSEAKORD    0276')
+      decodeQSeriesTail(decodeResult, 'QP', message.text.substring(12));
+    } else {
       ResultFormatter.unknown(decodeResult, message.text.substring(8));
     }
 

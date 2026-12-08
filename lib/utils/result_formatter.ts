@@ -242,6 +242,28 @@ export class ResultFormatter {
     });
   }
 
+  /** The last waypoint passed, as the report names it. */
+  static waypoint(decodeResult: DecodeResult, value: string) {
+    decodeResult.raw.waypoint = value;
+    decodeResult.formatted.items.push({
+      type: 'waypoint',
+      code: 'WYP',
+      label: 'Last Waypoint',
+      value,
+    });
+  }
+
+  /** The next waypoint, as the report names it. */
+  static nextWaypoint(decodeResult: DecodeResult, value: string) {
+    decodeResult.raw.next_waypoint = value;
+    decodeResult.formatted.items.push({
+      type: 'next_waypoint',
+      code: 'NWYP',
+      label: 'Next Waypoint',
+      value,
+    });
+  }
+
   static currentFuel(decodeResult: DecodeResult, value: number) {
     decodeResult.raw.fuel_on_board = value;
     decodeResult.formatted.items.push({

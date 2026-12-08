@@ -8,6 +8,7 @@ import {
 import {
   AfnMessage,
   AtisMessage,
+  AtisReport,
   CLEARANCE_MESSAGE_NAMES,
   Clearance,
   parseAfn,
@@ -186,57 +187,7 @@ export class Arinc622_Text extends DecoderPlugin {
       this.setDecodeLevel(result, true, 'partial');
       return;
     }
-    result.formatted.description = 'D-ATIS';
-    if (atis.airport) {
-      ResultFormatter.raw(
-        result,
-        'atis_airport',
-        'ATIS_ARPT',
-        'ATIS Airport',
-        atis.airport,
-      );
-    }
-    if (atis.type) {
-      ResultFormatter.raw(
-        result,
-        'atis_type',
-        'ATIS_TYPE',
-        'ATIS Type',
-        atis.type,
-      );
-    }
-    if (atis.letter) {
-      ResultFormatter.raw(
-        result,
-        'atis_letter',
-        'ATIS_LTR',
-        'Information',
-        atis.letter,
-      );
-    }
-    if (atis.time) {
-      ResultFormatter.raw(
-        result,
-        'atis_time',
-        'ATIS_TIME',
-        'ATIS Time',
-        `${atis.time}Z`,
-        atis.time,
-      );
-    }
-    if (!atis.available) {
-      ResultFormatter.raw(
-        result,
-        'atis_available',
-        'ATIS_AVAIL',
-        'ATIS Available',
-        'No',
-        false,
-      );
-    }
-    if (atis.text) {
-      ResultFormatter.text(result, atis.text);
-    }
+    formatAtisReport(result, atis);
     this.setDecodeLevel(result, true, 'full');
   }
 
@@ -476,5 +427,64 @@ export class Arinc622_Text extends DecoderPlugin {
       return;
     }
     this.setDecodeLevel(result, true, 'full');
+  }
+}
+
+/**
+ * Adds a D-ATIS report to a result (the TI2 keys: atis_airport, atis_type,
+ * atis_letter, atis_time, atis_available, text). Shared with the AGM and
+ * undelivered uplink plugins.
+ */
+export function formatAtisReport(result: DecodeResult, atis: AtisReport) {
+  result.formatted.description = 'D-ATIS';
+  if (atis.airport) {
+    ResultFormatter.raw(
+      result,
+      'atis_airport',
+      'ATIS_ARPT',
+      'ATIS Airport',
+      atis.airport,
+    );
+  }
+  if (atis.type) {
+    ResultFormatter.raw(
+      result,
+      'atis_type',
+      'ATIS_TYPE',
+      'ATIS Type',
+      atis.type,
+    );
+  }
+  if (atis.letter) {
+    ResultFormatter.raw(
+      result,
+      'atis_letter',
+      'ATIS_LTR',
+      'Information',
+      atis.letter,
+    );
+  }
+  if (atis.time) {
+    ResultFormatter.raw(
+      result,
+      'atis_time',
+      'ATIS_TIME',
+      'ATIS Time',
+      `${atis.time}Z`,
+      atis.time,
+    );
+  }
+  if (!atis.available) {
+    ResultFormatter.raw(
+      result,
+      'atis_available',
+      'ATIS_AVAIL',
+      'ATIS Available',
+      'No',
+      false,
+    );
+  }
+  if (atis.text) {
+    ResultFormatter.text(result, atis.text);
   }
 }
