@@ -25,6 +25,7 @@ import {
   reportLines,
   utcEpoch,
 } from '../utils/maintenance';
+import { parseCcFields, repairSplitCc } from '../utils/acms_cc';
 import { ResultFormatter } from '../utils/result_formatter';
 import { reportItems } from './Label_H1_Maintenance';
 
@@ -163,6 +164,17 @@ export class Label_H1_Airbus_ACMS extends DecoderPlugin {
 
   decode(message: Message, options: Options = {}): DecodeResult {
     const result = this.initResult(message, 'Airbus ACMS Report');
+    const rawText = message.text;
+    // a leading ground-station prefix `/QUKAXBA HFDPWCR.` is transport, not
+    // content: strip it for parsing, keep it visible in `remaining`
+    const stationPrefix = /^\/[A-Z0-9]{5,8} [A-Z0-9]{5,8}\./.exec(rawText)?.[0];
+    if (stationPrefix)
+      message = { ...message, text: rawText.substring(stationPrefix.length) };
+    // a complete report ends with `/` or `:`; otherwise its last part was cut
+    // by the transport block limit
+    const cut = !/[/:]\s*$/.test(message.text);
+    // the last value of a cut message is partial unless the cut fell on a comma
+    const partialLast = cut && !/,\s*$/.test(message.text);
     const a380 = A380_HEADER.exec(message.text);
     if (a380) return this.decodeA380(result, message.text, a380);
     let h: (string | undefined)[] | null = HEADER.exec(message.text);
@@ -230,6 +242,35 @@ export class Label_H1_Airbus_ACMS extends DecoderPlugin {
     if (sublabel) body = body.split(sublabel[0]).join('');
     // Slashed headers may be followed by a line break before the block.
     if (s && h[0] === s[0]) body = body.replace(/^\r?\n/, '');
+    // Some airframes send the registration dash as `/` (`CCEI/DEI,…`): rejoin
+    // the split CC on the segment immediately after the bare prefix, accepted
+    // only when the joined fields validate (strict six-field shape; cut-aware
+    // prefix when the continuation itself was cut)
+    let ccTruncated: string | undefined;
+    let ccMalformed = false;
+    {
+      const parts = body.split('/');
+      const bare = parts.findIndex((p) => /^CC[^,/]*$/.test(p));
+      if (bare >= 0 && bare + 1 < parts.length) {
+        const continuationIsCut =
+          cut && parts.slice(bare + 2).every((p) => p === '');
+        const repair = repairSplitCc(
+          parts[bare],
+          parts[bare + 1],
+          continuationIsCut,
+        );
+        if (repair) {
+          parts.splice(bare, 2, repair.section);
+          body = parts.join('/');
+          ccTruncated = repair.truncatedLastValue;
+        } else {
+          // unrepaired bare CC prefix: malformed when it holds neither a
+          // registration nor a date (e.g. `CCEI` left over from a failed join)
+          const cc = parseCcFields([parts[bare].substring(2)]);
+          ccMalformed = !cc.registration && !cc.date;
+        }
+      }
+    }
     // A few reports repeat the REP block at the start of the body; a bare
     // one gives the report number when the header has none.
     const bareRep = /^REP(\d{3})\//.exec(body);
@@ -253,6 +294,7 @@ export class Label_H1_Airbus_ACMS extends DecoderPlugin {
       if (inner.remaining.text) {
         ResultFormatter.unknown(result, inner.remaining.text, '/');
       }
+      if (stationPrefix) ResultFormatter.unknown(result, stationPrefix, '/');
       // The TB field and the counters stay in remaining, so this is never
       // more than partial.
       this.setDecodeLevel(result, true, 'partial');
@@ -305,6 +347,11 @@ export class Label_H1_Airbus_ACMS extends DecoderPlugin {
     // the message's last part, before header lines are taken out of the body
     const lastPart = body.split('/').pop();
     const header = this.headerBlock(result, body);
+    // a CC block that yields neither a registration nor a date is malformed:
+    // reject the whole report rather than publish fields from an unreadable
+    // flight line
+    if (header?.malformed || ccMalformed)
+      return this.failUnknown(result, rawText, options);
     if (header?.table !== undefined) {
       body = this.readTables(report, body, header.table, title?.[0]);
     }
@@ -315,8 +362,6 @@ export class Label_H1_Airbus_ACMS extends DecoderPlugin {
     body = dmu.body;
     let bodyUnread: string[] = [];
     if (narrowBody && !title && h[6] && /^0\d\d$/.test(h[6])) {
-      // A complete report ends with `/` or `:`; otherwise its last line is cut.
-      const cut = !/[/:]\s*$/.test(message.text);
       // the gross weight shows the mass unit; the REP block's unit code is the fallback
       const units = dmuRepUnits(h[9]);
       if (dmu.unit) units.mass = dmu.unit;
@@ -327,12 +372,34 @@ export class Label_H1_Airbus_ACMS extends DecoderPlugin {
         units,
         cut,
         lastPart,
+        partialLast,
       );
       body = read.body;
       bodyUnread = read.unread;
       if (read.parameters.length) report.parameters = read.parameters;
+      // a cut report is flagged, and the possibly partial last value is kept
+      const truncatedLast = ccTruncated ?? read.truncatedLast;
+      if (cut) {
+        ResultFormatter.raw(
+          result,
+          'report_truncated',
+          'TRUNCATED',
+          'Report Truncated',
+          'yes',
+          true,
+        );
+        if (truncatedLast !== undefined)
+          ResultFormatter.raw(
+            result,
+            'truncated_last_value',
+            'TRUNC',
+            'Last value (possibly cut mid-field)',
+            truncatedLast,
+          );
+      }
     }
     reportItems(result, report);
+    if (stationPrefix) ResultFormatter.unknown(result, stationPrefix, '/');
     ResultFormatter.unknown(result, headerRest, '/');
     if (header?.unread.length) {
       ResultFormatter.unknown(result, header.unread.join(','), '/');
@@ -776,6 +843,14 @@ export class Label_H1_Airbus_ACMS extends DecoderPlugin {
     const f = section.split(',');
     const unread: string[] = [];
     const isC1 = f[0].startsWith('C1');
+    // CC hardening: a CC block that yields neither a registration nor a date
+    // is malformed (the caller rejects the report); a date-like or masked
+    // first field is never emitted as a tail
+    const cc = parseCcFields(
+      f.map((v, i) => (i === 0 ? v.substring(2).replace(/^\./, '') : v)),
+    );
+    if (!isC1 && !cc.registration && !cc.date)
+      return { malformed: true, unread: [] };
     let i = 1;
     let monthName: string | undefined;
     let day: string | undefined;
@@ -812,7 +887,19 @@ export class Label_H1_Airbus_ACMS extends DecoderPlugin {
       // C1 starts other blocks too (C14001,63736 ...).
       return;
     }
-    ResultFormatter.tail(result, f[0].substring(2).replace(/^\./, ''));
+    if (isC1) {
+      ResultFormatter.tail(result, f[0].substring(2).replace(/^\./, ''));
+    } else if (cc.registration) {
+      ResultFormatter.tail(result, cc.registration);
+    } else if (cc.firstField !== undefined) {
+      ResultFormatter.raw(
+        result,
+        'cc_first_field',
+        'CC0',
+        'CC First Field (not a tail)',
+        cc.firstField,
+      );
+    }
     if (monthName && day) this.date(result, monthName, day);
     if (/^\d{6}$/.test(f[i] ?? '')) {
       // A clock-shaped field is consumed even when out of range, so the
@@ -930,10 +1017,12 @@ export class Label_H1_Airbus_ACMS extends DecoderPlugin {
     units: DmuUnits,
     cut: boolean,
     lastPart: string | undefined,
+    partialLast = false,
   ): {
     body: string;
     parameters: MaintenanceParameter[];
     unread: string[];
+    truncatedLast?: string;
   } {
     const parts = body.split('/');
     // body lines: a two-character identifier, then values
@@ -953,6 +1042,7 @@ export class Label_H1_Airbus_ACMS extends DecoderPlugin {
       engine,
       units,
       cut && lastIsEnd,
+      partialLast,
     );
     const done = new Set(at.filter((_, i) => read.read[i]));
     const keep = parts.filter((_, n) => !done.has(n));
@@ -960,6 +1050,7 @@ export class Label_H1_Airbus_ACMS extends DecoderPlugin {
       body: keep.join('/'),
       parameters: read.parameters,
       unread: read.unread,
+      truncatedLast: read.truncatedLast,
     };
   }
 
@@ -991,6 +1082,8 @@ interface HeaderRead {
   section?: string;
   /** Fields of the section that were not read. */
   unread: string[];
+  /** The CC section yields neither a registration nor a date: malformed. */
+  malformed?: boolean;
 }
 
 /** A plausible DDMMYY date. */

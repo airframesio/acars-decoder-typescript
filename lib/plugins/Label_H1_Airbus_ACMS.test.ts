@@ -465,10 +465,13 @@ describe('Label H1 Airbus ACMS report header lines', () => {
     expect(item(result, 'DMUSW')).toBe('F22A04 (CFM LEAP-1A engines)');
     expect(result.raw.gross_weight).toBe(74660);
     expect(result.raw.altitude).toBe(178);
-    // the engine lines are not read here
+    // the engine lines are not read here; the cut final line keeps its
+    // complete value aside and the partial last value is flagged
     expect(result.remaining.text).toBe(
-      'TB000000,85,02,1/EC ESN 59D392/EC AP 06/EC FLAP 0200/EC SLAT 2199/EE59D394,03',
+      'TB000000,85,02,1/EC ESN 59D392/EC AP 06/EC FLAP 0200/EC SLAT 2199/EE ESN 59D394',
     );
+    expect(result.raw.report_truncated).toBe(true);
+    expect(result.raw.truncated_last_value).toBe('03');
   });
 
   test('reads pounds, and a code no table names', () => {
@@ -576,5 +579,66 @@ describe('Label H1 Airbus ACMS report header lines', () => {
     expect(result.raw.arrival_icao).toBe('KLAS');
     expect(result.raw.flight_number).toBe('4402');
     expect(result.raw.message_timestamp).toBeUndefined();
+  });
+
+  test('rejoins a registration dash sent as / (CCEI/DEI,…)', () => {
+    const text =
+      'A04/A32104,1,4/CCEI/DEI,NOV10,072926,EIDW,EDDM,0000/C105,23015,4000,06,0000,0,0000,01,X/CE0175,02945,159,254,7429,282,C63015/';
+    const result = plugin.decode({ label: 'H1', text });
+
+    expect(result.decoded).toBe(true);
+    expect(result.raw.tail).toBe('EI-DEI');
+    expect(result.raw.departure_icao).toBe('EIDW');
+    expect(result.raw.arrival_icao).toBe('EDDM');
+  });
+
+  test('rejects a report whose CC line is malformed', () => {
+    const text =
+      'A04/A32001,1,1/CCB....R,52,000068,A./C171,12345,4000,06,0000,0,0000,01,X/CE0911,00618,271,XXX,XXXX,XXX,C63015/';
+    expect(plugin.decode({ label: 'H1', text }).decoded).toBe(false);
+  });
+
+  test('never emits a date-like CC first field as a tail', () => {
+    const text =
+      'A04/A32004,1,1/CCOCT26,NOV10,072926,EIDW,EDDM,0000/C105,48401,5000,44,0010,0,0100,44,X/CE0911,00618,271,262,7429,282,C63015/';
+    const result = plugin.decode({ label: 'H1', text });
+
+    expect(result.decoded).toBe(true);
+    expect(result.raw.tail).toBeUndefined();
+    expect(result.raw.cc_first_field).toBe('OCT26');
+  });
+
+  test('keeps a ground-station prefix in remaining and the original message', () => {
+    const text =
+      '/QUKAXBA HFDPWCR.A320,072748,1,1,TB000000/REP004,00,00,1/CCG-GATP,OCT25,070403,EGKK,LDDU,0034/C105,85704,4000,45,0010,0,0100,45,X/CE0123,01356,148,244,6550,310,C52088/';
+    const result = plugin.decode({ label: 'H1', text });
+
+    expect(result.decoded).toBe(true);
+    expect(result.raw.tail).toBe('G-GATP');
+    expect(result.remaining.text).toContain('/QUKAXBA HFDPWCR.');
+    expect(result.message.text).toBe(text);
+  });
+
+  test('flags a cut report and keeps the partial last value', () => {
+    // cut inside the final EC line, which has fewer values than its layout:
+    // the complete values are read, the partial last one is flagged
+    const text =
+      'A04/A32104,1,1/CCN922US,OCT22,213558,KTPA,KCLT,1982/C105,68940,4000,11,0010,0,0100,11,X/CE0285,00355,172,262,1655,280,I62024/EC018215,02633,0';
+    const result = plugin.decode({ label: 'H1', text });
+
+    expect(result.decoded).toBe(true);
+    expect(result.raw.report_truncated).toBe(true);
+    expect(result.raw.truncated_last_value).toBe('0');
+    expect(result.decoder.decodeLevel).toBe('partial');
+  });
+
+  test('a cut final line with its layout value count stays unread', () => {
+    const text =
+      'A04/A32104,1,1/CCN922US,OCT22,213558,KTPA,KCLT,1982/C105,68940,4000,11,0010,0,0100,11,X/CE0285,00355,172,262,1655,280,I62024/EC018215,02633,01043,23';
+    const result = plugin.decode({ label: 'H1', text });
+
+    expect(result.decoded).toBe(true);
+    expect(result.raw.report_truncated).toBe(true);
+    expect(result.remaining.text).toContain('EC018215,02633,01043,23');
   });
 });
