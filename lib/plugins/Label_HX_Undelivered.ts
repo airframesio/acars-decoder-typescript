@@ -13,7 +13,7 @@ import { Arinc622_Text } from './Arinc622_Text';
 export class Label_HX_Undelivered extends DecoderPlugin {
   name = 'label-hx-undelivered';
 
-  private inner = new Arinc622_Text();
+  private inner = new Arinc622_Text(this.decoder);
 
   qualifiers() {
     return {
@@ -50,6 +50,13 @@ export class Label_HX_Undelivered extends DecoderPlugin {
       'UNDLV_CODE',
       'Undelivered Code',
       u.code,
+    );
+    ResultFormatter.raw(
+      result,
+      'undelivered_ground_address',
+      'UNDLV_GS',
+      'Reporting Ground Address',
+      u.groundAddress,
     );
     Object.assign(result.raw, inner.raw);
     result.formatted.items.push(...inner.formatted.items);

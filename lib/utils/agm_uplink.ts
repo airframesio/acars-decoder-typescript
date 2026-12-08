@@ -53,6 +53,11 @@ export function parseAgmEnvelope(text: string): AgmEnvelope | undefined {
   return env;
 }
 
+/** A real `ddhhmm`: day 01-31, clock 00:00-23:59. */
+export function isDayTime(ddhhmm: string): boolean {
+  return /^(0[1-9]|[12]\d|3[01])([01]\d|2[0-3])[0-5]\d$/.test(ddhhmm);
+}
+
 function bodyLines(body: string): string[] {
   return body.split(/\r\n|\r|\n/).map((l) => l.replace(/\s+$/, ''));
 }
@@ -131,7 +136,7 @@ export interface Pdc {
   route?: string;
   /** `CLIMB VIA SID TO: 5000`, as sent. */
   climbAltitude?: string;
-  /** FAA filed altitude in hundreds of feet (`370`), as sent. */
+  /** FAA filed altitude in hundreds of feet (`370`, three digits), as sent. */
   filedAltitude?: string;
   /** Departure frequency (MHz). */
   frequency?: string;
@@ -140,6 +145,7 @@ export interface Pdc {
   clearanceFrequency?: string;
   /** FAA: identifier to read back to clearance delivery. */
   identifier?: string;
+  /** An END OF MESSAGE trailer (plain or dashed) was sent. */
   endOfMessage: boolean;
   /** The body, blank lines and dashed trailer removed. */
   text: string;
@@ -155,6 +161,7 @@ const AU_ROUTE_STOP = /^(CLIMB|DEP FREQ|SQUAWK|-|END OF)/;
 const FAA_FLIGHT_LINE = /^([A-Z0-9]{3,8}) ([0-7]{4}) ([A-Z]{4})$/;
 const FAA_EQUIPMENT =
   /^(?:[A-Z]\/)?([A-Z0-9]{2,4})(?:\/[A-Z])? P((?:[01]\d|2[0-3])[0-5]\d)$/;
+const FAA_ALTITUDE = /^\d{3}$/;
 const FAA_ROUTE_STOP =
   /^(EDCT|USE SID|DEPARTURE RUNWAY|DESTINATION|CONTACT|END OF MESSAGE|CLIMB|EXPECT|DEP FREQ|DEPARTURE FREQ)\b/;
 
@@ -168,6 +175,8 @@ export function parsePdc(body: string): Pdc | undefined {
   const lines = trimmedLines(body);
   const trimmed = lines.map((l) => l.trim()).filter((l) => l !== '');
   const text = lines.join('\r\n').replace(/^\s+|\s+$/g, '');
+  // From the body as sent: the dashed trailer is removed from the text.
+  const endOfMessage = /\bEND OF MESSAGE\b/.test(body);
 
   const auAt = trimmed.findIndex((l) => AU_PDC_LINE.test(l));
   if (auAt >= 0) {
@@ -182,7 +191,7 @@ export function parsePdc(body: string): Pdc | undefined {
       aircraftType: f[2],
       departure: f[3],
       departureTime: f[4],
-      endOfMessage: /\bEND OF MESSAGE\b/.test(text),
+      endOfMessage,
       text,
     };
     const c = AU_CLEARED.exec(joined);
@@ -230,7 +239,7 @@ export function parsePdc(body: string): Pdc | undefined {
       flight: f[1],
       squawk: f[2],
       departure: f[3],
-      endOfMessage: /\bEND OF MESSAGE\b/.test(text),
+      endOfMessage,
       text,
     };
     let i = faaAt + 2;
@@ -240,7 +249,7 @@ export function parsePdc(body: string): Pdc | undefined {
       p.departureTime = e[2];
       i++;
     }
-    if (/^\d{2,3}$/.test(trimmed[i] ?? '')) {
+    if (FAA_ALTITUDE.test(trimmed[i] ?? '')) {
       p.filedAltitude = trimmed[i];
       i++;
     }

@@ -17,10 +17,16 @@ All notable changes to this project will be documented in this file.
     squawk and airport on one line, `USE SID`, `DEPARTURE RUNWAY`, `DESTINATION`, read-back
     identifier) give `callsign`, airports, runway, `clearance_via` (SID), `sid_name`,
     `clearance_route`, `clearance_altitude`/`filed_altitude`, `squawk`, `next_frequency`,
-    `departure_time`, `clearance_frequency` and `pdc_identifier`. A PDC without its route or
-    squawk, or a D-ATIS without its END OF ATIS / END OF MESSAGE trailer (cut copy), is partial. Other AGM uplinks are left to the plugins after it.
+    `departure_time`, `clearance_frequency`, `pdc_identifier`, `pdc_issued` (the PDC line's
+    ddhhmm, left out unless it is a real day and clock), three-digit `filed_altitude` and
+    `clearance_end_of_message` (plain or dashed trailer). An Australian PDC without its route or
+    squawk, an FAA layout PDC without its route or without both identifier and END OF MESSAGE,
+    a D-ATIS without its END OF ATIS / END OF MESSAGE trailer (cut copy), or a header whose
+    ddhhmm is not a real clock (no day or time then) is partial. Other AGM uplinks are left to
+    the plugins after it.
   - `Label_HX_Undelivered`: `/BJSATYA.A9 IV2 /BJSATYA.TI2/...` undelivered uplinks decode the
-    original ARINC 622 text application (`undelivered_label`, `undelivered_code`).
+    original ARINC 622 text application (`undelivered_label`, `undelivered_code`,
+    `undelivered_ground_address`).
   - `parseAgmEnvelope` accepts blank lines between the header lines and a space after the time
     (Jetstar sends both).
 - OOOI, door and ops reports on short labels (shared fixtures with xng and event-digger:

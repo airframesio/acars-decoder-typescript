@@ -3,6 +3,7 @@ import { DecodeResult, Message, Options } from '../DecoderPluginInterface';
 import {
   AgmEnvelope,
   Pdc,
+  isDayTime,
   parseAgmAtis,
   parseAgmEnvelope,
   parsePdc,
@@ -38,40 +39,51 @@ export class Label_C1_ATIS_PDC extends DecoderPlugin {
       this.setDecodeLevel(result, false);
       return result;
     }
-    this.envelope(result, env);
+    const clockOk = this.envelope(result, env);
     if (atis) {
       formatAtisReport(result, atis);
       // Jetstar ends with END OF ATIS, Qantas with a dashed END OF MESSAGE;
       // a copy with neither was cut (acarsdec stops at 220 characters).
       const complete = /END OF (ATIS|MESSAGE)\b/.test(env.body);
-      this.setDecodeLevel(result, true, complete ? 'full' : 'partial');
+      this.setDecodeLevel(
+        result,
+        true,
+        complete && clockOk ? 'full' : 'partial',
+      );
       return result;
     }
-    this.pdc(result, pdc!);
+    this.pdc(result, pdc!, clockOk);
     return result;
   }
 
-  private envelope(result: DecodeResult, env: AgmEnvelope) {
+  /** Returns false when the header's ddhhmm is not a real day and clock. */
+  private envelope(result: DecodeResult, env: AgmEnvelope): boolean {
     ResultFormatter.groundAddress(result, env.groundAddress);
-    ResultFormatter.day(result, Number(env.sent.substring(0, 2)));
-    ResultFormatter.timestamp(
-      result,
-      DateTimeUtils.convertHHMMSSToTod(env.sent.substring(2)),
-    );
+    const clockOk = isDayTime(env.sent);
+    if (clockOk) {
+      ResultFormatter.day(result, Number(env.sent.substring(0, 2)));
+      ResultFormatter.timestamp(
+        result,
+        DateTimeUtils.convertHHMMSSToTod(env.sent.substring(2)),
+      );
+    } else {
+      ResultFormatter.unknown(result, env.sent);
+    }
     if (env.registration) ResultFormatter.tail(result, env.registration);
     if (env.flight) ResultFormatter.flightNumber(result, env.flight);
     if (env.msn) {
       ResultFormatter.raw(
         result,
         'message_sequence_number',
-        'MSN',
+        'MSG_SEQ',
         'Message Sequence Number',
         env.msn,
       );
     }
+    return clockOk;
   }
 
-  private pdc(result: DecodeResult, p: Pdc) {
+  private pdc(result: DecodeResult, p: Pdc, clockOk: boolean) {
     result.formatted.description = 'Pre-Departure Clearance';
     ResultFormatter.raw(
       result,
@@ -81,11 +93,11 @@ export class Label_C1_ATIS_PDC extends DecoderPlugin {
       p.format === 'australia' ? 'Airservices Australia' : 'FAA / NAV CANADA',
       p.format,
     );
-    if (p.issued) {
+    if (p.issued && isDayTime(p.issued)) {
       ResultFormatter.raw(
         result,
-        'clearance_time',
-        'CLR_TIME',
+        'pdc_issued',
+        'PDC_ISSUED',
         'Issued',
         `day ${p.issued.substring(0, 2)}, ${p.issued.substring(2, 4)}:${p.issued.substring(4, 6)}Z`,
         p.issued,
@@ -183,12 +195,22 @@ export class Label_C1_ATIS_PDC extends DecoderPlugin {
         p.identifier,
       );
     }
+    ResultFormatter.raw(
+      result,
+      'clearance_end_of_message',
+      'EOM',
+      'End of Message',
+      p.endOfMessage ? 'Present' : 'Missing',
+      p.endOfMessage,
+    );
     ResultFormatter.text(result, p.text);
-    // A clearance without its route or squawk was cut short.
+    // A clearance without its route or squawk was cut short. FAA layout
+    // PDCs end with the read-back identifier and END OF MESSAGE, so a copy
+    // with neither was cut after the route.
     const complete =
       p.format === 'australia'
         ? !!(p.destination && p.route && p.squawk)
-        : !!(p.destination && p.route);
-    this.setDecodeLevel(result, true, complete ? 'full' : 'partial');
+        : !!(p.destination && p.route && (p.identifier || p.endOfMessage));
+    this.setDecodeLevel(result, true, complete && clockOk ? 'full' : 'partial');
   }
 }

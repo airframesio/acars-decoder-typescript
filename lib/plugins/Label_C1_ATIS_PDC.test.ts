@@ -58,7 +58,8 @@ describe('Label C1 D-ATIS and PDC', () => {
     expect(r.formatted.description).toBe('Pre-Departure Clearance');
     expect(r.raw).toMatchObject({
       pdc_format: 'australia',
-      clearance_time: '080515',
+      pdc_issued: '080515',
+      clearance_end_of_message: false,
       callsign: 'QF9968',
       aircraft_type: 'A320',
       departure_icao: 'YPPH',
@@ -110,6 +111,54 @@ describe('Label C1 D-ATIS and PDC', () => {
     expect(r.decoder.decodeLevel).toBe('partial');
   });
 
+  test('a header with a bad clock gives no time and is partial', () => {
+    const f = fx('Qantas PDC on the dash line');
+    const r = decoder.decode({
+      label: 'C1',
+      text: f.text.replace('.SYDAXQF 080557', '.SYDAXQF 082560'),
+    });
+    expect(r.decoder.name).toBe('label-c1-atis-pdc');
+    expect(r.decoder.decodeLevel).toBe('partial');
+    expect(r.raw.day).toBeUndefined();
+    expect(r.raw.timestamp).toBeUndefined();
+    expect(r.remaining.text).toBe('082560');
+  });
+
+  test('a PDC issue time that is not a clock is left out', () => {
+    const f = fx('Qantas PDC on the dash line');
+    const r = decoder.decode({
+      label: 'C1',
+      text: f.text.replace('PDC 080515', 'PDC 089999'),
+    });
+    expect(r.decoder.decodeLevel).toBe('full');
+    expect(r.raw.pdc_issued).toBeUndefined();
+    expect(r.raw.callsign).toBe('QF9968');
+  });
+
+  test('the dashed END OF MESSAGE trailer is flagged', () => {
+    const r = decode(fx('Qantas PDC behind ACTUAL'));
+    expect(r.raw.clearance_end_of_message).toBe(true);
+    expect(r.raw.pdc_issued).toBe('080533');
+    expect(r.raw.text).not.toMatch(/END OF MESSAGE/);
+  });
+
+  test('an FAA layout PDC cut after DESTINATION is partial', () => {
+    const f = fx('Jazz PDC');
+    const text = f.text.substring(
+      0,
+      f.text.indexOf('DESTINATION CYYC') + 'DESTINATION CYYC'.length,
+    );
+    const r = decoder.decode({ label: 'C1', text });
+    expect(r.decoder.name).toBe('label-c1-atis-pdc');
+    expect(r.raw).toMatchObject({
+      arrival_icao: 'CYYC',
+      clearance_route: 'DAPED PETLI MENBO Q983 NORET IGVEP7',
+      clearance_end_of_message: false,
+    });
+    expect(r.raw.pdc_identifier).toBeUndefined();
+    expect(r.decoder.decodeLevel).toBe('partial');
+  });
+
   test('notices are left to other plugins', () => {
     for (const name of ['JACARS notice', 'IFDS notice']) {
       expect(decode(fx(name)).decoder.name).not.toBe('label-c1-atis-pdc');
@@ -129,6 +178,7 @@ describe('Label HX undelivered uplink', () => {
     expect(r.raw).toMatchObject({
       undelivered_label: 'A9',
       undelivered_code: 'IV2',
+      undelivered_ground_address: 'BJSATYA',
       ground_address: 'BJSATYA',
       atis_airport: 'ZSSS',
       atis_type: 'arrival',

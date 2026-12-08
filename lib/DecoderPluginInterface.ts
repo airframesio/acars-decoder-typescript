@@ -307,8 +307,36 @@ export interface RawFields {
   clearance_altitude?: string;
   clearance_route?: string;
   clearance_reclearance?: string;
-  /** False when an oceanic clearance lacks its END OF MESSAGE trailer. */
+  /**
+   * False when an oceanic clearance lacks its END OF MESSAGE trailer. On a
+   * free-text PDC: whether the trailer was sent (Airservices PDCs are often
+   * complete without one).
+   */
   clearance_end_of_message?: boolean;
+  /** Free-text PDC issue time `ddhhmm` UTC (no month or year). */
+  pdc_issued?: string;
+  /** `australia` (Airservices) or `faa` (FAA / NAV CANADA layout). */
+  pdc_format?: string;
+  /** Read-back identifier of an FAA / NAV CANADA layout PDC. */
+  pdc_identifier?: string;
+  /** SID as spoken (`AVNEX FIVE`) when the designator is sent too. */
+  sid_name?: string;
+  /** PDC off-blocks or proposed departure time `hhmm` UTC. */
+  departure_time?: string;
+  /** FAA filed altitude in hundreds of feet, as sent (`370`). */
+  filed_altitude?: string;
+  /** Expected departure clearance time `hhmm` UTC. */
+  edct?: string;
+  /** Clearance delivery frequency, MHz as sent. */
+  clearance_frequency?: string;
+  /** Type B message sequence number of an AGM uplink (`MA 018I`). */
+  message_sequence_number?: string;
+  /** HX undelivered uplink: the label it was sent on (`A9`). */
+  undelivered_label?: string;
+  /** HX undelivered uplink: the code after the label (`IV2`). */
+  undelivered_code?: string;
+  /** HX undelivered uplink: the ground address of the HX wrapper. */
+  undelivered_ground_address?: string;
   /** North Atlantic track letter or word (raw.track is an angle). */
   nat_track?: string;
   /** Four octal digits. */
