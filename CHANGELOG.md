@@ -80,8 +80,8 @@ All notable changes to this project will be documented in this file.
   is partial.
 - `Label_16_TOD` reads three more layouts: degrees, minutes and seconds (`0127,36018,10880,N
   452934,W 760531`), a comma between latitude and longitude (`152936,...,N 28.363,W
-  82.087`), and a flight and date in front (`PC25ZE/30NOV26 15:32:30,...`; the only label 16
-  layout whose `message_timestamp` is seconds since the epoch, the others are seconds since
+  82.087`), and a flight and date in front (`PC25ZE/30NOV26 15:32:30,...`; the only `Label_16_TOD`
+  layout whose `message_timestamp` is seconds since the epoch, its others are seconds since
   midnight). `Label_H1_StarPOS` accepts a line break after `*POS` and the tenths-of-a-minute
   form (`N38066W086248`).
 
