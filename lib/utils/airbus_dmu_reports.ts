@@ -159,7 +159,8 @@ function scaled(
   units: DmuUnits,
 ): { value: number; unit?: string } | undefined {
   if (!m) return undefined;
-  const n = (m[1] ? -1 : 1) * Number(m[2]);
+  // `N000` is zero, not negative zero
+  const n = (m[1] ? -1 : 1) * Number(m[2]) || 0;
   const value = n / 10 ** (field.decimals ?? 0);
   const unit = units.mass;
   // Fahrenheit cabin temperatures come in tenths from some units and whole degrees from others

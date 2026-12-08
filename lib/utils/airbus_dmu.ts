@@ -121,7 +121,7 @@ const C0 = /^C0([A-Z])([A-Z])([A-Z0-9]{12})$/;
 
 const signed = (v: string) =>
   /^[N-]\d+$/.test(v)
-    ? -Number(v.substring(1))
+    ? -Number(v.substring(1)) || 0
     : /^\d+$/.test(v)
       ? Number(v)
       : NaN;
