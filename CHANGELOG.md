@@ -2,7 +2,7 @@
 
 All notable changes to this project will be documented in this file.
 
-## Unreleased
+## 1.21.0
 
 ### Added
 
@@ -10,39 +10,47 @@ All notable changes to this project will be documented in this file.
   /DM.../DA../DS../WN.../FR...`, sent after landing): every warning and failure of the
   flight, including those that happened out of radio range, as `raw.maintenance` family
   `airbus_pfr` with one `warning`/`failure` fault each (ATA, text, `reported_by`,
-  `flight_phase`, `timestamp`), plus tail, flight and route. A record cut at the end of a
+  `flight_phase` as the number 1-10, `timestamp` in Unix seconds), plus tail, flight and
+  route; `message_timestamp` is Unix seconds too. A record cut at the end of a
   block, an impossible `/DM`, digits after an ATA reference that are not a phase and
   airports that are neither 4-letter ICAO nor 3-letter IATA stay in `remaining`. Records
   may end with CR, LF, CRLF or LFCR. A report whose only record was cut still decodes
   its header (partial). Same rules as microservice-event-digger and xng.
-- `MaintenanceFault.flight_phase` (Airbus FWC phase 1-10, names in `AIRBUS_FLIGHT_PHASES`)
-  and `timestamp`. The fault line shows the phase and the full UTC time.
-- Live Airbus WRN/FLR messages give `raw.flight_phase` (the two digits after the ATA
-  reference, `06`) and a Flight Phase item instead of leaving them in `remaining`. Phase
+- `MaintenanceFault.flight_phase` (Airbus FWC phase 1-10) and `timestamp` (Unix seconds). The
+  fault line shows the phase name and the full UTC time (`ATA 27-00-00 Flight Controls F/CTL in
+  phase 6 (In Flight) at 2026-12-07 22:20:00`); the names come from `AIRBUS_FLIGHT_PHASES` in
+  `utils/maintenance.ts`, which is not exported from the package index.
+- Live Airbus WRN/FLR messages give `raw.flight_phase` (the two characters after the ATA
+  reference as sent, `06`; a string, unlike the fault's number) and a Flight Phase item instead of leaving them in `remaining`. Phase
   names follow the FWC boundaries: 1 Power On, 2 Engine Start / Taxi, 3 Takeoff to 80 kt,
   4 80 kt to Liftoff, 5 Initial Climb (to 1500 ft), 6 In Flight, 7 Below 800 ft,
   8 Landing Roll, 9 Taxi In, 10 Engine Shutdown.
 - D-ATIS and pre-departure clearances sent as free text (shared fixtures with xng and event-digger:
   `lib/utils/testdata/agm-uplink-fixtures.json`, `utils/agm_uplink.ts`):
   - `Label_C1_ATIS_PDC`: label C1 uplinks behind a Type B `AGM` header (`.SYDAXQF 080557` /
-    `AGM` / `AN VH-ABC/FI QF1234/MA 018I`; ground address, day, time, tail, flight and
-    `message_sequence_number`). Jetstar `.ATISAXS` and Qantas `-  ATIS` bodies decode as D-ATIS
+    `AGM` / `AN VH-ABC/FI QF1234/MA 018I`; ground address, `day`, `message_timestamp` as seconds
+    since midnight (the day is separate), tail, flight and `message_sequence_number`). Jetstar `.ATISAXS` and Qantas `-  ATIS` bodies decode as D-ATIS
     with the TI2 keys (`atis_airport`, `atis_type`, `atis_letter`, `atis_time`, `text`).
     Airservices Australia PDCs (`PDC 080515` / `QF1234 A320 YPPH 0600` / `CLEARED TO YANG VIA` /
     `AVNEX FIVE DEP: AVNEX5` / `ROUTE:...`) and FAA / NAV CANADA layout PDCs (Jazz: callsign,
     squawk and airport on one line, `USE SID`, `DEPARTURE RUNWAY`, `DESTINATION`, read-back
     identifier) give `callsign`, airports, runway, `clearance_via` (SID), `sid_name`,
     `clearance_route`, `clearance_altitude`/`filed_altitude`, `squawk`, `next_frequency`,
-    `departure_time`, `clearance_frequency`, `pdc_identifier`, `pdc_issued` (the PDC line's
-    ddhhmm, left out unless it is a real day and clock), three-digit `filed_altitude` and
-    `clearance_end_of_message` (plain or dashed trailer). An Australian PDC without its route or
-    squawk, an FAA layout PDC without its route or without both identifier and END OF MESSAGE,
-    a D-ATIS without its END OF ATIS / END OF MESSAGE trailer (cut copy), or a header whose
-    ddhhmm is not a real clock (no day or time then) is partial. Other AGM uplinks are left to
+    `departure_time` (the digits as sent, `0600`, not seconds), `clearance_frequency`,
+    `pdc_identifier`, `pdc_issued` (the PDC line's ddhhmm digits as sent, `080515`),
+    `filed_altitude` (three digits as sent, `370`; formatted `FL370`), `pdc_format` (`australia`
+    or `faa`) and `clearance_end_of_message` (plain or dashed trailer; the dashed one is removed
+    from `text`). A PDC is `full` only when the header ddhhmm is a real day and clock, the PDC
+    line's ddhhmm (if sent) is too, and it has its destination and route plus, in the Australian
+    layout, its squawk, or, in the FAA layout, the read-back identifier or END OF MESSAGE (a copy
+    with neither was cut). An impossible ddhhmm stays in `remaining` (the header one gives no day
+    or time then). A D-ATIS without its END OF ATIS / END OF MESSAGE trailer (cut copy) is
+    partial. Other AGM uplinks are left to
     the plugins after it.
   - `Label_HX_Undelivered`: `/BJSATYA.A9 IV2 /BJSATYA.TI2/...` undelivered uplinks decode the
-    original ARINC 622 text application (`undelivered_label`, `undelivered_code`,
-    `undelivered_ground_address`).
+    original ARINC 622 text application with its own decode level (`undelivered_label`,
+    `undelivered_code`, `undelivered_ground_address` = the station on the wrapper, `/BJSATYA.A9`;
+    `ground_address` is the one inside the original uplink, `/BJSATYA.TI2`).
   - `parseAgmEnvelope` accepts blank lines between the header lines and a space after the time
     (Jetstar sends both).
 - OOOI, door and ops reports on short labels (shared fixtures with xng and event-digger:
@@ -51,20 +59,48 @@ All notable changes to this project will be documented in this file.
     /FN <flight>` header on labels 24, 30, 32, 39, 44, 4J and 4T (day, route, flight). Label 4J
     door reports (`/L1 DOOR OPEN 055912`, coded `0412PO055611 PAX LEFT`) give `door_event`, label
     4T gives the `IN TIME`, label 30 is free text. Label 24/32/39/44 bodies stay in remaining.
+    Door and `IN TIME` clocks are seconds since midnight. The hour and the digit after the
+    airports are never read (`070524 KSEA KLAX7 /FN 1123` leaves `05,7`; a coded door also
+    leaves its P/C/G kind), so these decode `partial`.
   - `Label_11Through14_OOOI`: one-line reports with seconds on labels 23 and 24
     (`INN01YX4410/08080559KLGAKDSM055912 61`), version 02 (`ONN020245/...`) and ANA's station form
-    (`INN01A080557120561RJCC0554...`).
-  - `Label_10_ETA` accepts flights ending in letters (`KLM82C`); new `Label_20_RST` (KLM RST).
+    (`INN01A080557120561RJCC0554...`). The event clock is seconds since midnight (with seconds
+    when six digits are sent). Trailing fields stay unread (`61`, ANA `008208A32N`), so these
+    decode `partial`.
+  - `Label_10_ETA` accepts flights ending in letters (`KLM82C`); new `Label_20_RST` (KLM RST;
+    always `partial`, the two digits before `A` are unread).
   - `Label_Finnair_Slash`: Finnair `/AY1173/OFF01/...` and `/FIN7K/ETA01/...` (labels 11-14, 2D).
-  - `Label_52` ground UTC clock (`2612082055931`, the weekday digit is checked), `Label_2F_PACE`
-    (Finnair position request), `Label_44_PSO` (JetBlue ground message), `Label_4R_AC` (Air Canada
-    `OSAFL`/`OSVFL` status with flight, route and time; `APUOF` gives `apu_stop_time`).
+    `out_time`/`off_time`/`on_time`/`in_time`/`eta_time` are seconds since midnight, the report
+    date is in `year`/`month`/`day` (checked against the calendar). The `2JK0` code and a station
+    other than the arrival stay unread, so these decode `partial`.
+  - `Label_52` ground UTC clock (`2612082055931`: `year` 2026, `month` 12, `day` 8 and
+    `message_timestamp` 21571, seconds since midnight, not Unix time). The weekday digit and the
+    calendar are checked: 31 April or 29 February 2026 leave the message undecoded.
+    `Label_2F_PACE` (Finnair position request; `full` only for exactly `PACEPOSREQ`),
+    `Label_44_PSO` (JetBlue ground message; `080553` is day 8 and 05:53:00 as seconds since
+    midnight), `Label_4R_AC` (Air Canada `OSAFL`/`OSVFL` status with flight, route and time;
+    `0556Z` is 21360 seconds since midnight; `APUOF` gives `apu_stop_time` in the same unit; the
+    `C3` header, fleet number and tail fields stay unread, so `partial`).
 
 ### Changed
 
 - A live Airbus WRN/FLR whose only unread text was the phase is now decoded `full`
-  instead of `partial` (the level follows `remaining`).
-- Airbus WRN/FLR faults no longer repeat the ATA reference in `MaintenanceFault.code`.
+  instead of `partial` (the level follows `remaining`). Phase `99` and the `.1` form's three
+  digits after the ATA reference stay in `remaining`, so those stay `partial`.
+- Post-flight report faults leave `MaintenanceFault.code` unset (`ata` is `27-00-00`), so the
+  fault line does not repeat the ATA reference.
+- Label MA (MIAM): a frame received cut short (the header announces more bytes than arrived) is
+  decoded up to its last `/`, with the cut field and `incomplete` in remaining and the level kept
+  partial; when the message inside does not decode, remaining holds the text as received
+  followed by `/incomplete`. A complete frame whose CRC fails keeps its text in remaining with
+  `/crc failed` and the body is not decoded. The result takes the inner message's description;
+  padding dots are removed from the tail (`..B-LZZ` is `B-LZZ`), and when the envelope and the
+  inner message name the same tail it is shown once (two different tails both stay, `raw.tail`
+  is the inner one). Airbus ACMS A350 reports read the H01 (tail, date and time as Unix seconds,
+  a two-digit year being 20YY), H02 (route, flight, ACMS software) and H03 (report name)
+  blocks, and report 081 gives its route from the `NX,DEPT ARRV` block. A350 reports stay
+  `partial` because the `TB` counters are unread. A tail of dashes is never stored. Shared
+  fixtures with xng and event-digger: `lib/utils/testdata/miam-fixtures.json`.
 
 ## 1.20.0
 
