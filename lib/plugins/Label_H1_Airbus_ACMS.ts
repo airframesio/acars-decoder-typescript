@@ -50,7 +50,7 @@ const HEADER =
  * happen to accept a body (wildcards such as C-Band, ARINC 702 or Loadsheet)
  * are not used: the CC block is read instead.
  */
-const INNER_PLUGINS = new Set(['label-h1-76401']);
+const INNER_PLUGINS = new Set(['label-h1-76401', 'label-h1-wx02']);
 
 /**
  * Bodies of the wrapped form (below) are also read by the maintenance
