@@ -62,7 +62,7 @@ describe('Label_MA', () => {
     expect(decodeResult.raw.sublabel).toBe('DF');
     expect(decodeResult.raw.tail).toBe('ET-BAY');
     // cut short: the header announces more bytes than arrived
-    expect(decodeResult.remaining.text).toBe('A350,000243,1,1,/incomplete');
+    expect(decodeResult.remaining.text).toBe('A350,000243,1,1,T/incomplete');
     expect(decodeResult.formatted.items.length).toBe(3);
   });
 
@@ -205,7 +205,7 @@ describe('Label_MA', () => {
       expect(r.raw.flight_number).toBe('DLH400');
       expect(r.raw.maintenance?.report).toBe('REP002');
       expect(r.remaining.text).toBe(
-        'TB000000,02,04/002,02,04,5000,00931,3,0,080/H03,/incomplete',
+        'TB000000,02,04/002,02,04,5000,00931,3,0,080/H03,S/incomplete',
       );
     });
 

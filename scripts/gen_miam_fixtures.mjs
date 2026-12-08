@@ -99,8 +99,8 @@ function frame({
   let bpad = bdy.pad;
   if (keepBodyChars !== undefined) {
     // Received cut short: the rest of the frame never arrived.
+    // The padding count stays as sent: it describes the whole body.
     bodyText = bodyText.substring(0, keepBodyChars);
-    bpad = 0;
   }
   return {
     text: `T${bpad}${hdr.pad}${hdr.text}|${bodyText}`,
@@ -153,7 +153,7 @@ add(
   // Cut mid-stream: the deflate output up to the cut is still good, but the
   // CRC cannot be checked and the last field may be cut.
   const full = frame({ tail: '.D-AZZZ', msgNum: 38, appId: 'H1DF', text: REP002, deflate: true });
-  const keep = 150;
+  const keep = 152;
   const f = frame({ tail: '.D-AZZZ', msgNum: 38, appId: 'H1DF', text: REP002, deflate: true, keepBodyChars: keep });
   // what inflating the cut stream gives
   const body = f.text.substring(f.text.indexOf('|') + 1);

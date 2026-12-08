@@ -177,6 +177,7 @@ export class MIAMCoreUtils {
         }
 
         let body: Uint8Array | undefined = undefined;
+        let bodyPad = 0;
 
         const rawBody = txt.substring(delimIdx + 1);
         if (rawBody.length > 0) {
@@ -191,9 +192,12 @@ export class MIAMCoreUtils {
               };
             }
             body = decoded;
-            if (body.length >= bpadValue) {
-              body = body.subarray(0, body.length - bpadValue);
-            }
+            // Padding sits at the end of a whole body: a frame cut inside
+            // its last group never got there. Whether a frame cut on a
+            // group boundary is whole is only known from the v1 PDU
+            // length, so the data handler removes the padding.
+            bodyPad =
+              rawBody.replace(/z|\s/g, '').length % 5 === 0 ? bpadValue : 0;
           } else if (bpad === '-') {
             body = textEncoder.encode(rawBody);
           }
@@ -207,7 +211,7 @@ export class MIAMCoreUtils {
         if (isMIAMVersion(version) && isMIAMCorePdu(pduType)) {
           const versionPduHandler =
             this.VersionPduHandlerTable[version][pduType];
-          return versionPduHandler(hdr, body);
+          return versionPduHandler(hdr, body, bodyPad);
         } else {
           return {
             decoded: false,
@@ -367,6 +371,7 @@ export class MIAMCoreUtils {
     crcLen: number,
     hdr: Uint8Array,
     body?: Uint8Array,
+    bodyPad: number = 0,
   ): PduDecodingResult {
     if (hdr.length < minHdrSize) {
       return {
@@ -400,7 +405,8 @@ export class MIAMCoreUtils {
     if (version === MIAMVersion.V1) {
       pduSize = (hdr[1] << 16) | (hdr[2] << 8) | hdr[3];
 
-      const msgSize = hdr.length + (body === undefined ? 0 : body.length);
+      const msgSize =
+        hdr.length + (body === undefined ? 0 : body.length - bodyPad);
       if (pduSize > msgSize) {
         pduIsComplete = false;
         pduErrors.push(
@@ -413,6 +419,9 @@ export class MIAMCoreUtils {
       hdr = hdr.subarray(7);
     } else if (version === MIAMVersion.V2) {
       hdr = hdr.subarray(1);
+    }
+    if (body !== undefined && pduIsComplete && body.length >= bodyPad) {
+      body = body.subarray(0, body.length - bodyPad);
     }
 
     msgNum = (hdr[0] >> 1) & 0x7f;
@@ -612,17 +621,22 @@ export class MIAMCoreUtils {
     MIAMVersion,
     Record<
       MIAMCorePdu,
-      (hdr: Uint8Array, body?: Uint8Array) => PduDecodingResult
+      (hdr: Uint8Array, body?: Uint8Array, bodyPad?: number) => PduDecodingResult
     >
   > = {
     [MIAMVersion.V1]: {
-      [MIAMCorePdu.Data]: (hdr: Uint8Array, body?: Uint8Array) => {
+      [MIAMCorePdu.Data]: (
+        hdr: Uint8Array,
+        body?: Uint8Array,
+        bodyPad?: number,
+      ) => {
         return this.corePduDataHandler(
           MIAMVersion.V1,
           20,
           MIAMCoreV1CRCLength,
           hdr,
           body,
+          bodyPad,
         );
       },
       [MIAMCorePdu.Ack]: (hdr: Uint8Array) => {
@@ -636,13 +650,18 @@ export class MIAMCoreUtils {
       },
     },
     [MIAMVersion.V2]: {
-      [MIAMCorePdu.Data]: (hdr: Uint8Array, body?: Uint8Array) => {
+      [MIAMCorePdu.Data]: (
+        hdr: Uint8Array,
+        body?: Uint8Array,
+        bodyPad?: number,
+      ) => {
         return this.corePduDataHandler(
           MIAMVersion.V2,
           7,
           MIAMCoreV2CRCLength,
           hdr,
           body,
+          bodyPad,
         );
       },
       [MIAMCorePdu.Ack]: () => {
