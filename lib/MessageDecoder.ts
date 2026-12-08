@@ -146,6 +146,14 @@ const pluginClasses = [
   Plugins.Label_QR,
   Plugins.Label_QS,
   Plugins.Label_RA_Gate,
+  Plugins.Label_20_RST,
+  Plugins.Label_Finnair_Slash,
+  Plugins.Label_52,
+  Plugins.Label_2F_PACE,
+  Plugins.Label_44_PSO,
+  Plugins.Label_4R_AC,
+  // No preamble: after the labelled plugins on 24, 30, 32, 39, 44, 4J, 4T.
+  Plugins.Label_Delta_Header,
   // Last on the gate labels (40, 41, 42, C1, 21, 3T, 5Z, 25, 3M, 3E, HX, 32,
   // 33, 48): richer plugins first.
   Plugins.Label_B3_PDC,
