@@ -1423,8 +1423,12 @@ function processSouthwestPosition(decodeResult: DecodeResult, data: string[]) {
   if (eta) {
     ResultFormatter.eta(decodeResult, DateTimeUtils.convertHHMMSSToTod(eta[0]));
   }
-  if (data[19] !== '' && data[19] !== undefined) {
-    destinationDistance(decodeResult, data[19]);
+  if (
+    data[19] !== '' &&
+    data[19] !== undefined &&
+    !destinationDistance(decodeResult, data[19])
+  ) {
+    unknown.push(data[19]);
   }
   if (data[20] !== '' && !reportStimulus(decodeResult, data[20])) {
     unknown.push(data[20]);
