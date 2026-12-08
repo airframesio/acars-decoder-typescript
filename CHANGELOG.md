@@ -41,6 +41,17 @@ All notable changes to this project will be documented in this file.
   in `remaining` (`V1 ECW1 03D04`). Values named from the matching field of the other engine
   type, or on a line laid out like an earlier one, are marked `tentative`. Standard reports are
   named by title (`Engine Take-Off Report`).
+- Shared files for the standard A318-A321 reports, so xng and microservice-event-digger read
+  them the same way: `lib/utils/testdata/airbus-dmu-layouts.json` (field table, report layouts,
+  phases, engines and trigger codes, as in `airbus_dmu_layouts.ts`, `airbus_dmu.ts` and
+  `airbus_dmu_triggers.ts`) and `airbus-dmu-fixtures.json` (19 received reports <01>, <02>,
+  <04>, <07>, <09>, <10>, <13>, <15> and <19>, tails and flight numbers replaced, with what
+  this decoder reads in them). `scripts/gen_airbus_dmu_shared.ts` writes both; a test checks
+  they match.
+
+### Fixed
+
+- Airbus DMU values sent as `N000` or `-000` read as 0, not -0.
 
 ## 1.21.0
 
