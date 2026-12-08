@@ -326,6 +326,16 @@ export interface RawFields {
   /** 24-bit ICAO aircraft address, six upper case hex digits. */
   icao_hex?: string;
 
+  // OUT/OFF/ON/IN reports on QP/QQ/QR/QS (utils/q_series.ts); times are seconds of the day
+  door_closed_time?: number;
+  door_open_time?: number;
+  /** Parking brake released (QP) or set (QS). */
+  parking_brake_time?: number;
+  cargo_door_closed_time?: number;
+  cargo_door_open_time?: number;
+  /** Cumulative APU running time in minutes (American `/APH`). */
+  apu_minutes?: number;
+
   // Airbus A318-A321 DMU header lines (C0, C1, CE), Label_H1_Airbus_ACMS and Label_H1_A02
   /** C1 report counter and the number of the previous report; absent when the unit sends `00000`. */
   report_counter?: { counter: number; previous_report: string };
