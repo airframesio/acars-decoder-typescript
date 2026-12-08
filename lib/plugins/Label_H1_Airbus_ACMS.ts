@@ -65,9 +65,26 @@ const WRAPPED_INNER_PLUGINS = new Set([
 //   239025602001010156059\r\nR39/A33039,1,1\r\n239N820NW386 ...
 //   001014800301010734166\r\nR01/A33001,1,1\r\nC1,F-UJCS ,26NOV30,...
 // `A33` is the A330 and the report number is repeated. The digit line is
-// not decoded (kept in remaining).
-const WRAPPED =
-  /^(?:#[A-Z]{3})?(\d{12,30})\r?\n(?:\r?\n)?R(\d\d)\/(A3\d)(\d{3}),(\d),(\d)[ \t]*\r?\n/;
+// not decoded (kept in remaining). Qantas, Lufthansa and China Eastern send
+// the same reports without the digit line (`R86/A33086,1,1`).
+// Lines may end CR LF, LF CR, LF or a bare CR (as reportLines splits them).
+const NL = '(?:\\r\\n|\\n\\r|\\n|\\r)';
+const WRAPPED = new RegExp(
+  `^(?:#[A-Z]{3})?(?:(\\d{12,30})${NL}(?:${NL})?)?R(\\d\\d)\\/(A3\\d)(\\d{3}),(\\d),(\\d)[ \\t]*${NL}`,
+);
+
+// Qantas A330 APU usage report (R86) as a table:
+//   ACID    FLT NO   TIME     DATE    FROM TO   FLT CNT SW VER
+//   .VH-XQA QFA99    05:59:09 26DEC08 YMML WSSS 290     C00010
+//   TAT   ASN   ACYC  APU USAGE
+//   20.8  1234  16000 22042:43:55
+// DATE is YYMMMDD. ASN is the APU serial, ACYC its cycles and APU USAGE its
+// hours:minutes:seconds since new (about 1.35 hours a cycle). FLT CNT and
+// SW VER are not read.
+const QANTAS_APU_IDENT =
+  /ACID\s+FLT NO\s+TIME\s+DATE\s+FROM\s+TO\s+FLT CNT\s+SW VER\s+\.?([A-Z0-9-]{3,8})\s+([A-Z0-9]{2,8})\s+(\d\d):(\d\d):(\d\d)\s+(\d\d)([A-Z]{3})(\d\d)\s+([A-Z]{4})\s+([A-Z]{4})\s+(\d+)\s+(\S+)/;
+const QANTAS_APU_VALUES =
+  /TAT\s+ASN\s+ACYC\s+APU USAGE\s+(-?\d+(?:\.\d+)?)\s+([A-Z0-9]+)\s+(\d+)(?:\s+(\d+):(\d\d):(\d\d))?/;
 
 // Slashed form (American, United, Delta, JetBlue, Aer Lingus):
 //   A01/A32001,1,1/CCN112US,NOV30,231533,KSAT,KPHX,2252/C106,...
@@ -124,6 +141,11 @@ export class Label_H1_Airbus_ACMS extends DecoderPlugin {
         ...Array.from(
           { length: 100 },
           (_, i) => `A${String(i).padStart(2, '0')}/`,
+        ),
+        // wrapped A330 reports sent without their digit line
+        ...Array.from(
+          { length: 100 },
+          (_, i) => `R${String(i).padStart(2, '0')}/A3`,
         ),
       ],
     };
@@ -239,6 +261,16 @@ export class Label_H1_Airbus_ACMS extends DecoderPlugin {
       report.name = `Airbus ACMS Report ${h[6]}`;
     } else {
       report.name = `Airbus ACMS Report (part ${h[3]} of ${h[4]})`;
+    }
+
+    const qantas = this.qantasApu(result, report, body);
+    if (qantas !== undefined) {
+      body = qantas;
+      reportItems(result, report);
+      ResultFormatter.unknown(result, headerRest, '/');
+      if (body) ResultFormatter.unknown(result, body, '/');
+      this.setDecodeLevel(result, true, 'partial');
+      return result;
     }
 
     const header = this.headerBlock(result, body);
@@ -432,6 +464,50 @@ export class Label_H1_Airbus_ACMS extends DecoderPlugin {
   }
 
   /**
+   * Reads the Qantas APU usage table (QANTAS_APU_IDENT); returns the body
+   * without what was read, or undefined when the table is not there.
+   */
+  private qantasApu(
+    result: DecodeResult,
+    report: MaintenanceReport,
+    body: string,
+  ): string | undefined {
+    const id = QANTAS_APU_IDENT.exec(body);
+    if (!id) return undefined;
+    report.name = 'APU Usage Report';
+    ResultFormatter.tail(result, id[1]);
+    ResultFormatter.flightNumber(result, id[2]);
+    const ts = utcEpoch(
+      2000 + Number(id[6]),
+      monthNumber(id[7]),
+      Number(id[8]),
+      Number(id[3]),
+      Number(id[4]),
+      Number(id[5]),
+    );
+    const unread: string[] = [];
+    if (!isNaN(ts)) ResultFormatter.timestamp(result, ts);
+    else unread.push(`${id[6]}${id[7]}${id[8]} ${id[3]}:${id[4]}:${id[5]}`);
+    ResultFormatter.departureAirport(result, id[9]);
+    ResultFormatter.arrivalAirport(result, id[10]);
+    unread.push(id[11], id[12]);
+    let rest = body.replace(/^\s*APU USAGE\s*/, '');
+    rest = rest.replace(id[0], '');
+    const v = QANTAS_APU_VALUES.exec(rest);
+    if (v) {
+      report.apu = { serial: v[2], cycles: Number(v[3]) };
+      if (v[4] !== undefined) {
+        report.apu.hours = Number(v[4]);
+        // hours only: the minutes and seconds stay readable as sent.
+        unread.push(`${v[4]}:${v[5]}:${v[6]}`);
+      }
+      report.parameters = [{ name: 'TAT', value: Number(v[1]), unit: 'C' }];
+      rest = rest.replace(v[0], '');
+    }
+    return [...unread, rest.trim()].filter((x) => x).join('/');
+  }
+
+  /**
    * The CC (or C1) block: tail, then the date (MMMDD), time (HHMMSS),
    * departure, arrival and flight number, each of which may be blank or
    * missing.
@@ -510,7 +586,7 @@ export class Label_H1_Airbus_ACMS extends DecoderPlugin {
     // Wrapped A330 reports send it comma separated with a full date:
     //   C1,F-UJCS ,26NOV30,15.34.24,EHEH,EHEH,FAF4135   ,7000,379
     const comma =
-      /^C1,([A-Z0-9-]{2,8}) *,(\d\d)([A-Z]{3})(\d\d),(\d\d)\.(\d\d)\.(\d\d),([A-Z]{4})?,([A-Z]{4})?,([A-Z0-9]*) *,/m.exec(
+      /^C1,\.?([A-Z0-9-]{2,8}) *,(\d\d)([A-Z]{3})(\d\d),(\d\d)\.(\d\d)\.(\d\d),([A-Z]{4})?,([A-Z]{4})?,([A-Z0-9]*) *,/m.exec(
         body,
       );
     if (comma && !isNaN(monthNumber(comma[3]))) {
