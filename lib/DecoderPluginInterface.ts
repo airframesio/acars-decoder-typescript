@@ -335,6 +335,8 @@ export interface RawFields {
   cargo_door_open_time?: number;
   /** Cumulative APU running time in minutes (American `/APH`). */
   apu_minutes?: number;
+  /** APU switched off, seconds since midnight UTC (Air Canada 4R APUOF) */
+  apu_stop_time?: number;
 
   // Airbus A318-A321 DMU header lines (C0, C1, CE), Label_H1_Airbus_ACMS and Label_H1_A02
   /** C1 report counter and the number of the previous report; absent when the unit sends `00000`. */

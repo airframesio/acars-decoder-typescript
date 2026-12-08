@@ -14,8 +14,17 @@ describe('Labels 11-14 OOOI reports', () => {
     expect(plugin.decode).toBeDefined();
     expect(plugin.name).toBe('label-11-14-oooi');
     expect(plugin.qualifiers()).toEqual({
-      labels: ['11', '12', '13', '14'],
-      preambles: ['OUT01', 'OFF01', 'ONN01', 'INN01'],
+      labels: ['11', '12', '13', '14', '23', '24'],
+      preambles: [
+        'OUT01',
+        'OFF01',
+        'ONN01',
+        'INN01',
+        'OUT02',
+        'OFF02',
+        'ONN02',
+        'INN02',
+      ],
     });
   });
 
