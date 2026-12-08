@@ -27,7 +27,7 @@ describe('Label H1 (messages)', () => {
     const decodeResult = plugin.decode(message);
 
     expect(decodeResult.decoded).toBe(true);
-    expect(decodeResult.decoder.decodeLevel).toBe('partial');
+    expect(decodeResult.decoder.decodeLevel).toBe('full');
     expect(decodeResult.raw.flight_number).toBe('KLM296');
     expect(decodeResult.raw.position.latitude).toBeCloseTo(39.183, 3);
     expect(decodeResult.raw.position.longitude).toBeCloseTo(-76.0, 3);
@@ -37,7 +37,7 @@ describe('Label H1 (messages)', () => {
     expect(decodeResult.raw.mach).toBe(0.69);
     expect(decodeResult.formatted.description).toBe('Position Report');
     expect(decodeResult.formatted.items.length).toBe(6);
-    expect(decodeResult.remaining.text).toBe('RMK');
+    expect(decodeResult.remaining.text).toBeUndefined();
   });
 
   test('does not match if text does not start with (', () => {

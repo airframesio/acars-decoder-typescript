@@ -14,7 +14,7 @@ describe('Label 32 CSV position report', () => {
   test('matches qualifiers', () => {
     expect(plugin.name).toBe('label-32-csv-pos');
     expect(plugin.qualifiers()).toEqual({
-      labels: ['32', '17'],
+      labels: ['32', '17', '12'],
       preambles: ['P,'],
     });
   });
