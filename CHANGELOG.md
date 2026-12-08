@@ -4,6 +4,19 @@ All notable changes to this project will be documented in this file.
 
 ## Unreleased
 
+### Added
+
+- `Label_H1_Maintenance` decodes the Airbus post-flight report (`MPF/ /AN.<tail>/FI<flight>
+  /DM.../DA../DS../WN.../FR...`, sent after landing): every warning and failure of the
+  flight, including those that happened out of radio range, as `raw.maintenance` family
+  `airbus_pfr` with one `warning`/`failure` fault each (ATA, text, `reported_by`,
+  `flight_phase`, `timestamp`), plus tail, flight and route. A record cut at the end of a
+  block stays in `remaining`. Same rules as microservice-event-digger and xng.
+- `MaintenanceFault.flight_phase` (Airbus CFDS phase 1-10) and `timestamp`.
+- Live Airbus WRN/FLR messages give `raw.flight_phase` (the two digits after the ATA
+  reference, `06`) and a Flight Phase item (Cruise, Engine Start...) instead of leaving
+  them in `remaining`.
+
 ## 1.19.0
 
 ### Added

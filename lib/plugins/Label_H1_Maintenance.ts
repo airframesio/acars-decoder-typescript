@@ -7,6 +7,7 @@ import {
   MaintenanceReport,
   faultSummary,
   monthNumber,
+  parseAirbusPostFlight,
   parseAcmfSnapshot,
   parseApm,
   parseBoeingAcms,
@@ -66,6 +67,7 @@ export class Label_H1_Maintenance extends DecoderPlugin {
         'CRZN',
         'SB01',
         '- #EI',
+        'MPF',
         // Delta 239 reports, Southwest engine snapshots (8X201, 7X773) and
         // CRJ MDC pages numbered `2-115`.
         ...'0123456789'.split(''),
@@ -94,12 +96,30 @@ export class Label_H1_Maintenance extends DecoderPlugin {
       this.boeingAhm(result, text) ||
       this.cruiseReport(result, text) ||
       this.sb01(result, text) ||
-      this.eiCommand(result, text);
+      this.eiCommand(result, text) ||
+      this.postFlight(result, text);
     if (!decoded) {
       return this.failUnknown(result, text, options);
     }
     this.setDecodeLevel(result, true);
     return result;
+  }
+
+  /** Airbus post-flight report (MPF): every warning and failure of the flight. */
+  private postFlight(result: DecodeResult, text: string): boolean {
+    if (!text.startsWith('MPF')) return false;
+    const pfr = parseAirbusPostFlight(text);
+    if (!pfr) return false;
+    result.formatted.description = 'Post Flight Report';
+    if (pfr.tail) ResultFormatter.tail(result, pfr.tail.replace(/^\./, ''));
+    if (pfr.flight) ResultFormatter.flightNumber(result, pfr.flight);
+    if (pfr.departure) ResultFormatter.departureAirport(result, pfr.departure);
+    if (pfr.arrival) ResultFormatter.arrivalAirport(result, pfr.arrival);
+    if (!isNaN(pfr.start)) ResultFormatter.timestamp(result, pfr.start);
+    reportItems(result, pfr.report);
+    if (pfr.unparsed.length)
+      ResultFormatter.unknownArr(result, pfr.unparsed, '/');
+    return true;
   }
 
   private mdc(result: DecodeResult, text: string): boolean {
@@ -676,6 +696,13 @@ function dayAndTime(
   }
 }
 
+const FAULT_ITEMS: Record<string, [string, string]> = {
+  fde: ['FDE', 'Flight Deck Effect'],
+  message: ['MSG', 'Maintenance Message'],
+  warning: ['WRN', 'Warning'],
+  failure: ['FLR', 'Failure'],
+};
+
 export function reportItems(result: DecodeResult, report: MaintenanceReport) {
   ResultFormatter.raw(
     result,
@@ -688,18 +715,8 @@ export function reportItems(result: DecodeResult, report: MaintenanceReport) {
   for (const fault of report.faults ?? []) {
     result.formatted.items.push({
       type: 'fault',
-      code:
-        fault.kind === 'fde'
-          ? 'FDE'
-          : fault.kind === 'message'
-            ? 'MSG'
-            : 'FAULT',
-      label:
-        fault.kind === 'fde'
-          ? 'Flight Deck Effect'
-          : fault.kind === 'message'
-            ? 'Maintenance Message'
-            : 'Fault',
+      code: FAULT_ITEMS[fault.kind]?.[0] ?? 'FAULT',
+      label: FAULT_ITEMS[fault.kind]?.[1] ?? 'Fault',
       value: faultSummary(fault),
     });
   }

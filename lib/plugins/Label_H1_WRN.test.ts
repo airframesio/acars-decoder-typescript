@@ -32,14 +32,14 @@ describe('Label H1 WRN', () => {
     expect(decodeResult.formatted.description).toBe('Warning Message');
     expect(decodeResult.message).toBe(message);
     expect(decodeResult.raw.message_timestamp).toBe(1709513880);
-    expect(decodeResult.formatted.items.length).toBe(2);
+    expect(decodeResult.formatted.items.length).toBe(3);
     expect(decodeResult.formatted.items[0].type).toBe('warning');
     expect(decodeResult.formatted.items[0].code).toBe('WRN');
     expect(decodeResult.formatted.items[0].label).toBe('Warning Message');
     expect(decodeResult.formatted.items[0].value).toBe(
       'FUEL L TK PUMP 1 2 LO PR ',
     );
-    expect(decodeResult.remaining.text).toBe('06');
+    expect(decodeResult.remaining.text).toBeUndefined();
   });
 
   test('decodes Label H1 Preamble WRN NAV', () => {
@@ -54,14 +54,14 @@ describe('Label H1 WRN', () => {
     expect(decodeResult.formatted.description).toBe('Warning Message');
     expect(decodeResult.message).toBe(message);
     expect(decodeResult.raw.message_timestamp).toBe(1709483100);
-    expect(decodeResult.formatted.items.length).toBe(2);
+    expect(decodeResult.formatted.items.length).toBe(3);
     expect(decodeResult.formatted.items[0].type).toBe('warning');
     expect(decodeResult.formatted.items[0].code).toBe('WRN');
     expect(decodeResult.formatted.items[0].label).toBe('Warning Message');
     expect(decodeResult.formatted.items[0].value).toBe(
       'NAV ADS-B RPTG 1 FAULT ',
     );
-    expect(decodeResult.remaining.text).toBe('PNRC12860AA07/06');
+    expect(decodeResult.remaining.text).toBe('PNRC12860AA07');
   });
 
   test('decodes Label H1 Preamble WRN F/CTL', () => {
@@ -76,12 +76,12 @@ describe('Label H1 WRN', () => {
     expect(decodeResult.formatted.description).toBe('Warning Message');
     expect(decodeResult.message).toBe(message);
     expect(decodeResult.raw.message_timestamp).toBe(1709503500);
-    expect(decodeResult.formatted.items.length).toBe(2);
+    expect(decodeResult.formatted.items.length).toBe(3);
     expect(decodeResult.formatted.items[0].type).toBe('warning');
     expect(decodeResult.formatted.items[0].code).toBe('WRN');
     expect(decodeResult.formatted.items[0].label).toBe('Warning Message');
     expect(decodeResult.formatted.items[0].value).toBe('F/CTL ELAC 1 FAULT ');
-    expect(decodeResult.remaining.text).toBe('PNRC12860AA07/02');
+    expect(decodeResult.remaining.text).toBe('PNRC12860AA07');
   });
 
   test('decodes Label H1 Preamble WRN ENG', () => {
@@ -95,12 +95,12 @@ describe('Label H1 WRN', () => {
     expect(decodeResult.formatted.description).toBe('Warning Message');
     expect(decodeResult.message).toBe(message);
     expect(decodeResult.raw.message_timestamp).toBe(1709485080);
-    expect(decodeResult.formatted.items.length).toBe(2);
+    expect(decodeResult.formatted.items.length).toBe(3);
     expect(decodeResult.formatted.items[0].type).toBe('warning');
     expect(decodeResult.formatted.items[0].code).toBe('WRN');
     expect(decodeResult.formatted.items[0].label).toBe('Warning Message');
     expect(decodeResult.formatted.items[0].value).toBe('ENG 1 A.ICE ');
-    expect(decodeResult.remaining.text).toBe('PNRC12860AA07/06');
+    expect(decodeResult.remaining.text).toBe('PNRC12860AA07');
   });
 
   test('decodes Label H1 Preamble #CFBWRN', () => {
@@ -114,12 +114,12 @@ describe('Label H1 WRN', () => {
     expect(decodeResult.formatted.description).toBe('Warning Message');
     expect(decodeResult.message).toBe(message);
     expect(decodeResult.raw.message_timestamp).toBe(1709467440);
-    expect(decodeResult.formatted.items.length).toBe(2);
+    expect(decodeResult.formatted.items.length).toBe(3);
     expect(decodeResult.formatted.items[0].type).toBe('warning');
     expect(decodeResult.formatted.items[0].code).toBe('WRN');
     expect(decodeResult.formatted.items[0].label).toBe('Warning Message');
     expect(decodeResult.formatted.items[0].value).toBe('NAV GPS1 FAULT ');
-    expect(decodeResult.remaining.text).toBe('06');
+    expect(decodeResult.remaining.text).toBeUndefined();
   });
 
   test('decodes Label H1 Preamble WRN invalid', () => {
@@ -148,7 +148,7 @@ describe('Label H1 WRN', () => {
       value: '29-00-00 (Hydraulic Power)',
     });
     expect(decodeResult.raw.message_timestamp).toBe(1796083560);
-    expect(decodeResult.remaining.text).toBe('06');
+    expect(decodeResult.remaining.text).toBeUndefined();
   });
 
   test('decodes the .1 form without seconds', () => {
@@ -182,6 +182,6 @@ describe('Label H1 WRN', () => {
     expect(decodeResult.decoded).toBe(true);
     expect(decodeResult.raw.message_timestamp).toBeUndefined();
     expect(decodeResult.raw.ata).toBe('29-00-00');
-    expect(decodeResult.remaining.text).toBe('261131/06');
+    expect(decodeResult.remaining.text).toBe('261131');
   });
 });

@@ -37,6 +37,14 @@ export interface MaintenanceFault {
   time?: string;
   /** Date of the fault as sent. */
   date?: string;
+  /**
+   * Airbus CFDS flight phase the fault happened in (1 power on, 2 engine
+   * start, 3 takeoff roll, 4 takeoff, 5 climb, 6 cruise, 7 descent,
+   * 8 approach, 9 landing roll, 10 engine shutdown).
+   */
+  flight_phase?: number;
+  /** Seconds since the epoch (UTC) of the fault, when the record has a full date. */
+  timestamp?: number;
 }
 
 /** A measured value from a report body (engine trend, system parameters). */
@@ -68,7 +76,8 @@ export type MaintenanceFamily =
   | 'engine_report'
   | 'boeing_ahm'
   | 'cruise_report'
-  | 'acms_snapshot';
+  | 'acms_snapshot'
+  | 'airbus_pfr';
 
 export interface MaintenanceReport {
   family: MaintenanceFamily;
@@ -1541,7 +1550,124 @@ export function parseAirbusFault(record: string): {
       .filter((v) => v !== '');
     if (ids.length > 0) fault.reported_by = ids;
   }
+  // The two digits after the ATA reference are the CFDS flight phase.
+  const phase = Number(rest);
+  if (rest.length === 2 && phase >= 1 && phase <= 10) {
+    fault.flight_phase = phase;
+    return { kind, date, clock, fault, unparsed: [] };
+  }
   return { kind, date, clock, fault, unparsed: [rest] };
+}
+
+// ---------------------------------------------------------------------------
+// Airbus post-flight report (CFDS PFR, H1 MPF):
+//   MPF/               /AN.N562UW/FIAAL792D   /DM261207204900/DAKSEA/DSKPHL
+//   /WN26120722200027000006F/CTL\r,26120722210030310006ANTI ICE STBY PITOT\r
+//   /FR26120720490028460002FUEL LEVEL SENSINGFLSCU2 9QJ\r/IDFUEL\r
+// Sent after landing: every warning (WN; the following ones of the list
+// after a comma) and failure (FR, each with the reporting systems after
+// /ID) of the flight, in the record layout of the live WRN/FLR messages.
+// /AN is the registration, /FI the flight, /DM the report start
+// (YYMMDDHHMMSS), /DA and /DS the departure and destination. Texts contain
+// slashes and commas (L/G SHOCK ABSORBER FAULT, MASTER LEVER, HMU ENG1B), so
+// records are found by their 20-digit heads, not by splitting. Long reports
+// span several blocks; a record cut at the end of a block is left out.
+// Same rules as microservice-event-digger pkg/maintenance/post_flight.go and
+// xng crates/xng-acars/src/maintenance.rs.
+// ---------------------------------------------------------------------------
+
+export interface AirbusPostFlight {
+  tail: string;
+  flight: string;
+  departure: string;
+  arrival: string;
+  /** Report start, seconds since the epoch (UTC); NaN when impossible. */
+  start: number;
+  report: MaintenanceReport;
+  /** Text of a record cut at the end of the message, unread. */
+  unparsed: string[];
+}
+
+const PFR_HEADER =
+  /^MPF\/\s*\/AN\.?([A-Z0-9-]*)\s*\/FI([A-Z0-9]*)\s*\/DM(\d\d)(\d\d)(\d\d)(\d\d)(\d\d)(\d\d)\/DA([A-Z0-9]{0,4})\s*\/DS([A-Z0-9]{0,4})\s*\//;
+const PFR_RECORD = /(\/WN|\/FR|,)(\d{10}(?:\d{2}| {2})\d{8})/g;
+/** The start of a record cut at the end of a block. */
+const PFR_CUT_HEAD = /(?:\/W|\/WN|\/F|\/FR|,|\/)[\d ]*$/;
+/** The longest text one ACARS block carries. */
+const SINGLE_BLOCK = 220;
+
+export function parseAirbusPostFlight(text: string): AirbusPostFlight | null {
+  const h = PFR_HEADER.exec(text);
+  if (!h) return null;
+  const n = (i: number) => Number(h[i]);
+  const body = text.substring(h[0].length - 1);
+  const hasCR = text.includes('\r');
+  const heads = [...body.matchAll(PFR_RECORD)];
+  const faults: MaintenanceFault[] = [];
+  const unparsed: string[] = [];
+  let kind = '';
+  for (let i = 0; i < heads.length; i++) {
+    const head = heads[i];
+    const at = head.index!;
+    if (head[1] === '/WN') kind = 'WN';
+    else if (head[1] === '/FR') kind = 'FR';
+    if (kind === '') continue;
+    let end = i + 1 < heads.length ? heads[i + 1].index! : body.length;
+    if (i + 1 === heads.length) {
+      let seg = body.substring(at);
+      if (hasCR) {
+        // Drop the start of a record the block cut off.
+        const cut = PFR_CUT_HEAD.exec(seg);
+        if (cut && cut.index > 0 && seg[cut.index - 1] === '\r') {
+          seg = seg.substring(0, cut.index);
+          end = at + cut.index;
+          unparsed.push(body.substring(end).trim());
+        }
+      }
+      const complete = hasCR
+        ? /\r$/.test(seg.replace(/[ \n]+$/, ''))
+        : text.length > SINGLE_BLOCK;
+      if (!complete) {
+        // The report was cut (one block of a longer report).
+        unparsed.push(seg.trim());
+        break;
+      }
+    }
+    const record = kind + body.substring(at + head[1].length, end);
+    const parsed = parseAirbusFault(record);
+    if (!parsed) {
+      unparsed.push(record.trim());
+      continue;
+    }
+    const fault = parsed.fault;
+    fault.date = parsed.date;
+    fault.time = parsed.clock;
+    const ts = utcEpoch(
+      Number(parsed.date.substring(0, 2)),
+      Number(parsed.date.substring(2, 4)),
+      Number(parsed.date.substring(4, 6)),
+      Number(parsed.clock.substring(0, 2)),
+      Number(parsed.clock.substring(2, 4)),
+      Number(parsed.clock.substring(4, 6)),
+    );
+    if (!isNaN(ts)) fault.timestamp = ts;
+    faults.push(fault);
+  }
+  if (faults.length === 0) return null;
+  return {
+    tail: h[1],
+    flight: h[2],
+    departure: h[9],
+    arrival: h[10],
+    start: utcEpoch(n(3), n(4), n(5), n(6), n(7), n(8)),
+    report: {
+      family: 'airbus_pfr',
+      report: 'MPF',
+      name: 'Post Flight Report',
+      faults,
+    },
+    unparsed: unparsed.filter((u) => u !== ''),
+  };
 }
 
 // ---------------------------------------------------------------------------
