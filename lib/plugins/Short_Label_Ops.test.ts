@@ -92,6 +92,15 @@ describe('Short label ops fixtures (shared with xng and event-digger)', () => {
     expect(result.decoder.decodeLevel).toBe(e.remaining ? 'partial' : 'full');
   });
 
+  const ours = new Set(fixtures.cases.map((c) => c.expected.decoder));
+  test.each(fixtures.rejects.map((r) => [r.why, r] as const))(
+    'rejects: %s',
+    (_, r) => {
+      const result = decoder.decode({ label: r.label, text: r.text });
+      expect(result.decoded && ours.has(result.decoder.name)).toBe(false);
+    },
+  );
+
   test('a label 52 clock whose weekday does not match is not decoded', () => {
     const result = decoder.decode({ label: '52', text: '2612083055931' });
     expect(result.decoded).toBe(false);

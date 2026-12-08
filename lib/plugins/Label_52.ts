@@ -27,9 +27,14 @@ export class Label_52 extends DecoderPlugin {
     const year = 2000 + Number(m[1]);
     const month = Number(m[2]);
     const day = Number(m[3]);
-    // The day of the week must match the date, else this is something else.
-    const weekday = new Date(Date.UTC(year, month - 1, day)).getUTCDay() || 7;
-    if (weekday !== Number(m[4])) {
+    // The date must exist and the day of the week must match it, else this
+    // is something else.
+    const utc = new Date(Date.UTC(year, month - 1, day));
+    if (
+      utc.getUTCMonth() !== month - 1 ||
+      utc.getUTCDate() !== day ||
+      (utc.getUTCDay() || 7) !== Number(m[4])
+    ) {
       return this.failUnknown(decodeResult, message.text, options);
     }
     decodeResult.raw.year = year;

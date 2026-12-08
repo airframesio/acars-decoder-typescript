@@ -7,7 +7,8 @@ import { ResultFormatter } from '../utils/result_formatter';
 //   '/AY1173/OFF01/081226/EFHK/EPKK//2JK0 0601/71/0151/0000/'   label 12
 //   '/FIN7K/ETA01/081226/ESSA/EFHK /EFHK/2JK0 0633//'          label 2D
 // flight or callsign, report and version, date DDMMYY, departure, arrival,
-// the ETA station (empty on OFF), then a four character code ('2JK0' on
+// the ETA station (empty on OFF; kept in remaining when it is not the
+// arrival), then a four character code ('2JK0' on
 // every sample, not understood) and the event time. The fields after the
 // time are not understood either.
 const REPORT_REGEX =
@@ -34,7 +35,10 @@ export class Label_Finnair_Slash extends DecoderPlugin {
   decode(message: Message, options: Options = {}): DecodeResult {
     const decodeResult = this.initResult(message, 'Flight Report');
     const g = REPORT_REGEX.exec(message.text)?.groups;
-    if (!g) {
+    const year = 2000 + Number(g?.year);
+    const utc =
+      g && new Date(Date.UTC(year, Number(g.month) - 1, Number(g.day)));
+    if (!g || !utc || utc.getUTCDate() !== Number(g.day)) {
       return this.failUnknown(decodeResult, message.text, options);
     }
     decodeResult.formatted.description = DESCRIPTIONS[g.event];
@@ -45,7 +49,7 @@ export class Label_Finnair_Slash extends DecoderPlugin {
     }
     ResultFormatter.day(decodeResult, Number(g.day));
     ResultFormatter.month(decodeResult, Number(g.month));
-    decodeResult.raw.year = 2000 + Number(g.year);
+    decodeResult.raw.year = year;
     ResultFormatter.departureAirport(decodeResult, g.origin);
     ResultFormatter.arrivalAirport(decodeResult, g.destination);
     const tod = DateTimeUtils.convertHHMMSSToTod(g.time);
@@ -65,6 +69,9 @@ export class Label_Finnair_Slash extends DecoderPlugin {
       case 'ETA':
         ResultFormatter.eta(decodeResult, tod);
         break;
+    }
+    if (g.station && g.station !== g.destination) {
+      ResultFormatter.unknown(decodeResult, g.station);
     }
     ResultFormatter.unknown(decodeResult, g.code);
     const rest = g.rest.trim();

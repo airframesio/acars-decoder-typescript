@@ -10,7 +10,7 @@ import { ResultFormatter } from '../utils/result_formatter';
 // line with the event time in seconds:
 // 'INN01YX4410/08080559KLGAKDSM055912 61', 'ONN020245/08080554NZQNYSSY 055431 10410,08,'
 const REPORT_REGEX =
-  /^(?<event>OUT|OFF|ONN|INN)0[12](?<flight>[A-Z0-9 ]{1,10})\/(?<flightDay>\d{2})(?<reportDay>\d{2})(?<reportTime>\d{4})(?<origin>[A-Z0-9]{4})(?<destination>[A-Z0-9]{4})(?:\r?\n\t?(?<time>\d{4})| ?(?<time6>\d{6}))(?<rest>[\s\S]*)$/;
+  /^(?<event>OUT|OFF|ONN|INN)0[12](?<flight>[A-Z0-9 ]{1,10})\/(?<flightDay>0[1-9]|[12]\d|3[01])(?<reportDay>0[1-9]|[12]\d|3[01])(?<reportTime>\d{4})(?<origin>[A-Z0-9]{4})(?<destination>[A-Z0-9]{4})(?:\r?\n\t?(?<time>\d{4})| ?(?<time6>\d{6}))(?<rest>[\s\S]*)$/;
 
 // ANA names only the station, after the report day and time and the flight:
 // 'INN01A080557120561RJCC0554008208A32N' event, 'A', day 08, 05:57:12,

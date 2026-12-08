@@ -11,7 +11,7 @@ import { ResultFormatter } from '../utils/result_formatter';
 //      understood. OSAFL and OSVFL are not understood either.
 //   'C32APF 1APUOF 841 0556Z 08/0075/P12'  APU off: number, time, fields
 const STATUS_REGEX =
-  /^(?<header>C3\S{4}) 1(?<code>OS[A-Z]FL) (?<flight>[A-Z]{2}\d{4})\/(?<depDay>\d{2})\/(?<day>\d{2}) (?<origin>[A-Z]{3}) (?<destination>[A-Z]{3}) (?<number>\d{3}) (?<time>(?:[01]\d|2[0-3])[0-5]\d)Z ?(?<rest>.*)$/s;
+  /^(?<header>C3\S{4}) 1(?<code>OS[A-Z]FL) (?<flight>[A-Z]{2}\d{4})\/(?<depDay>0[1-9]|[12]\d|3[01])\/(?<day>0[1-9]|[12]\d|3[01]) (?<origin>[A-Z]{3}) (?<destination>[A-Z]{3}) (?<number>\d{3}) (?<time>(?:[01]\d|2[0-3])[0-5]\d)Z ?(?<rest>.*)$/s;
 const APU_OFF_REGEX =
   /^(?<header>C3\S{4}) 1APUOF (?<number>\d{3}) (?<time>(?:[01]\d|2[0-3])[0-5]\d)Z ?(?<rest>.*)$/s;
 
