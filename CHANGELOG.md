@@ -356,6 +356,17 @@ All notable changes to this project will be documented in this file.
     latitude 40; the message still decodes, with the coordinates in `remaining` and no
     position.
 
+### Fixed (output values change)
+
+- `Label_83` (variant 1, `RJAA,KORD,011913, 44.29,- 93.75,38999,261, 127.3, 25200`): the
+  seventh field is airspeed, not ground speed (261 kt at FL390, where the ground speed was
+  524 kt), and is now published as `indicated_airspeed` instead of `groundspeed`. The
+  eighth field is signed -180..180 and is now published as a 0..360 heading (`-151.2` is
+  208.8). `CBand` label 83 reports, which use this plugin, change the same way.
+
+Stored ground speeds from earlier versions for these reports are airspeeds; the heading of
+reports with a negative eighth field changes.
+
 ## 1.17.0
 
 ### Added
