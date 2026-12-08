@@ -513,8 +513,15 @@ export class Label_H1_A02 extends DecoderPlugin {
           : undefined;
     if (scale && unit) {
       this.field(decodeResult, { ...field, scale }, values);
-      if (weight) decodeResult.raw.gross_weight_unit = unit;
-      else decodeResult.raw.fuel_flow_unit = unit === 'lb' ? 'lb/h' : 'kg/h';
+      // the unit is given only beside a number that is already in it
+      const stored = decodeResult.raw[field.key];
+      const hasNumber = Array.isArray(stored)
+        ? stored.some((v) => typeof v === 'number')
+        : typeof stored === 'number';
+      if (hasNumber) {
+        if (weight) decodeResult.raw.gross_weight_unit = unit;
+        else decodeResult.raw.fuel_flow_unit = unit === 'lb' ? 'lb/h' : 'kg/h';
+      }
     } else {
       this.field(
         decodeResult,

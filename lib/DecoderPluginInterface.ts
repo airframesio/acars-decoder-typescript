@@ -340,8 +340,13 @@ export interface RawFields {
   year?: number;
   /** Unit of `gross_weight` on Airbus DMU reports, after scaling. */
   gross_weight_unit?: 'kg' | 'lb';
-  /** Fuel flow per engine (Label_H1_A02), scaled when the unit is known. */
-  fuel_flow?: number | number[];
+  /**
+   * Fuel flow (Label_H1_A02): one value, or one entry per engine block. `fuel_flow_unit` is set
+   * only when an entry is a number, which is already in that unit (sent x10 for lb/h, as sent
+   * for kg/h). A sample of only X or - is `undefined`; when the unit is not known, entries are
+   * the sent text.
+   */
+  fuel_flow?: number | string | Array<number | string | undefined>;
   fuel_flow_unit?: 'kg/h' | 'lb/h';
 
   // AOC messages on 1L/3L/4L (Label_1L_3L_4L_AocCipher)
@@ -355,6 +360,7 @@ export interface RawFields {
   aoc_command?: string;
   aoc_id?: string;
   waypoint?: string;
+  /** Next waypoint (Label_1L_3L_4L_AocCipher, Label_80). */
   next_waypoint?: string;
   station?: string;
   /** Seconds since midnight. */
