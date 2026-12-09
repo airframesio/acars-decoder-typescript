@@ -121,6 +121,31 @@ const TYPES = [
   'A388',
 ];
 
+/** Length of a transport block that was cut, in characters (Airbus ACMS). */
+const FIRST_BLOCK_LENGTH = 206;
+/** Same block with the 4-character `#DFB` prefix. */
+const FIRST_BLOCK_LENGTH_DFB = 210;
+
+/**
+ * Whether the transport block limit cut this H1 ACMS message.
+ *
+ * A complete report ends with `/` or `:`. A message ending in a line break is
+ * complete too, except when its length is exactly the first-block size: the
+ * block limit then falls right after a line break (REP048 cuts observed).
+ * Any other ending that is not `/` or `:` is a cut.
+ *
+ * @param raw - Full message text as received, before any station prefix is
+ *   removed (the block sizes are measured on that text). Must be a string;
+ *   may be empty (an empty message counts as cut).
+ * @returns `true` when the message was cut by the transport block limit.
+ */
+export function isTransportCut(raw: string): boolean {
+  if (/[/:]\s*$/.test(raw)) return false;
+  if (!/\n$/.test(raw)) return true;
+  if (raw.length === FIRST_BLOCK_LENGTH) return true;
+  return raw.length === FIRST_BLOCK_LENGTH_DFB && raw.startsWith('#DFB');
+}
+
 /**
  * Airbus ACMS/AIDS reports (A320 family, A330, A350, A380) sent on H1.
  *
@@ -176,11 +201,14 @@ export class Label_H1_Airbus_ACMS extends DecoderPlugin {
       message = { ...message, text: rawText.substring(stationPrefix.length) };
     // a complete report ends with `/` or `:`; otherwise its last part was cut
     // by the transport block limit
-    const cut = !/[/:]\s*$/.test(message.text);
-    // the last value of a cut message is partial unless the cut fell on a comma
-    const partialLast = cut && !/,\s*$/.test(message.text);
+    const cut = isTransportCut(rawText);
     const a380 = A380_HEADER.exec(message.text);
-    if (a380) return this.decodeA380(result, message.text, a380);
+    if (a380) {
+      const a380Result = this.decodeA380(result, message.text, a380);
+      if (stationPrefix)
+        ResultFormatter.unknown(a380Result, stationPrefix, '/');
+      return a380Result;
+    }
     let h: (string | undefined)[] | null = HEADER.exec(message.text);
     let inner_plugins = INNER_PLUGINS;
     const s = h ? null : SLASHED.exec(message.text);
@@ -338,6 +366,7 @@ export class Label_H1_Airbus_ACMS extends DecoderPlugin {
         ResultFormatter.unknown(result, a350.unread.join(','), '/');
       }
       if (a350.rest) ResultFormatter.unknown(result, a350.rest, '/');
+      if (stationPrefix) ResultFormatter.unknown(result, stationPrefix, '/');
       this.setDecodeLevel(result, true, 'partial');
       return result;
     }
@@ -348,6 +377,7 @@ export class Label_H1_Airbus_ACMS extends DecoderPlugin {
       reportItems(result, report);
       ResultFormatter.unknown(result, headerRest, '/');
       if (body) ResultFormatter.unknown(result, body, '/');
+      if (stationPrefix) ResultFormatter.unknown(result, stationPrefix, '/');
       this.setDecodeLevel(result, true, 'partial');
       return result;
     }
@@ -380,13 +410,11 @@ export class Label_H1_Airbus_ACMS extends DecoderPlugin {
         units,
         cut,
         lastPart,
-        partialLast,
       );
       body = read.body;
       bodyUnread = read.unread;
       if (read.parameters.length) report.parameters = read.parameters;
-      // a cut report is flagged, and the possibly partial last value is kept
-      const truncatedLast = ccTruncated ?? read.truncatedLast;
+      // a cut report is flagged; a cut CC block keeps its last value aside
       if (cut) {
         ResultFormatter.raw(
           result,
@@ -396,13 +424,13 @@ export class Label_H1_Airbus_ACMS extends DecoderPlugin {
           'yes',
           true,
         );
-        if (truncatedLast !== undefined)
+        if (ccTruncated !== undefined)
           ResultFormatter.raw(
             result,
             'truncated_last_value',
             'TRUNC',
             'Last value (possibly cut mid-field)',
-            truncatedLast,
+            ccTruncated,
           );
       }
     }
@@ -910,6 +938,12 @@ export class Label_H1_Airbus_ACMS extends DecoderPlugin {
         cc.firstField,
       );
     }
+    // date-first CC (`CCOCT26,152643,…`): the date is the first field, which
+    // the reader above does not look at
+    if (!monthName && cc.date) {
+      monthName = cc.date.substring(0, 3);
+      day = cc.date.substring(3);
+    }
     if (monthName && day) this.date(result, monthName, day);
     if (/^\d{6}$/.test(f[i] ?? '')) {
       // A clock-shaped field is consumed even when out of range, so the
@@ -1027,12 +1061,10 @@ export class Label_H1_Airbus_ACMS extends DecoderPlugin {
     units: DmuUnits,
     cut: boolean,
     lastPart: string | undefined,
-    partialLast = false,
   ): {
     body: string;
     parameters: MaintenanceParameter[];
     unread: string[];
-    truncatedLast?: string;
   } {
     const parts = body.split('/');
     // body lines: a two-character identifier, then values
@@ -1052,7 +1084,6 @@ export class Label_H1_Airbus_ACMS extends DecoderPlugin {
       engine,
       units,
       cut && lastIsEnd,
-      partialLast,
     );
     const done = new Set(at.filter((_, i) => read.read[i]));
     const keep = parts.filter((_, n) => !done.has(n));
@@ -1060,7 +1091,6 @@ export class Label_H1_Airbus_ACMS extends DecoderPlugin {
       body: keep.join('/'),
       parameters: read.parameters,
       unread: read.unread,
-      truncatedLast: read.truncatedLast,
     };
   }
 

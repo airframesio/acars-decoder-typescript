@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, test } from '@jest/globals';
 import { MessageDecoder } from '../MessageDecoder';
-import { Label_H1_Airbus_ACMS } from './Label_H1_Airbus_ACMS';
+import { Label_H1_Airbus_ACMS, isTransportCut } from './Label_H1_Airbus_ACMS';
 
 describe('Label H1 Airbus ACMS reports', () => {
   let plugin: Label_H1_Airbus_ACMS;
@@ -465,13 +465,13 @@ describe('Label H1 Airbus ACMS report header lines', () => {
     expect(item(result, 'DMUSW')).toBe('F22A04 (CFM LEAP-1A engines)');
     expect(result.raw.gross_weight).toBe(74660);
     expect(result.raw.altitude).toBe(178);
-    // the engine lines are not read here; the cut final line keeps its
-    // complete value aside and the partial last value is flagged
+    // the engine lines are not read here; the cut final line stays unread in
+    // remaining, as sent
     expect(result.remaining.text).toBe(
-      'TB000000,85,02,1/EC ESN 59D392/EC AP 06/EC FLAP 0200/EC SLAT 2199/EE ESN 59D394',
+      'TB000000,85,02,1/EC ESN 59D392/EC AP 06/EC FLAP 0200/EC SLAT 2199/EE59D394,03',
     );
     expect(result.raw.report_truncated).toBe(true);
-    expect(result.raw.truncated_last_value).toBe('03');
+    expect(result.raw.truncated_last_value).toBeUndefined();
   });
 
   test('reads pounds, and a code no table names', () => {
@@ -630,6 +630,20 @@ describe('Label H1 Airbus ACMS report header lines', () => {
     expect(result.raw.departure_icao).toBe('KDCA');
     expect(result.raw.arrival_icao).toBe('KBOS');
     expect(result.raw.flight_number).toBe('1015');
+    // date-first CC: OCT26 is the first field and gives the month and day
+    expect(result.raw.month).toBe(10);
+    expect(result.raw.day).toBe(26);
+  });
+
+  test('keeps the station prefix in remaining on the A350 return path', () => {
+    const text =
+      '/QUKAXBA HFDPWCR.A350,000354,1,1,TB000000/REP035,01,02;H01,035,01,02,4000,00066,.F-HREV,3,0,08,12,19,06,58,42,071/' +
+      'H02,KSFO LFPO,FBU711  ,';
+    const result = plugin.decode({ label: 'H1', text });
+
+    expect(result.decoded).toBe(true);
+    expect(result.raw.tail).toBe('F-HREV');
+    expect(result.remaining.text).toContain('/QUKAXBA HFDPWCR.');
   });
 
   test('never emits a date-like CC first field as a tail', () => {
@@ -664,16 +678,17 @@ describe('Label H1 Airbus ACMS report header lines', () => {
     expect(result.remaining.text).toContain('/QUKAXBA HFDPWCR.');
   });
 
-  test('flags a cut report and keeps the partial last value', () => {
+  test('flags a cut report and leaves its cut final line unread', () => {
     // cut inside the final EC line, which has fewer values than its layout:
-    // the complete values are read, the partial last one is flagged
+    // the line is not read, so no value is taken from a possibly cut field
     const text =
       'A04/A32104,1,1/CCN922US,OCT22,213558,KTPA,KCLT,1982/C105,68940,4000,11,0010,0,0100,11,X/CE0285,00355,172,262,1655,280,I62024/EC018215,02633,0';
     const result = plugin.decode({ label: 'H1', text });
 
     expect(result.decoded).toBe(true);
     expect(result.raw.report_truncated).toBe(true);
-    expect(result.raw.truncated_last_value).toBe('0');
+    expect(result.raw.truncated_last_value).toBeUndefined();
+    expect(result.remaining.text).toContain('EC018215,02633,0');
     expect(result.decoder.decodeLevel).toBe('partial');
   });
 
@@ -705,5 +720,82 @@ describe('Label H1 Airbus ACMS report header lines', () => {
     expect(result.decoded).toBe(true);
     expect(result.raw.report_truncated).toBe(true);
     expect(result.remaining.text).toContain('EC018215,02633,01043,23');
+  });
+});
+
+describe('H1 ACMS cut flag through decode()', () => {
+  const decoder = new MessageDecoder();
+
+  test('a complete one-line REP033 POSDMU report is not flagged as cut', () => {
+    const text =
+      'A320,244689,1,1,TB000000/REP033,00,00,1/POSDMU,151610, 47.220,   1.504,  5207,370\r\n';
+    const result = decoder.decode({ label: 'H1', text });
+
+    expect(result.decoded).toBe(true);
+    expect(result.raw.report_truncated).toBeUndefined();
+  });
+
+  test('a 206-character REP048 cut after a line break is flagged as cut', () => {
+    // A321 N217HA, first block only; the whole report is 418 characters
+    const text =
+      'A321,009999,1,1,TB000000/REP048,00,00,4/C1,N217HA,26NOV10,01.53.41,ASA853  \r\n' +
+      'C2,7457\r\n01.53.41\r\n23.02.03\r\n01.43.56\r\n00.33.58\r\n01.07.18\r\n' +
+      '23.13.21\r\n00.03.50\r\n--.--.--\r\n--.--.--\r\n--.--.--\r\n--.--.--\r\n00.31.18\r\n';
+    expect(text.length).toBe(206);
+    const result = decoder.decode({ label: 'H1', text });
+
+    expect(result.raw.report_truncated).toBe(true);
+  });
+});
+
+describe('isTransportCut (H1 ACMS block limit)', () => {
+  // a message of exactly `n` characters ending with `ending`
+  const of = (n: number, ending: string, head = 'A') =>
+    head + 'x'.repeat(n - head.length - ending.length) + ending;
+
+  test('a report ending on / or : is complete', () => {
+    expect(isTransportCut('A320,1/')).toBe(false);
+    expect(isTransportCut('A320,1:')).toBe(false);
+    expect(isTransportCut(of(206, '/'))).toBe(false);
+  });
+
+  test('one-line REP033 POSDMU ending on a line break is complete', () => {
+    const line =
+      '0/REP033,00,00,1/POSDMU,092648, 39.761,-  3.806,  3356,186\r\n';
+    expect(isTransportCut(line)).toBe(false);
+  });
+
+  test('a 204-character report ending on a line break is complete', () => {
+    expect(isTransportCut(of(204, '\r\n'))).toBe(false);
+  });
+
+  test('a report ending on a line break is complete on either side of 206', () => {
+    expect(isTransportCut(of(205, '\r\n'))).toBe(false);
+    expect(isTransportCut(of(207, '\r\n'))).toBe(false);
+  });
+
+  test('exactly 206 characters ending on a line break is a cut', () => {
+    expect(isTransportCut(of(206, '\r\n'))).toBe(true);
+    expect(isTransportCut(of(206, '\n'))).toBe(true);
+  });
+
+  test('exactly 210 characters with the #DFB prefix ending on a line break is a cut', () => {
+    expect(isTransportCut(of(210, '\r\n', '#DFBA321,'))).toBe(true);
+  });
+
+  test('210 characters without #DFB ending on a line break is complete', () => {
+    expect(isTransportCut(of(210, '\r\n'))).toBe(false);
+    expect(isTransportCut(of(206, '\r\n', '#DFB'))).toBe(true);
+  });
+
+  test('a carriage return or another ending is still a cut, at any length', () => {
+    expect(isTransportCut(of(206, '\r'))).toBe(true);
+    expect(isTransportCut(of(206, ','))).toBe(true);
+    expect(isTransportCut(of(83, '\r'))).toBe(true);
+    expect(isTransportCut(of(150, ','))).toBe(true);
+  });
+
+  test('an empty message counts as a cut', () => {
+    expect(isTransportCut('')).toBe(true);
   });
 });

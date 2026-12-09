@@ -6,6 +6,28 @@ All notable changes to this project will be documented in this file.
 
 ### Added
 
+- `Label_H1_MIAM` (new): MIAM single transfers sent on H1 in base 41 instead of ascii85
+  (`TBB0...`, `TAB0...`, `T-B0...`, `T.B0...`), alone or behind a `#T1B` or `#T2B` sublabel.
+  `MIAMCoreUtils` reads base 41 next to ascii85: every three characters are one 16-bit word
+  (`lib/utils/base41.ts`), a trailing `#` stands for zero words, and a body that stops inside a
+  word is incomplete. A whole frame whose CRC fails, or whose application id is not printable,
+  is left to other plugins.
+- `MIAMCoreUtils` unpacks v2 compression 2 (LZMA, "alone" format) with a small decoder of its own
+  (`lib/utils/lzma.ts`, no dependency); a stream that ends early is read as far as it goes and
+  the message is incomplete.
+- `Label_MA` reads MIAM messages for applications that are not an ACARS label (`0TU`, `2AC`):
+  the application id (`raw.miam_application`), then the body as its application reads it
+  (`lib/utils/miam_apps.ts`). An encrypted body is shown by its size, `[Encrypted: 64 bytes,
+  128-bit block cipher]`, and stays in `remaining` as received. Weather observations (`0TU`)
+  give the day, origin, destination and one `weather_observations` entry per line (position,
+  time, altitude, temperature, wind). FMS wind uplinks (`0PW`) give `wind_data` per level and
+  waypoint and `descent_winds`, through the PWI wind fields of `Arinc702Helper` (new
+  `Arinc702Helper.processWinds`). Weather requests (`0AT` ATIS, `0AW` METAR, `0TF` TAF, `0SM`
+  SIGMET) give `weather_request` with the stations asked for. Out/off/on/in reports (`2OO`) give
+  the flight number, departure day and airport, scheduled departure, the four times and the fuel
+  at out and in. Other EFB data sent as JSON (`2AC`, `2FI`, `2FR`, `2NM`, ...) is listed key by key
+  and kept in `raw.miam_data`. Other bodies are passed on as text, which stays in
+  `remaining`; a cut body that is not text stays as received.
 - `Label_H1_Airbus_ACMS`: the bodies of the standard A318-A321 reports are read with their
   layouts (`lib/utils/airbus_dmu_layouts.ts`): engine cruise, cruise performance, take-off,
   report on request, gas path, mechanical, divergence, start and run-up reports from CFM56 and
@@ -19,6 +41,17 @@ All notable changes to this project will be documented in this file.
   in `remaining` (`V1 ECW1 03D04`). Values named from the matching field of the other engine
   type, or on a line laid out like an earlier one, are marked `tentative`. Standard reports are
   named by title (`Engine Take-Off Report`).
+- Shared files for the standard A318-A321 reports, so xng and microservice-event-digger read
+  them the same way: `lib/utils/testdata/airbus-dmu-layouts.json` (field table, report layouts,
+  phases, engines and trigger codes, as in `airbus_dmu_layouts.ts`, `airbus_dmu.ts` and
+  `airbus_dmu_triggers.ts`) and `airbus-dmu-fixtures.json` (19 received reports <01>, <02>,
+  <04>, <07>, <09>, <10>, <13>, <15> and <19>, tails and flight numbers replaced, with what
+  this decoder reads in them). `scripts/gen_airbus_dmu_shared.ts` writes both; a test checks
+  they match.
+
+### Fixed
+
+- Airbus DMU values sent as `N000` or `-000` read as 0, not -0.
 
 ## 1.21.0
 
