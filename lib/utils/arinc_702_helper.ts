@@ -224,6 +224,28 @@ export class Arinc702Helper {
     return true;
   }
 
+  /**
+   * One wind field as PWI uplinks carry it, with its two-letter identifier:
+   * `WD` winds at one flight level by waypoint, `CB` climb or `DD` descent
+   * winds by level. For callers that have the fields but no 702 message
+   * around them.
+   */
+  public static processWinds(decodeResult: DecodeResult, field: string) {
+    switch (field.substring(0, 2)) {
+      case 'WD':
+        processWindData(decodeResult, field.substring(2));
+        break;
+      case 'CB':
+        processLevelWinds(decodeResult, 'climb', field);
+        break;
+      case 'DD':
+        processLevelWinds(decodeResult, 'descent', field);
+        break;
+      default:
+        ResultFormatter.unknown(decodeResult, field, '/');
+    }
+  }
+
   public static processPS(decodeResult: DecodeResult, data: string[]) {
     const position = CoordinateUtils.decodeStringCoordinatesDecimalMinutes(
       data[0],

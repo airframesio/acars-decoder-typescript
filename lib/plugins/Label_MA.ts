@@ -1,6 +1,7 @@
 import { DecoderPlugin } from '../DecoderPlugin';
 import { DecodeResult, Message, Options } from '../DecoderPluginInterface';
-import { MIAMCoreUtils } from '../utils/miam';
+import { MIAMCoreUtils, Pdu } from '../utils/miam';
+import { dispatchMiamApp } from '../utils/miam_apps';
 import { ResultFormatter } from '../utils/result_formatter';
 
 export class Label_MA extends DecoderPlugin {
@@ -46,6 +47,9 @@ export class Label_MA extends DecoderPlugin {
       }
       this.setDecodeLevel(decodeResult, true);
       return decodeResult;
+    }
+    if (miamResult.decoded && miamResult.message.data.non_acars) {
+      return this.nonAcars(decodeResult, miamResult.message.data, message.text);
     }
     if (
       miamResult.decoded &&
@@ -133,6 +137,36 @@ export class Label_MA extends DecoderPlugin {
         ResultFormatter.unknown(decodeResult, 'incomplete', '/');
       }
     }
+    return decodeResult;
+  }
+
+  /**
+   * A MIAM message for an application that is not an ACARS label (`0TU`,
+   * `1FO`): the application id, then the body as its application reads it
+   * (see `dispatchMiamApp`).
+   */
+  private nonAcars(
+    decodeResult: DecodeResult,
+    pdu: Pdu,
+    frame: string,
+  ): DecodeResult {
+    const app = pdu.non_acars!;
+    decodeResult.decoded = true;
+    decodeResult.formatted.description = 'MIAM Message';
+    if (app.appId) decodeResult.raw.miam_application = app.appId;
+    decodeResult.formatted.items.push({
+      type: 'miam_application',
+      code: 'MIAMAPP',
+      label: 'MIAM Application',
+      value: app.appId ?? '',
+    });
+    // the payload as received: everything after the header delimiter, `/` in
+    // base-41 frames (`TBB0...`) and `|` in ascii85 ones, whose header may
+    // itself hold a `/`
+    const delimiter = /^T[AB.-][AB]/.test(frame) ? '/' : '|';
+    const payload = frame.substring(frame.indexOf(delimiter) + 1);
+    const full = dispatchMiamApp(decodeResult, pdu, payload);
+    this.setDecodeLevel(decodeResult, true, full ? 'full' : 'partial');
     return decodeResult;
   }
 }

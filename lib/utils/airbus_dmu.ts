@@ -119,9 +119,18 @@ const CE =
   /^CE([-N0-9X]{4}),([-N0-9X]{5}),([-0-9X]{3}),([-0-9X]{3}),([-0-9X]{4}),([-0-9X]{3}),([A-Z0-9]{6})$/;
 const C0 = /^C0([A-Z])([A-Z])([A-Z0-9]{12})$/;
 
+/**
+ * `N000` and `-000` are zero, not negative zero (`Object.is(-0, 0)` is false, and the
+ * shared fixtures compare with it). NaN stays NaN, so an unreadable field stays unread.
+ * Apply it before any scaling: `-0 / 10` is still `-0`.
+ */
+export function signedZero(n: number): number {
+  return Object.is(n, -0) ? 0 : n;
+}
+
 const signed = (v: string) =>
   /^[N-]\d+$/.test(v)
-    ? -Number(v.substring(1))
+    ? signedZero(-Number(v.substring(1)))
     : /^\d+$/.test(v)
       ? Number(v)
       : NaN;

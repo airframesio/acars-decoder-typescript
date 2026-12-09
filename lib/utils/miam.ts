@@ -1,5 +1,7 @@
 import { ascii85Decode } from './ascii85';
+import { base41Decode } from './base41';
 import { inflateData } from './compression';
+import { lzmaAlone } from './lzma';
 
 const textDecoder = new TextDecoder();
 const textEncoder = new TextEncoder();
@@ -41,6 +43,7 @@ export enum MIAMCoreV1Compression {
 export enum MIAMCoreV2Compression {
   None = 0x0,
   Deflate = 0x1,
+  LZMA = 0x2,
 }
 
 const MIAMCoreV1CRCLength = 4;
@@ -56,10 +59,13 @@ interface PduACARSData {
 
 interface PduNonACARSData {
   appId?: string;
+  /** the body as received after decompression */
+  data?: Uint8Array;
+  /** the body read as UTF-8; what it holds is for the application to say */
   text?: string;
 }
 
-interface Pdu {
+export interface Pdu {
   version: MIAMVersion;
   crc: number;
   crcOk: boolean;
@@ -132,6 +138,10 @@ export class MIAMCoreUtils {
             decoded: false,
             error: 'Raw MIAM message too short (' + txt.length + ' < 3) ',
           };
+        }
+
+        if (/^[AB.-][AB]/.test(txt)) {
+          return this.base41SingleTransfer(txt);
         }
 
         let bpad = txt[0];
@@ -351,6 +361,73 @@ export class MIAMCoreUtils {
     return crc;
   }
 
+  /**
+   * Single transfer in base 41: body padding (`A` none, `B` one byte, `-`
+   * body sent as text, `.` no body), header padding (`A`/`B`), 15 header
+   * characters, `/`, then the body. A trailing `#` stands for zero words.
+   * Characters after the body's last whole word mean the copy stops short.
+   */
+  private static base41SingleTransfer(txt: string): PduDecodingResult {
+    const bpad = txt[0];
+    const hpad = txt[1] === 'B' ? 1 : 0;
+    const delimIdx = txt.indexOf('/');
+    if (delimIdx === -1) {
+      return {
+        decoded: false,
+        error: 'Raw MIAM message missing header-body delimiter',
+      };
+    }
+    let rawHdr = txt.substring(2, delimIdx);
+    if (rawHdr.endsWith('#')) rawHdr = rawHdr.slice(0, -1).padEnd(15, '0');
+    const decodedHdr = rawHdr.length === 15 ? base41Decode(rawHdr) : null;
+    if (!decodedHdr) {
+      return {
+        decoded: false,
+        error: 'Base-41 decode failed for MIAM message header',
+      };
+    }
+    const hdr = decodedHdr.subarray(0, decodedHdr.length - hpad);
+
+    let body: Uint8Array | undefined = undefined;
+    let bodyPad = 0;
+    let truncated = false;
+    let rawBody = txt.substring(delimIdx + 1);
+    if (bpad === '-') {
+      body = textEncoder.encode(rawBody);
+    } else if (bpad !== '.' && rawBody.length > 0) {
+      if (rawBody.endsWith('#')) rawBody = rawBody.slice(0, -1) + '000';
+      const decoded = base41Decode(rawBody);
+      if (decoded === null) {
+        return {
+          decoded: false,
+          error: 'Base-41 decode failed for MIAM message body',
+        };
+      }
+      body = decoded;
+      truncated = rawBody.length % 3 !== 0;
+      bodyPad = bpad === 'B' ? 1 : 0;
+    }
+
+    const version = hdr[0] & 0xf;
+    const pduType = (hdr[0] >> 4) & 0xf;
+    if (version !== MIAMVersion.V2 || pduType !== MIAMCorePdu.Data) {
+      return {
+        decoded: false,
+        error:
+          'Invalid version and PDU type combination for base 41: v=' +
+          version +
+          ', pdu=' +
+          pduType,
+      };
+    }
+    return this.VersionPduHandlerTable[MIAMVersion.V2][MIAMCorePdu.Data](
+      hdr,
+      body,
+      bodyPad,
+      truncated,
+    );
+  }
+
   public static parse(txt: string): PduDecodingResult {
     const fidType = txt[0];
 
@@ -372,6 +449,7 @@ export class MIAMCoreUtils {
     hdr: Uint8Array,
     body?: Uint8Array,
     bodyPad: number = 0,
+    truncated: boolean = false,
   ): PduDecodingResult {
     if (hdr.length < minHdrSize) {
       return {
@@ -419,6 +497,12 @@ export class MIAMCoreUtils {
       hdr = hdr.subarray(7);
     } else if (version === MIAMVersion.V2) {
       hdr = hdr.subarray(1);
+      // v2 carries no PDU length; the transfer encoding says when the body
+      // stops short of a whole one.
+      if (truncated) {
+        pduIsComplete = false;
+        pduErrors.push('v2 PDU body truncated');
+      }
     }
     if (body !== undefined && pduIsComplete && body.length >= bodyPad) {
       body = body.subarray(0, body.length - bodyPad);
@@ -497,6 +581,20 @@ export class MIAMCoreUtils {
         ) >= 0
       ) {
         pduData = body;
+      } else if (
+        version === MIAMVersion.V2 &&
+        pduCompression === MIAMCoreV2Compression.LZMA
+      ) {
+        try {
+          const unpacked = lzmaAlone(body);
+          pduData = unpacked.data;
+          if (!unpacked.complete) {
+            pduIsComplete = false;
+            pduErrors.push('LZMA stream ends early');
+          }
+        } catch (e) {
+          pduErrors.push('LZMA decoding failed for body: ' + e);
+        }
       } else {
         pduErrors.push(
           'Unsupported v' + version + ' compression type: ' + pduCompression,
@@ -565,7 +663,9 @@ export class MIAMCoreUtils {
     } else {
       pdu.non_acars = {
         appId: pduAppId,
-        ...(pduData ? { text: textDecoder.decode(pduData) } : {}),
+        ...(pduData
+          ? { data: pduData, text: textDecoder.decode(pduData) }
+          : {}),
       };
     }
 
@@ -625,6 +725,7 @@ export class MIAMCoreUtils {
         hdr: Uint8Array,
         body?: Uint8Array,
         bodyPad?: number,
+        truncated?: boolean,
       ) => PduDecodingResult
     >
   > = {
@@ -658,6 +759,7 @@ export class MIAMCoreUtils {
         hdr: Uint8Array,
         body?: Uint8Array,
         bodyPad?: number,
+        truncated?: boolean,
       ) => {
         return this.corePduDataHandler(
           MIAMVersion.V2,
@@ -666,6 +768,7 @@ export class MIAMCoreUtils {
           hdr,
           body,
           bodyPad,
+          truncated,
         );
       },
       [MIAMCorePdu.Ack]: () => {

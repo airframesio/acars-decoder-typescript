@@ -1,4 +1,4 @@
-import { DmuMassUnit, dmuMassUnit } from './airbus_dmu';
+import { DmuMassUnit, dmuMassUnit, signedZero } from './airbus_dmu';
 import {
   DMU_FIELDS,
   DMU_REPORTS,
@@ -159,7 +159,7 @@ function scaled(
   units: DmuUnits,
 ): { value: number; unit?: string } | undefined {
   if (!m) return undefined;
-  const n = (m[1] ? -1 : 1) * Number(m[2]);
+  const n = signedZero((m[1] ? -1 : 1) * Number(m[2]));
   const value = n / 10 ** (field.decimals ?? 0);
   const unit = units.mass;
   // Fahrenheit cabin temperatures come in tenths from some units and whole degrees from others

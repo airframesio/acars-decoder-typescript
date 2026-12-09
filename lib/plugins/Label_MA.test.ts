@@ -258,4 +258,13 @@ describe('Label_MA', () => {
       expect(r.decoded).toBe(false);
     });
   });
+  test('keeps only the payload of an ascii85 frame whose header holds a /', () => {
+    const r = plugin.decode({
+      label: 'MA',
+      text: 'T00!<<*J/l",V1Ggrj!!?D%3Ee6p&i<X6|_^L%d',
+    });
+    expect(r.decoded).toBe(true);
+    expect(r.raw.miam_application).toBe('ZQ9Z42');
+    expect(r.remaining.text).toBe('_^L%d/incomplete');
+  });
 });
