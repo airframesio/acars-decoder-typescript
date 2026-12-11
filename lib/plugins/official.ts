@@ -122,6 +122,7 @@ export * from './Label_10_ETA';
 export * from './Label_11_INRANG';
 export * from './Label_14_PPR';
 export * from './Label_3A_ETA';
+export * from './Label_81_MVA';
 export * from './Label_81_TRAKK';
 export * from './Label_FPR';
 export * from './Label_C1_ATIS_PDC';
