@@ -209,6 +209,17 @@ function textCrc(signed: string): {
  * ARINC 622 message (or a binary payload is not hex).
  */
 export function parseArinc622(text: string): Arinc622Message | undefined {
+  // Some ADS-C downlinks retain the nine- or ten-character ACARS message/flight
+  // prefix before the slash. It is outside the signed ARINC 622 envelope.
+  const numbered = text.match(
+    /^((?:[A-Z]?\d{2}[A-Z])[A-Z0-9]{6})(\/[A-Z0-9]{7}\.(?:ADS|DIS)[\s\S]*)$/,
+  );
+  if (numbered) {
+    const envelope = parseArinc622(numbered[2]);
+    return envelope
+      ? { ...envelope, prefix: numbered[1] + envelope.prefix }
+      : undefined;
+  }
   const match = text.match(ENVELOPE_REGEX);
   if (!match) {
     return undefined;
