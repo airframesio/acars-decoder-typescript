@@ -20,6 +20,10 @@ export function inflateData(
   };
   inflator.push(data, 2); // Z_SYNC_FLUSH
 
+  if (inflator.err !== 0) {
+    return undefined;
+  }
+
   if (chunks.length === 0) return undefined;
   if (chunks.length === 1) return chunks[0];
 
