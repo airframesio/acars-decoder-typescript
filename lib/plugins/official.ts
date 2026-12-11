@@ -54,6 +54,7 @@ export * from './Label_30_Slash_EA';
 export * from './Label_32_CSV_POS';
 export * from './Label_33';
 export * from './Label_37_SWA';
+export * from './Label_39_OpsCoord';
 export * from './Label_40_SWA';
 export * from './Label_41_42_Bizjet';
 export * from './Label_44_ETA';

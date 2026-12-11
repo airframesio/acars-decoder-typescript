@@ -74,6 +74,7 @@ const pluginClasses = [
   Plugins.Label_32_CSV_POS,
   Plugins.Label_33,
   Plugins.Label_37_SWA,
+  Plugins.Label_39_OpsCoord,
   Plugins.Label_40_SWA,
   Plugins.Label_41_42_Bizjet,
   Plugins.Label_44_ETA,
