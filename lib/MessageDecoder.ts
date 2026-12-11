@@ -35,6 +35,7 @@ const pluginClasses = [
   Plugins.Label_41_POS,
   Plugins.Label_5Z_OS,
   Plugins.Label_10Through15_Delta_OOOI,
+  Plugins.Label_10_INI,
   Plugins.Label_10_LDR,
   Plugins.Label_10_LRW,
   Plugins.Label_10_POS,
