@@ -43,14 +43,32 @@ export class IcaoDecoder {
     this.icao = icao;
   }
 
+  /**
+   * Whether the address contains exactly six hexadecimal characters.
+   * Whitespace and 0x prefixes are not accepted.
+   */
+  isValid(): boolean {
+    return this.icao.length === 6 && /^[0-9a-fA-F]{6}$/.test(this.icao);
+  }
+
+  /**
+   * Whether a valid address falls within a configured military range.
+   * Returns false for invalid addresses or addresses outside those ranges.
+   * Use isValid() to distinguish invalid input from a valid non-match.
+   */
   isMilitary(): boolean {
-    const i = this.icao;
-    const n = parseInt(i, 16);
+    if (!this.isValid()) {
+      return false;
+    }
+
+    const n = parseInt(this.icao, 16);
+
     for (const [start, end] of IcaoDecoder.MILITARY_RANGES) {
       if (start <= n && n <= end) {
         return true;
       }
     }
+
     return false;
   }
 }
