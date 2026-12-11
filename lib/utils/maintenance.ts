@@ -697,7 +697,7 @@ export interface ApmSnapshot {
 }
 
 const APM_HEADER =
-  /^(?:B03A\s*(?:\r\n|\n))?APM\s+(\d*)\s+(\S+)\s+(\S+)\s+([A-Z]{4})([A-Z]{4})(\d{6})(\d{6}),/;
+  /^(?:B03A\s*(?:\r\n|\n))?(?:#CFB)?APM\s+(\d*)\s+(\S+)\s+(\S+)\s+([A-Z]{4})\s*([A-Z]{4})\s*(\d{6})(\d{6})(?:,|(?=\r?\n|$))/;
 
 export function parseApm(text: string): {
   snapshot: ApmSnapshot;
@@ -705,6 +705,19 @@ export function parseApm(text: string): {
 } | null {
   const h = APM_HEADER.exec(text);
   if (!h) return null;
+  if (
+    isNaN(
+      utcEpoch(
+        Number(h[6].slice(4)),
+        Number(h[6].slice(2, 4)),
+        Number(h[6].slice(0, 2)),
+        Number(h[7].slice(0, 2)),
+        Number(h[7].slice(2, 4)),
+        Number(h[7].slice(4)),
+      ),
+    )
+  )
+    return null;
   const snapshot: ApmSnapshot = {
     tail: h[2],
     flight: h[3],

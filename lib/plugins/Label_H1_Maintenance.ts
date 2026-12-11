@@ -52,6 +52,7 @@ export class Label_H1_Maintenance extends DecoderPlugin {
         'FDE',
         'B03A',
         'APM ',
+        '#CFBAPM ',
         'ACMF',
         'APM_REPORT',
         'ACM',
@@ -226,7 +227,12 @@ export class Label_H1_Maintenance extends DecoderPlugin {
   }
 
   private apm(result: DecodeResult, text: string): boolean {
-    if (!text.startsWith('B03A') && !text.startsWith('APM ')) return false;
+    if (
+      !text.startsWith('B03A') &&
+      !text.startsWith('APM ') &&
+      !text.startsWith('#CFBAPM ')
+    )
+      return false;
     const apm = parseApm(text);
     if (!apm) return false;
     const s = apm.snapshot;
