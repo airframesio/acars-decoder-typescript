@@ -70,6 +70,22 @@ export class Arinc622_Text extends DecoderPlugin {
       (message.label === 'B9' ? parseArinc622Bare(message.text) : undefined);
 
     if (!env || env.kind !== 'text') {
+      // A9 also carries bare ATIS text without a TI2 envelope. Require an
+      // explicit airport/information/time header; continuation prose is not a header.
+      if (
+        message.label === 'A9' &&
+        /^[A-Z]{4}\s+(?:(?:ARR|DEP)\s+)?ATIS\s+(?:INFO\s+)?[A-Z]\s+(?:[01]\d|2[0-3])[0-5]\dZ(?:\s|$)/.test(
+          message.text,
+        )
+      ) {
+        const atis = parseAtis(message.text);
+        if (atis.kind === 'report') {
+          this.atis(result, atis);
+          // No envelope/integrity evidence; keep weather/advisory text verbatim.
+          this.setDecodeLevel(result, true, 'partial');
+          return result;
+        }
+      }
       const bare = message.text.match(BARE_CLEARANCE);
       if (bare) {
         ResultFormatter.groundAddress(result, bare[1]);
