@@ -40,6 +40,23 @@ describe('Label H1 (messages)', () => {
     expect(decodeResult.remaining.text).toBeUndefined();
   });
 
+  test('parses 5-digit DDMMM latitude with tenths of minutes', () => {
+    message.text =
+      '(POS-KLM296  39117N07600W/234212 F250\r\nRMK/FUEL  37.0 M0.69)';
+    const decodeResult = plugin.decode(message);
+
+    expect(decodeResult.decoded).toBe(true);
+    expect(decodeResult.raw.position.latitude).toBeCloseTo(39.195, 3);
+  });
+
+  test('rejects out-of-range 4-digit latitude instead of reporting it', () => {
+    message.text =
+      '(POS-KLM296  9117N07600W/234212 F250\r\nRMK/FUEL  37.0 M0.69)';
+    const decodeResult = plugin.decode(message);
+
+    expect(decodeResult.decoded).toBe(false);
+  });
+
   test('does not match if text does not start with (', () => {
     message.text = 'Invalid';
     const decodeResult = plugin.decode(message);
