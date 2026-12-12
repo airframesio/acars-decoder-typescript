@@ -44,6 +44,25 @@ describe('Label 4T ETA', () => {
     expect(decodeResult.formatted.items[4].value).toBe('09:02:00');
   });
 
+  test('does not throw on ETA payload missing arrival tokens', () => {
+    const decodeResult = plugin.decode({
+      label: '4T',
+      text: 'ETAABC123/15/16',
+    });
+
+    expect(decodeResult.decoded).toBe(false);
+    expect(decodeResult.decoder.decodeLevel).toBe('none');
+    expect(decodeResult.formatted.items).toHaveLength(0);
+
+    const withAirport = plugin.decode({
+      label: '4T',
+      text: 'ETAABC123/15/16 KDFW',
+    });
+
+    expect(withAirport.decoded).toBe(false);
+    expect(withAirport.decoder.decodeLevel).toBe('none');
+  });
+
   test('decodes <invalid>', () => {
     message.text = 'ETA Bogus message';
     const decodeResult = plugin.decode(message);
