@@ -38,6 +38,15 @@ describe('Label :;', () => {
     });
   });
 
+  test('rejects non-numeric and empty payloads without decoding', () => {
+    for (const text of ['not-a-number', '']) {
+      const result = plugin.decode({ label: ':;', text });
+
+      expect(result.decoded).toBe(false);
+      expect(result.decoder.decodeLevel).toBe('none');
+    }
+  });
+
   test('end-to-end via MessageDecoder routes by label', () => {
     const decoder = new MessageDecoder();
     const result = decoder.decode({ label: ':;', text: '129125' });
