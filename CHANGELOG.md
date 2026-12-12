@@ -51,6 +51,9 @@ All notable changes to this project will be documented in this file.
 
 ### Fixed
 
+- `BIZJET` tables: the characters read as `=` and `*` were `*` and `#` in all nine tables. Empty
+  fields now read `*` as in plain copies (`ARINCDIRECT,*,*,`, fuel `*****`), and `#` as sent (`FPL#`,
+  `PB#502`). `=` has no table position until traffic shows one.
 - Airbus DMU values sent as `N000` or `-000` read as 0, not -0.
 
 ## 1.21.0
