@@ -47,6 +47,9 @@ export class Label_H2_02E extends DecoderPlugin {
         decodeResult.remaining.text +=
           (decodeResult.remaining.text ? ' ' : '') + header.substring(13);
       }
+    } else {
+      decodeResult.remaining.text +=
+        (decodeResult.remaining.text ? ' ' : '') + header;
     }
 
     for (let i = 1; i < parts.length - 1; i++) {
@@ -65,10 +68,18 @@ export class Label_H2_02E extends DecoderPlugin {
       }
     }
 
+    const anyDecoded =
+      windData.length > 0 ||
+      decodeResult.raw.departure_icao !== undefined ||
+      decodeResult.raw.arrival_icao !== undefined;
+
     ResultFormatter.windData(decodeResult, windData);
-    decodeResult.decoded = true;
-    decodeResult.decoder.decodeLevel =
-      decodeResult.remaining.text.length === 0 ? 'full' : 'partial';
+    decodeResult.decoded = anyDecoded;
+    decodeResult.decoder.decodeLevel = !anyDecoded
+      ? 'none'
+      : decodeResult.remaining.text.length === 0
+        ? 'full'
+        : 'partial';
     return decodeResult;
   }
 
