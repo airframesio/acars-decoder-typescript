@@ -12,7 +12,8 @@
  * The body is written in one table of the BIZJET set (aoc_cipher_tables.ts), chosen by the key.
  * Decoded, it opens `,DDHHMM,KIND,`: the day and UTC time the message was written, then its kind
  * (MESSAGE, SDALERT, FDF EMAIL MSG, a PDC form; on label 42 the station and request, such as
- * `KTEB TERM WX`, followed by a line break).
+ * `KTEB TERM WX`, followed by a line break). Label 42 replies of version 01 put the date in front:
+ * `,MMDDYYDDHHMM,TERM WX,`.
  *
  * A message can hold a second part: the first part is cut off and a new header follows, under its
  * own key.
@@ -30,6 +31,9 @@ export interface BizjetPart {
   day: number;
   hour: number;
   minute: number;
+  /** Month and two-digit year, when the header carries a date (label 42 version 01). */
+  month?: number;
+  year?: number;
   kind: string;
   /** The decoded text after the kind. */
   text: string;
@@ -45,12 +49,14 @@ export interface BizjetPart {
 const PART41_RE = /MSG0([1-9])(\d\d)?/g;
 const PART42_RE = /(?:TWX|WTA|SIG|MWX)0[1-9](\d\d)/g;
 const HEADER_RE = /^,(\d\d)(\d\d)(\d\d),/;
+const DATED_HEADER_RE = /^,(\d\d)(\d\d)(\d\d)(\d\d)(\d\d)(\d\d),/;
 
 interface Start {
   start: number;
   bodyStart: number;
   type: string;
   key?: number;
+  dated?: boolean;
 }
 
 function decodeBody(key: number | undefined, body: string) {
@@ -58,19 +64,49 @@ function decodeBody(key: number | undefined, body: string) {
   return decodeAocCipherText('BIZJET', 'uplink', key, body);
 }
 
-/** The header `,DDHHMM,` with a day 01-31, an hour 00-23 and a minute 00-59. */
-function header(text: string) {
+/**
+ * The header `,DDHHMM,` with a day 01-31, an hour 00-23 and a minute 00-59, or with `dated`
+ * `,MMDDYYDDHHMM,` whose date exists on the calendar and whose day matches the date's.
+ */
+function header(text: string, dated = false) {
+  if (dated) {
+    const m = text.match(DATED_HEADER_RE);
+    if (!m) return undefined;
+    const [month, mday, year] = [Number(m[1]), Number(m[2]), Number(m[3])];
+    const time = clock(Number(m[4]), Number(m[5]), Number(m[6]));
+    const d = new Date(Date.UTC(2000 + year, month - 1, mday));
+    if (
+      !time ||
+      time.day !== mday ||
+      d.getUTCMonth() !== month - 1 ||
+      d.getUTCDate() !== mday
+    )
+      return undefined;
+    return { ...time, month, year, length: 14 };
+  }
   const m = text.match(HEADER_RE);
   if (!m) return undefined;
-  const [day, hour, minute] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  const time = clock(Number(m[1]), Number(m[2]), Number(m[3]));
+  return time && { ...time, length: 8 };
+}
+
+function clock(day: number, hour: number, minute: number) {
   if (day < 1 || day > 31 || hour > 23 || minute > 59) return undefined;
   return { day, hour, minute };
 }
 
-function validStart(key: number | undefined, text: string, bodyStart: number) {
+function validStart(
+  key: number | undefined,
+  text: string,
+  bodyStart: number,
+  dated = false,
+) {
   return (
-    header(decodeBody(key, text.substring(bodyStart, bodyStart + 8)).text) !==
-    undefined
+    header(
+      decodeBody(key, text.substring(bodyStart, bodyStart + (dated ? 14 : 8)))
+        .text,
+      dated,
+    ) !== undefined
   );
 }
 
@@ -98,12 +134,16 @@ function starts42(text: string): Start[] {
   for (const m of text.matchAll(PART42_RE)) {
     const at = m.index!;
     const key = Number(m[1]);
-    if (key <= 9 && validStart(key, text, at + 7)) {
+    if (key > 9) continue;
+    const dated =
+      !validStart(key, text, at + 7) && validStart(key, text, at + 7, true);
+    if (dated || validStart(key, text, at + 7)) {
       out.push({
         start: at,
         bodyStart: at + 7,
         type: m[0].substring(0, 5),
         key,
+        dated,
       });
     }
   }
@@ -124,10 +164,10 @@ export function decodeBizjet(
   return starts.map((s, i) => {
     const end = i + 1 < starts.length ? starts[i + 1].start : text.length;
     const body = decodeBody(s.key, text.substring(s.bodyStart, end));
-    const h = header(body.text)!;
+    const { length, ...h } = header(body.text, s.dated)!;
     // After the header: the kind, ended by a comma or a line break, then the text.
     // A kind with no terminator was cut off: it is kept as text, not given as the kind.
-    const rest = body.text.substring(8);
+    const rest = body.text.substring(length);
     const k = rest.search(/[,\r\n]/);
     const kind = k < 0 ? '' : rest.substring(0, k).trim();
     let after = k < 0 ? rest : rest.substring(k);

@@ -51,6 +51,7 @@ export class Label_41_42_Bizjet extends DecoderPlugin {
         day: p.day,
         hour: p.hour,
         minute: p.minute,
+        ...(p.month !== undefined ? { month: p.month, year: p.year } : {}),
         kind: p.kind,
         text: p.text,
         complete: p.complete,
@@ -86,6 +87,10 @@ export class Label_41_42_Bizjet extends DecoderPlugin {
       p.key ?? 0,
     );
     const seconds = p.day * 86400 + p.hour * 3600 + p.minute * 60;
+    if (p.month !== undefined && p.year !== undefined) {
+      const date = `20${String(p.year).padStart(2, '0')}-${String(p.month).padStart(2, '0')}-${String(p.day).padStart(2, '0')}`;
+      item('message_date', 'DATE', 'Message Date', date, date);
+    }
     if (first) {
       ResultFormatter.timestamp(decodeResult, seconds);
     } else {

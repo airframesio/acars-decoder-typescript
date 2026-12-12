@@ -145,6 +145,21 @@ describe('Label_41_42_Bizjet', () => {
     expect(r.raw.text).toBe('TAF: UNAVAILABLE');
   });
 
+  test('decodes a version 01 terminal weather reply with its date', () => {
+    const r = decode(
+      '42',
+      'TWX0102I3330-930-,Q)IeX1s$/`$$$I/kIok|tIsXe|1_$sXe|1$ok|t$30-,Q-<$0m,,]oe$3,Es$:or,mQ$,)&,,$|-)]0$1so$|;-$EvN,99$e,,)m,,,,$Q0,33$+$$e|*_$e|*$ok|t$303]0m<$303A&3m-m$00,3-O-3oe$N9Es$:or,mQ$*s30-0,,$0Q,,)oe$N9Es$Eqe,9,$*',
+    );
+    expect(r.decoder.decodeLevel).toBe('full');
+    expect(r.raw.message_type).toBe('TWX01');
+    expect(r.raw.table_key).toBe(2);
+    expect(r.raw.message_date).toBe('2026-11-13');
+    expect(r.raw.message_timestamp).toBe(13 * 86400 + 20 * 3600 + 59 * 60);
+    expect(r.raw.message_kind).toBe('TERM WX');
+    // The METAR maintenance mark before the TAF.
+    expect(r.raw.text).toContain('T00940000 53011 $  TAF: TAF KIAD');
+  });
+
   test('keeps both parts when a second header cuts the first', () => {
     const r = decode(
       '41',
@@ -168,11 +183,13 @@ describe('Label_41_42_Bizjet', () => {
   test('reports unread table positions as partial', () => {
     const r = decode(
       '41',
-      'MSG0505)9jjx9o)/X443hX)]`CX/)3LT]FQTLXFI)w)w)"}Th2I?4#]OJ4Tv,23\'3LQ4\nQXJ3LIgLX?"LO/?6Q"&?"OLXF34I?$"L?&TI2?hOOQ?$T4T_T}TI#?3]Q?4F3IIXLXQ?}3#XL?]X3L?u)jjj"I?3]Q?9C)jjj"I7?\r\n\r\n]O?4Th]T"TF3]I6&S?3]ITFTJ3IXQ:X]LOgIX7?\r\n\r\n3LL',
+      'MSG0108ZYtY}L`Zx=uu:y=Zq}Ke0yZW7|x:dW:qmsq|sX0=d~|q7[WZsxZbZu?0 CBd=CBq}Ke0y\r\nd=qm:PBW:duB:d=Bsqu|m=B:q7B~|PPB0=B,P:q=u|7=GBW7Bgmf|uB=*x:|PBx:J\r\nWsqm:|qB|q\\sdx:m|sqBmf:mB|uBWsq\\|7=qm|:PBsdB,d|R|P=y=7[B|\\BJs?B:d=Bqsm\r\nmf=',
     );
     expect(r.decoded).toBe(true);
     expect(r.decoder.decodeLevel).toBe('partial');
-    expect(r.raw.text).toContain(AOC_CIPHER_UNREAD);
+    expect(r.raw.text).toContain(
+      `PLANESIDE${AOC_CIPHER_UNREAD} CD ${AOC_CIPHER_UNREAD}THIS E-MAIL`,
+    );
   });
 
   test.each([
