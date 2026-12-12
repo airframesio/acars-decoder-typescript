@@ -211,6 +211,8 @@ export interface RawFields {
 
   // Route & flight plan
   route?: Route;
+  company_route?: Route;
+  procedures?: { type: string; route: Route }[];
   /** Weather observations (temperature, wind) the aircraft measured along its track */
   weather_observations?: WeatherObservation[];
   /** Date the report names, YYYY-MM-DD */
@@ -257,6 +259,14 @@ export interface RawFields {
   sequence_number?: number;
   sequence_response?: number;
   ground_address?: string;
+  /** Ground-station information emitted by the SQ decoder. */
+  groundStation?: {
+    number?: string;
+    iataCode?: string;
+    icaoCode?: string;
+    coordinates: { latitude: number; longitude: number };
+    airport?: { name: string; icao: string; location: string };
+  };
   text?: string;
 
   // State & events

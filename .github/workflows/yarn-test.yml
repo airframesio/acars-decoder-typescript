@@ -32,6 +32,10 @@ jobs:
           cache: npm
       - name: Install dependencies
         run: npm ci
+      - name: Check production types with TypeScript 7
+        run: npm run typecheck
+      - name: Lint
+        run: npm run lint
       - name: Build
         run: npm run build
       - name: Run tests
