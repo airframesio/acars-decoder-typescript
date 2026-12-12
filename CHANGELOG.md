@@ -6,6 +6,12 @@ All notable changes to this project will be documented in this file.
 
 ### Added
 
+- `Label_44_Bizjet` (new): label 44 reports from business aircraft written with the `BIZJET`
+  table set. The first two characters are the key (`01`-`09`); the rest is decoded with that
+  table and read again by the `Label_44_*` plugins (`08,suL}...` → `POS03,N28348W081258,...`,
+  read by `Label_44_POS`). Events with no plugin yet (`TOC`, `OUT`, `SUM`) are shown as text.
+  The key is in `raw.table_key`.
+
 - `Label_H1_MIAM` (new): MIAM single transfers sent on H1 in base 41 instead of ascii85
   (`TBB0...`, `TAB0...`, `T-B0...`, `T.B0...`), alone or behind a `#T1B` or `#T2B` sublabel.
   `MIAMCoreUtils` reads base 41 next to ascii85: every three characters are one 16-bit word
@@ -49,8 +55,16 @@ All notable changes to this project will be documented in this file.
   this decoder reads in them). `scripts/gen_airbus_dmu_shared.ts` writes both; a test checks
   they match.
 
+### Changed
+
+- `Label_44_POS` trims space-padded fields and leaves out any departure, arrival or fuel sent as
+  asterisks (`*`, `*****`), instead of only fuel sent as `***` or `****`.
+
 ### Fixed
 
+- `Label_44_POS` takes only reports of nine fields: with a tenth, the fields were read one place
+  off.
+- `Label_44_ETA` reads reports with no comma before the position (`ETA01N39100W076463,...`).
 - `BIZJET` tables: the characters read as `=` and `*` were `*` and `#` in all nine tables. Empty
   fields now read `*` as in plain copies (`ARINCDIRECT,*,*,`, fuel `*****`), and `#` as sent (`FPL#`,
   `PB#502`). `=` has no table position until traffic shows one.
