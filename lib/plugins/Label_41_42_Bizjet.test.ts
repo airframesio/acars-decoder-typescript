@@ -76,8 +76,18 @@ describe('Label_41_42_Bizjet', () => {
     expect(r.decoder.decodeLevel).toBe('full');
     expect(r.raw.table_key).toBe(1);
     expect(r.raw.text).toMatch(
-      /^N380EE,APP_VNDR_FPN,=,=,20-NOV-26 05:59Z\n\tFROM: GDFS/,
+      /^N380EE,APP_VNDR_FPN,\*,\*,20-NOV-26 05:59Z\n\tFROM: GDFS/,
     );
+  });
+
+  test('reads "#" and "*" in a keyed body', () => {
+    const r = decode(
+      '41',
+      'MSG0208ZL`YYvYZx=uu:y=Z\n\t\\dCB~?7|B\n\tmsCB0av:,\n\tAufWB,05vLe',
+    );
+    expect(r.decoder.decodeLevel).toBe('full');
+    expect(r.raw.table_key).toBe(8);
+    expect(r.raw.text).toBe('\n\tFR: WUDI \n\tTO: B65AP\n\tZSHC PB#502');
   });
 
   test('decodes key 00 as plain text', () => {
