@@ -7,7 +7,7 @@ import { ResultFormatter } from '../utils/result_formatter';
 //
 //   S 33.984/E151.553 /UTC 0004
 const POS_REGEX =
-  /^([NS]) ?(\d{1,2}\.\d{3})\/([EW]) ?(\d{1,3}\.\d{3}) \/UTC ((?:[01]\d|2[0-3])[0-5]\d)\s*$/;
+  /^([NS])\s*(\d{1,2}\.\d{3})\s*\/\s*([EW])\s*(\d{1,3}\.\d{3})\s*\/\s*UTC\s+((?:[01]\d|2[0-3])[0-5]\d)\s*$/;
 
 export class Label_3L_POS extends DecoderPlugin {
   name = 'label-3l-pos';
