@@ -56,6 +56,7 @@ export * from './Label_33';
 export * from './Label_37_SWA';
 export * from './Label_40_SWA';
 export * from './Label_41_42_Bizjet';
+export * from './Label_Bizjet_Downlink';
 export * from './Label_44_ETA';
 export * from './Label_44_IN';
 export * from './Label_44_OFF';
