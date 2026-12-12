@@ -81,6 +81,7 @@ const pluginClasses = [
   Plugins.Label_44_OFF,
   Plugins.Label_44_ON,
   Plugins.Label_44_POS,
+  Plugins.Label_44_Bizjet,
   Plugins.Label_44_Slash,
   Plugins.Label_4A,
   Plugins.Label_4A_01,
