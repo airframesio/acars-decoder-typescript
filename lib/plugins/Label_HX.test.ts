@@ -70,4 +70,16 @@ describe('Label_HX', () => {
     );
     expect(decodeResult.formatted.items.length).toBe(0);
   });
+
+  test('does not throw on truncated preamble-only text', () => {
+    for (const text of ['RA FMT LOCATION', 'RA FMT 43']) {
+      const truncated = { label: 'HX', text };
+      let decodeResult;
+      expect(() => {
+        decodeResult = plugin.decode(truncated);
+      }).not.toThrow();
+      expect(decodeResult?.decoded).toBe(false);
+      expect(decodeResult?.decoder.decodeLevel).toBe('none');
+    }
+  });
 });

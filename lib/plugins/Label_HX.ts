@@ -21,7 +21,7 @@ export class Label_HX extends DecoderPlugin {
     const parts = message.text.split(' ');
 
     decodeResult.decoded = true;
-    if (parts[2] === 'LOCATION') {
+    if (parts[2] === 'LOCATION' && parts.length >= 5) {
       let latdir = parts[3].substring(0, 1);
       let latdeg = Number(parts[3].substring(1, 3));
       let latmin = Number(parts[3].substring(3, 7));
@@ -34,7 +34,7 @@ export class Label_HX extends DecoderPlugin {
       };
       ResultFormatter.unknownArr(decodeResult, parts.slice(5), ' ');
       ResultFormatter.position(decodeResult, pos);
-    } else if (parts[2] === '43') {
+    } else if (parts[2] === '43' && parts.length >= 4) {
       ResultFormatter.departureAirport(decodeResult, parts[3]);
       ResultFormatter.unknownArr(decodeResult, parts.slice(4), ' ');
     } else {
