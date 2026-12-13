@@ -226,6 +226,38 @@ describe('Label_Bizjet_Downlink', () => {
     expect(r.remaining.text).toBe('2460');
   });
 
+  test('keeps an impossible position in remaining', () => {
+    const r = decode('41', 'MSG02,N99999E999999,430,HESX,EDDM,1759,OPS,HELLO');
+    expect(r.raw.position).toBeUndefined();
+    expect(r.decoder.decodeLevel).toBe('partial');
+    expect(r.remaining.text).toBe('N99999E999999');
+  });
+
+  test('keeps minutes of 60 or more in remaining', () => {
+    const r = decode('41', 'MSG02,N38600E023486,430,HESX,EDDM,1759,OPS,HELLO');
+    expect(r.raw.position).toBeUndefined();
+    expect(r.remaining.text).toBe('N38600E023486');
+  });
+
+  test('reads positions at the poles and the date line', () => {
+    const r = decode('41', 'MSG02,N90000E180000,430,HESX,EDDM,1759,OPS,HELLO');
+    expect(r.raw.position).toEqual({ latitude: 90, longitude: 180 });
+    expect(r.decoder.decodeLevel).toBe('full');
+  });
+
+  test('drops trailing line breaks and reads a long run of them quickly', () => {
+    const r = decode(
+      '41',
+      'MSG02,N38395E023486,430,HESX,EDDM,1759,OPS,HELLO\r\n',
+    );
+    expect(r.raw.text).toBe('OPS,HELLO');
+    expect(r.decoder.decodeLevel).toBe('full');
+
+    const start = Date.now();
+    decode('41', '\r\n'.repeat(50000) + 'X');
+    expect(Date.now() - start).toBeLessThan(200);
+  });
+
   test('does not read an altitude cut short', () => {
     const r = decode('42', 'TWX02,N51422W000075,4');
     expect(r.raw.altitude).toBeUndefined();

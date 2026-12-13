@@ -47,6 +47,17 @@ const HHMM_RE = /^([01]\d|2[0-3])[0-5]\d$/;
 /** The year is not sent, so February has 29. */
 const DAYS_IN_MONTH = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
+/** Drops trailing CR/LF in one backward pass. */
+function trimLineEnd(text: string): string {
+  let end = text.length;
+  while (end > 0) {
+    const c = text.charCodeAt(end - 1);
+    if (c !== 10 && c !== 13) break;
+    end--;
+  }
+  return text.slice(0, end);
+}
+
 /**
  * Downlink reports from business aircraft on labels 17, 41-43, 48, 49, 4A, 4E, 88 and 8X: plain, or
  * written with the BIZJET table set and a two-digit key in front (see utils/bizjet_report.ts).
@@ -62,7 +73,7 @@ export class Label_Bizjet_Downlink extends DecoderPlugin {
   }
 
   decode(message: Message, options: Options = {}): DecodeResult {
-    const text = message.text.replace(/[\r\n]+$/, '');
+    const text = trimLineEnd(message.text);
     if (message.label === '17') {
       const poa = decodeBizjetPoa(text);
       const result = this.initResult(message, DESCRIPTIONS.POA);
@@ -131,14 +142,26 @@ export class Label_Bizjet_Downlink extends DecoderPlugin {
     }
   }
 
-  /** A position, or a blanked-out one (all `*` or `-`), which is read as not sent. */
+  /**
+   * A position, or a blanked-out one (all `*` or `-`), which is read as not sent. Minutes of 60 or
+   * more, or a latitude past 90 or longitude past 180, are kept unread.
+   */
   private position(result: DecodeResult, field: string | undefined) {
     const v = (field ?? '').trim();
-    if (BIZJET_POSITION_RE.test(v)) {
-      ResultFormatter.position(
-        result,
-        CoordinateUtils.decodeStringCoordinatesDecimalMinutes(v),
-      );
+    if (!BIZJET_POSITION_RE.test(v)) return;
+    const latMin = Number(v.substring(3, 6)) / 10;
+    const lonMin = Number(v.substring(10, 13)) / 10;
+    const pos = CoordinateUtils.decodeStringCoordinatesDecimalMinutes(v);
+    if (
+      pos &&
+      latMin < 60 &&
+      lonMin < 60 &&
+      Math.abs(pos.latitude) <= 90 &&
+      Math.abs(pos.longitude) <= 180
+    ) {
+      ResultFormatter.position(result, pos);
+    } else {
+      ResultFormatter.unknown(result, v);
     }
   }
 
