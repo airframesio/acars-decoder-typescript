@@ -99,6 +99,15 @@ describe('ICAO FPL Parser', () => {
     expect(result).toBeNull();
   });
 
+  test('returns null when departure or destination lacks its time', () => {
+    const noDestEet =
+      '(FPL-AAL123-IS-B77W/H-SDE3FGHIJ1J2J3J4J5M1P2RWXYZ/LB1D1-KSFO0100-N0482F350 DCT ENI-KLAX-PBN/A1B1)';
+    const noDeptTime =
+      '(FPL-AAL123-IS-B77W/H-SDE3FGHIJ1J2J3J4J5M1P2RWXYZ/LB1D1-KSFO-N0482F350 DCT ENI-KLAX0117 KSFO)';
+    expect(parseIcaoFpl(noDestEet)).toBeNull();
+    expect(parseIcaoFpl(noDeptTime)).toBeNull();
+  });
+
   test('returns null for missing closing paren', () => {
     const result = parseIcaoFpl(
       '(FPL-CCA769-IS-B77W/H-EQUIP/SURV-KSFO0100-N0482F350 DCT',
