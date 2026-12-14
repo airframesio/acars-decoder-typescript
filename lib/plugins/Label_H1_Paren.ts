@@ -29,7 +29,12 @@ export class Label_H1_Paren extends DecoderPlugin {
     const latitude = match?.groups ? parseLat(match.groups.lat) : NaN;
     const longitude = match?.groups ? parseLon(match.groups.lon) : NaN;
     // A position that does not read leaves the text for another plugin.
-    if (match && match.groups && !isNaN(latitude) && !isNaN(longitude)) {
+    if (
+      match &&
+      match.groups &&
+      !Number.isNaN(latitude) &&
+      !Number.isNaN(longitude)
+    ) {
       decodeResult.decoded = true;
       decodeResult.decoder.decodeLevel = 'full';
       decodeResult.formatted.description = 'Position Report';
@@ -52,13 +57,15 @@ export class Label_H1_Paren extends DecoderPlugin {
 }
 
 function parseLat(latStr: string): number {
-  const match = latStr.match(/^(-?)(\d{2})(\d{2})([NS])$/);
+  // Accepts DDMM or DDMMM (tenths of minutes), anchored so the whole capture is consumed.
+  const match = latStr.match(/^(-?)(\d{2})(\d{2})(\d?)([NS])$/);
   if (!match) return NaN;
   let deg = parseInt(match[2]);
-  let min = parseInt(match[3]);
-  if (min > 59) return NaN;
-  let sign = match[4] === 'S' ? -1 : 1;
-  return sign * (deg + min / 60);
+  let min = parseInt(match[3]) + (match[4] ? parseInt(match[4]) / 10 : 0);
+  if (min >= 60) return NaN;
+  let sign = match[5] === 'S' ? -1 : 1;
+  const lat = sign * (deg + min / 60);
+  return Math.abs(lat) <= 90 ? lat : NaN;
 }
 
 function parseLon(lonStr: string): number {
