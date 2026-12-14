@@ -1,5 +1,6 @@
 import { DecoderPlugin } from '../DecoderPlugin';
 import { DecodeResult, Message, Options } from '../DecoderPluginInterface';
+import { ResultFormatter } from '../utils/result_formatter';
 
 export class Label_ColonComma extends DecoderPlugin {
   name = 'label-colon-comma';
@@ -14,7 +15,15 @@ export class Label_ColonComma extends DecoderPlugin {
     const decodeResult = this.defaultResult();
     decodeResult.decoder.name = this.name;
 
-    decodeResult.raw.frequency = Number(message.text) / 1000;
+    const kHz = Number(message.text);
+    if (!Number.isFinite(kHz) || message.text.trim().length === 0) {
+      ResultFormatter.unknown(decodeResult, message.text);
+      decodeResult.decoded = false;
+      decodeResult.decoder.decodeLevel = 'none';
+      return decodeResult;
+    }
+
+    decodeResult.raw.frequency = kHz / 1000;
 
     decodeResult.formatted.description =
       'Aircraft Transceiver Frequency Change';
