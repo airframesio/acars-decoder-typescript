@@ -154,6 +154,12 @@ describe('parseAtisContent', () => {
     expect(
       parseAtisContent('LANDING RWY 27R AFTER 1500. END').landingRunways,
     ).toEqual([]);
+    expect(
+      parseAtisContent('LANDING RWY 27L FM TIME 1500. END').landingRunways,
+    ).toEqual([]);
+    expect(
+      parseAtisContent('EXPECT ILS RWY 22L APCH FM TIME 1500. END'),
+    ).toMatchObject({ landingRunways: [], approaches: [] });
   });
 
   test('a runway or approach that is out of service or closed is not in use', () => {
@@ -196,11 +202,17 @@ describe('parseAtisContent', () => {
     ).toEqual(['27L']);
   });
 
-  test('04L and 4L are one runway; the first spelling is kept', () => {
+  test('04L and 4L are one runway; the first in the text is kept', () => {
     expect(
       parseAtisContent('LANDING RWY 04L. APPROACH IN USE ILS RY 4L. END')
         .landingRunways,
     ).toEqual(['04L']);
+    // The approach comes first in the text, though it is read last.
+    expect(
+      parseAtisContent(
+        'APPROACH IN USE ILS RY 04L. LANDING RWY 9R. LANDING RWY 4L. END',
+      ).landingRunways,
+    ).toEqual(['04L', '9R']);
   });
 
   test('an approach names its runway or says APCH', () => {
@@ -222,6 +234,14 @@ describe('parseAtisContent', () => {
       landingRunways: ['9'],
       approaches: [{ type: 'RNAV' }],
     });
+  });
+
+  test('EXPECT names the approach, not something else in the sentence', () => {
+    expect(
+      parseAtisContent(
+        'NOTAMS: EXPECT DELAYS DUE TO ILS RWY 22L FLIGHT CHECK. END',
+      ),
+    ).toMatchObject({ landingRunways: [], approaches: [] });
   });
 
   test('wind forms', () => {

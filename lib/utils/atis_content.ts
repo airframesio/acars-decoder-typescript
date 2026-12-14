@@ -93,12 +93,16 @@ const APPROACH = new RegExp(
   `\\b(${APPROACH_TYPE})(?: (${VARIANT}))?(?: (${APCH}))?(?:,? -?(?:${RWY}:? ?)?(${DESIGNATOR}))?(?: (${APCH}))?`,
   'g',
 );
-// A sentence that names approaches in use or to expect.
-const APPROACH_SENTENCE = /\b(?:IN USE|EXPECT|EXP)\b/;
+// A sentence that names approaches in use or to expect: `EXPECT ILS ...`,
+// `EXP RNP APCH`, `APPROACH IN USE ILS RY 4R`, `SIMUL ILS APPROACHES IN USE`;
+// not `EXPECT DELAYS DUE TO ILS RWY 22L FLIGHT CHECK`.
+const APPROACH_SENTENCE = new RegExp(
+  `\\b(?:EXPECT|EXP),? (?:OR )?(?:${APPROACH_TYPE})\\b|\\b${APCH} IN USE\\b`,
+);
 
 // What follows a runway or approach that is not in use now.
 const NOT_IN_USE =
-  /^\s*,?\s*(?:(?:IS|ARE) )?(?:CLSD|CLOSED|OTS|U\/S|UNSERVICEABLE|UNAVBL|UNAVAILABLE|INOP|NOT (?:AVBL|AVAILABLE|IN USE)|AFTER|WEF)\b/;
+  /^\s*,?\s*(?:(?:IS|ARE) )?(?:CLSD|CLOSED|OTS|U\/S|UNSERVICEABLE|UNAVBL|UNAVAILABLE|INOP|NOT (?:AVBL|AVAILABLE|IN USE)|AFTER|WEF|FM TIME|FROM TIME)\b/;
 // A clause given for later: `FM TIME 0605 EXPECT RWY 21 FOR DEP` (Perth).
 const LATER = /\b(?:AFTER|WEF|FM TIME|FROM TIME)\b/;
 
@@ -147,12 +151,13 @@ const QNH =
 class RunwaySet {
   private list: { at: number; runway: string }[] = [];
 
-  // `04L` and `4L` are the same runway; the first spelling seen is kept.
+  // `04L` and `4L` are the same runway; the one first in the text is kept,
+  // spelling and place (clauses are read before approaches).
   add(at: number, runway: string) {
     const bare = runway.replace(/^0/, '');
-    if (!this.list.some((r) => r.runway.replace(/^0/, '') === bare)) {
-      this.list.push({ at, runway });
-    }
+    const i = this.list.findIndex((r) => r.runway.replace(/^0/, '') === bare);
+    if (i < 0) this.list.push({ at, runway });
+    else if (at < this.list[i].at) this.list[i] = { at, runway };
   }
 
   inTextOrder(): string[] {
