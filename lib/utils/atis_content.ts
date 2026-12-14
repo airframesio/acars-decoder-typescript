@@ -93,14 +93,16 @@ const APPROACH = new RegExp(
   `\\b(${APPROACH_TYPE})(?: (${VARIANT}))?(?: (${APCH}))?(?:,? -?(?:${RWY}:? ?)?(${DESIGNATOR}))?(?: (${APCH}))?`,
   'g',
 );
-// An approach is in use or to expect when it opens a list right after
-// EXPECT, EXP or APPROACH IN USE (`EXPECT ILS Z RWY 9R APCH, OR VISUAL
-// APPROACH RWY 35`, `APPROACH IN USE ILS RY 4R, ILS RY 4L`), or is followed by
-// IN USE (`SIMUL ILS APPROACHES IN USE`); not `EXPECT DELAYS DUE TO ILS RWY
-// 22L FLIGHT CHECK`.
+// Approaches come in lists (`ILS RY 4R, ILS RY 4L`, `ILS Z RWY 9R APCH, OR
+// VISUAL APPROACH RWY 35`). A list is in use or to expect, every approach in
+// it, when EXPECT, EXP or APPROACH IN USE comes right before it, or IN USE
+// right after it (`ILS RWY 22L AND RNAV RWY 22R IN USE`, `SIMUL ILS
+// APPROACHES IN USE`); not `EXPECT DELAYS DUE TO ILS RWY 22L FLIGHT CHECK`,
+// and not `... IN USE AFTER 1500Z`.
 const USE_PHRASE = new RegExp(`\\b(?:EXPECT|EXP)\\b|\\b${APCH} IN USE\\b`, 'g');
 const LIST_GAP = /^[\s,]*(?:(?:OR|AND)\b[\s,]*)?$/;
 const IN_USE_AFTER = /^\s*IN USE\b/;
+const IN_USE_LATER = /^\s*IN USE\s*,?\s*(?:AFTER|WEF|FM TIME|FROM TIME)\b/;
 
 // What follows a runway or approach that is not in use now.
 const NOT_IN_USE =
@@ -206,24 +208,31 @@ function readApproaches(text: string, landing: RunwaySet): AtisApproach[] {
       sentence.matchAll(USE_PHRASE),
       (u) => u.index + u[0].length,
     );
-    // Where the current list of approaches has reached.
-    let listEnd: number | undefined;
-    for (const m of sentence.matchAll(APPROACH)) {
+    const matches = Array.from(sentence.matchAll(APPROACH));
+    const inUse = matches.map(() => false);
+    let first = 0;
+    matches.forEach((m, i) => {
+      const end = m.index + m[0].length;
+      const next = matches[i + 1];
+      if (next && LIST_GAP.test(sentence.substring(end, next.index))) return;
+      // The list is matches[first..i].
+      const start = matches[first].index;
+      const opener = phraseEnds.filter((p) => p <= start).pop();
+      const after = sentence.substring(end);
+      if (
+        !IN_USE_LATER.test(after) &&
+        ((opener !== undefined &&
+          LIST_GAP.test(sentence.substring(opener, start))) ||
+          IN_USE_AFTER.test(after))
+      ) {
+        inUse.fill(true, first, i + 1);
+      }
+      first = i + 1;
+    });
+    for (const [i, m] of matches.entries()) {
+      if (!inUse[i]) continue;
       const [, type, variant, apch, runway, apchAfter] = m;
       const end = m.index + m[0].length;
-      const phraseEnd = phraseEnds.filter((p) => p <= m.index).pop();
-      if (
-        phraseEnd !== undefined &&
-        (listEnd === undefined || phraseEnd > listEnd)
-      ) {
-        listEnd = phraseEnd;
-      }
-      const inList =
-        (listEnd !== undefined &&
-          LIST_GAP.test(sentence.substring(listEnd, m.index))) ||
-        IN_USE_AFTER.test(sentence.substring(end));
-      listEnd = inList ? end : undefined;
-      if (!inList) continue;
       // `ILS` alone may be `ILS CRITICAL AREAS`: an approach names its
       // runway or says APCH.
       if (!runway && !apch && !apchAfter) continue;

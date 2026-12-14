@@ -253,6 +253,25 @@ describe('parseAtisContent', () => {
     });
   });
 
+  test('IN USE after a list of approaches covers the whole list', () => {
+    expect(
+      parseAtisContent('ILS RWY 22L AND RNAV RWY 22R IN USE. END'),
+    ).toMatchObject({
+      landingRunways: ['22L', '22R'],
+      approaches: [
+        { type: 'ILS', runway: '22L' },
+        { type: 'RNAV', runway: '22R' },
+      ],
+    });
+    expect(
+      parseAtisContent('ILS RWY 22L, ILS RWY 22R APPROACHES IN USE. END')
+        .landingRunways,
+    ).toEqual(['22L', '22R']);
+    expect(
+      parseAtisContent('ILS RWY 22L AND RNAV RWY 22R IN USE AFTER 1500Z. END'),
+    ).toMatchObject({ landingRunways: [], approaches: [] });
+  });
+
   test('wind forms', () => {
     const wind = (t: string) => parseAtisContent(t).wind;
     expect(wind('32020G29KT 10SM')).toEqual({
