@@ -15,7 +15,9 @@ import {
   parseAtis,
   parseClearance,
 } from '../utils/fans_text';
+import { parseAtisContent } from '../utils/atis_content';
 import { ResultFormatter } from '../utils/result_formatter';
+import { AtisApproach, AtisWind } from '../types/atis';
 
 const AFN_NAMES: Record<AfnMessage['type'], string> = {
   contact: 'AFN Logon',
@@ -432,8 +434,9 @@ export class Arinc622_Text extends DecoderPlugin {
 
 /**
  * Adds a D-ATIS report to a result (the TI2 keys: atis_airport, atis_type,
- * atis_letter, atis_time, atis_available, text). Shared with the AGM and
- * undelivered uplink plugins.
+ * atis_letter, atis_time, atis_available, text; and from the text,
+ * atis_landing_runways, atis_departure_runways, atis_approaches, atis_wind
+ * and qnh). Shared with the AGM and undelivered uplink plugins.
  */
 export function formatAtisReport(result: DecodeResult, atis: AtisReport) {
   result.formatted.description = 'D-ATIS';
@@ -485,6 +488,77 @@ export function formatAtisReport(result: DecodeResult, atis: AtisReport) {
     );
   }
   if (atis.text) {
+    formatAtisContent(result, atis.text);
     ResultFormatter.text(result, atis.text);
   }
+}
+
+function formatAtisContent(result: DecodeResult, text: string) {
+  const c = parseAtisContent(text);
+  if (c.landingRunways.length > 0) {
+    ResultFormatter.raw(
+      result,
+      'atis_landing_runways',
+      'ATIS_LDG_RWY',
+      'Landing Runways',
+      c.landingRunways.join(', '),
+      c.landingRunways,
+    );
+  }
+  if (c.departureRunways.length > 0) {
+    ResultFormatter.raw(
+      result,
+      'atis_departure_runways',
+      'ATIS_DEP_RWY',
+      'Departure Runways',
+      c.departureRunways.join(', '),
+      c.departureRunways,
+    );
+  }
+  if (c.approaches.length > 0) {
+    ResultFormatter.raw(
+      result,
+      'atis_approaches',
+      'ATIS_APCH',
+      'Approaches',
+      c.approaches.map(approachText).join(', '),
+      c.approaches,
+    );
+  }
+  if (c.wind) {
+    ResultFormatter.raw(
+      result,
+      'atis_wind',
+      'ATIS_WIND',
+      'Wind',
+      windText(c.wind),
+      c.wind,
+    );
+  }
+  if (c.qnh) {
+    // Same key and text as the LDI QNH.
+    ResultFormatter.raw(
+      result,
+      'qnh',
+      'QNH',
+      'QNH',
+      c.qnh.unit === 'hPa'
+        ? `${c.qnh.value} hPa`
+        : `${c.qnh.value.toFixed(2)} inHg`,
+      c.qnh,
+    );
+  }
+}
+
+function approachText(a: AtisApproach): string {
+  return [a.type, a.variant, a.runway ? `RWY ${a.runway}` : undefined]
+    .filter((s) => s !== undefined)
+    .join(' ');
+}
+
+function windText(w: AtisWind): string {
+  const gust = w.gust !== undefined ? `, gusting ${w.gust} knots` : '';
+  if (w.variable) return `variable at ${w.speed} knots${gust}`;
+  if (w.direction === undefined) return 'calm';
+  return `${w.direction} degrees at ${w.speed} knots${gust}`;
 }

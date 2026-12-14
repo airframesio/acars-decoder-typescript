@@ -42,7 +42,12 @@ describe('Label C1 D-ATIS and PDC', () => {
       atis_airport: 'YPPH',
       atis_letter: 'S',
       atis_time: '0532',
+      // `FM TIME 0605 EXPECT RWY 21 FOR DEP, RWY 21 AND RWY 24 FOR
+      // ARRIVALS` is for later.
+      atis_landing_runways: ['03'],
+      atis_approaches: [{ type: 'ILS', runway: '03' }],
     });
+    expect(r.raw.atis_departure_runways).toBeUndefined();
     expect(r.raw.text).not.toMatch(/END OF MESSAGE/);
   });
 

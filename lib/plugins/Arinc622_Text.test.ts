@@ -67,6 +67,94 @@ describe('ARINC 622 character applications', () => {
     expect(r.raw.atis_available).toBe(false);
   });
 
+  // Production A9 uplinks, 2026-10/11, whole (the CRC matches).
+  const item = (r: ReturnType<MessageDecoder['decode']>, code: string) =>
+    r.formatted.items.find((i) => i.code === code)?.value;
+
+  test('D-ATIS runways, approaches, wind and altimeter (KJFK)', () => {
+    const r = decoder.decode({
+      label: 'A9',
+      text: '/ATSBAXA.TI2/KJFK ARR ATIS K\r\n0151Z JFK ATIS INFO K 0151Z. 01003KT 10SM FEW250 12/07 A3032 (THREE ZERO THREE TWO). APPROACH IN USE ILS RY 22L, ILS RY 22R. DEPG RY 22R, ACFT FILED OVER RBV OR DIXIE EXPECT RY 31L KE FOR DEP. NUM CRANES OPERATING AT JFK. BIRD ACTIVITY VICINITY ARPT. READBACK ALL RWY ASSIGNMENTS AND HOLD SHORT INSTRUCTIONS. ...ADVS YOU HAVE INFO K.04F4',
+    });
+    expect(r.decoder.decodeLevel).toBe('full');
+    expect(r.raw).toMatchObject({
+      atis_airport: 'KJFK',
+      atis_type: 'arrival',
+      atis_letter: 'K',
+      atis_time: '0151',
+      atis_landing_runways: ['22L', '22R'],
+      atis_departure_runways: ['22R', '31L'],
+      atis_approaches: [
+        { type: 'ILS', runway: '22L' },
+        { type: 'ILS', runway: '22R' },
+      ],
+      atis_wind: { direction: 10, speed: 3 },
+      qnh: { value: 30.32, unit: 'inHg' },
+    });
+    expect(item(r, 'ATIS_LDG_RWY')).toBe('22L, 22R');
+    expect(item(r, 'ATIS_DEP_RWY')).toBe('22R, 31L');
+    expect(item(r, 'ATIS_APCH')).toBe('ILS RWY 22L, ILS RWY 22R');
+    expect(item(r, 'ATIS_WIND')).toBe('10 degrees at 3 knots');
+    expect(item(r, 'QNH')).toBe('30.32 inHg');
+    // The whole text is still there.
+    expect(r.raw.text).toContain('READBACK ALL RWY ASSIGNMENTS');
+  });
+
+  test('D-ATIS runways named in NOTAMs are not in use (KPHL)', () => {
+    const r = decoder.decode({
+      label: 'A9',
+      text: '/HDQGLXH.TI2/KPHL ARR ATIS M\r\nPHL ARR INFO M 1354Z. 36008G24KT 10SM FEW250 13/00 A3007 (THREE ZERO ZERO SEVEN). SIMUL APCHS TO INTERSECTING RWYS. ARRIVALS EXPECT ILS Z RWY 9R APCH, OR VISUAL APPROACH RWY 35. NOTAMS... ILS RWY 27R OTS, RY 9R, 27L CL LGTS OTS, RY 27R PAPI OTS, TWY S5, S6 CL LGTS OTS. RWY 8 RWY 26 CLSD. TWY S CLSD BTN, TWY, Y AND TWY S6 . .. TWY Y CLSD, BTN RWY, 27L AND TWY S . TWY A1 CLSD, TWY A2 CLSD, TWY A3 CLSD TWY S7 CLSD, TWY S 9 CLOSED, TWY S10 CLOSED . TWY D CLSD BTN RWY 27R AND RWY 35. TWY S CLSD BTN RWY 27R AND RWY 35. TWY RUNWAY 9R HOLDING PAD CLSD. TOWER FREQ 118.5 FOR ALL RUNWAYS. LIGHTED CRANE 180 FT AGL 1500 FT SOUTH OF RWY, 27L, LIGHTED CRANE 100 FT AGL 100  FT SOUTH OF RWY, 27L. ...ADVS YOU HAVE INFO M. DA42\r\n',
+    });
+    expect(r.decoder.decodeLevel).toBe('full');
+    expect(r.raw.atis_landing_runways).toEqual(['9R', '35']);
+    expect(r.raw.atis_departure_runways).toBeUndefined();
+    expect(item(r, 'ATIS_APCH')).toBe('ILS Z RWY 9R, VISUAL RWY 35');
+    expect(item(r, 'ATIS_WIND')).toBe(
+      '360 degrees at 8 knots, gusting 24 knots',
+    );
+  });
+
+  test('D-ATIS landing runway and METAR (EGLL)', () => {
+    const r = decoder.decode({
+      label: 'A9',
+      text: '/LONATXA.TI2/EGLL ARR ATIS A 1050Z\r\nLANDING RWY 09L\r\nTRANSITION-LEVEL: FL 70\r\nIF STAND GUIDANCE IS OFF OR FAILS, REMAIN ON THE TAXIWAY CENTRELINE AND ADVISE ATC\r\nAUTO 04011KT 9999 NCD 13/06 Q1030\r\nACKNOWLEDGE RECEIPT OF INFORMATION ACBB3',
+    });
+    expect(r.decoder.decodeLevel).toBe('full');
+    expect(r.raw).toMatchObject({
+      atis_time: '1050',
+      atis_landing_runways: ['09L'],
+      atis_wind: { direction: 40, speed: 11 },
+      qnh: { value: 1030, unit: 'hPa' },
+    });
+    expect(r.raw.atis_approaches).toBeUndefined();
+    expect(item(r, 'QNH')).toBe('1030 hPa');
+  });
+
+  test('D-ATIS main and secondary runways (EHAM departure ATIS)', () => {
+    const r = decoder.decode({
+      label: 'A9',
+      text: '/SPLATYA.TI2/EHAM DEP ATIS V\r\n1523Z EHAM DEPARTURE INFO V.\r\nDEMAND.\r\nMAIN DEPARTURE RWY 24.\r\nSECONDARY DEPARTURE RWY 18 L.\r\nMAIN LANDING RWY 18 R.\r\nWIND 160 DEG, 6 KT.\r\nWIND SECONDARY RUNWAY 160 DEG, 5 KT.\r\nCAVOK.\r\nT 6.\r\nDP 3.\r\nQNH 1017 HPA.\r\nOPERATIONAL REPORT. INFORM SCHIPHOL DEL BY VOICE IF UNABLE TO COMPLY WITH NADP 2.\r\nEND OF INFO V334C',
+    });
+    expect(r.decoder.decodeLevel).toBe('full');
+    expect(r.raw).toMatchObject({
+      atis_type: 'departure',
+      atis_landing_runways: ['18R'],
+      atis_departure_runways: ['24', '18L'],
+      atis_wind: { direction: 160, speed: 6 },
+      qnh: { value: 1017, unit: 'hPa' },
+    });
+  });
+
+  test('METARs sent on TI2 instead of an ATIS give no QNH', () => {
+    const r = decoder.decode({
+      label: 'A9',
+      text: '/LONATXA.TI2/METAR EGBB 011350Z\r\n20011KT 180V240 9999\r\nOVC010 15/13 Q1012=\nMETAR EGHH 011350Z\r\n22013G23KT 190V250\r\n4000 -DZ BR OVC006\r\n14/13 Q1017=',
+    });
+    expect(r.raw.atis_airport).toBeUndefined();
+    expect(r.raw.qnh).toBeUndefined();
+    expect(r.raw.atis_wind).toBeUndefined();
+  });
+
   test('D-ATIS request', () => {
     const r = decoder.decode({
       label: 'B9',

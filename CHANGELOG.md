@@ -60,6 +60,19 @@ All notable changes to this project will be documented in this file.
   Label 44 is not included.
 - `Label_41_42_Bizjet`: version 01 terminal weather replies on label 42, whose header carries the
   date (`,MMDDYYDDHHMM,TERM WX,`), now decode; the date is `raw.message_date`.
+- D-ATIS reports (TI2 on A9, and the C1 / HX uplinks that share `formatAtisReport`) read their
+  text too (`lib/utils/atis_content.ts`): `atis_landing_runways` and `atis_departure_runways`
+  (designators as sent without spaces, `4R`, `09L`, `18R` from Schiphol's `18 R`),
+  `atis_approaches` (`{ type, variant?, runway? }`: `ILS Z RWY 9R` is `ILS`, `Z`, `9R`),
+  `atis_wind` (`{ direction?, variable?, speed, gust? }`, knots, the surface wind before any
+  trend) and `qnh` (the LDI shape: `A3032` is 30.32 inHg, `Q1030` / `QNH 1038 HPA` hPa). With no
+  list of an airport's runways, a runway is read only where the ATIS says what it is for
+  (`LANDING RWY 27L`, `MAIN DEPARTURE RWY 24`, `DEPG RY 4L`, `APPROACH IN USE ILS RY 4R`,
+  `ARRIVALS EXPECT ILS Z RWY 9R APCH`, `RWY 16L FOR DEPS`) and only as a valid designator (1-36,
+  optional L, C or R); runways in NOTAMs and closures, a runway or approach followed by OTS, CLSD
+  or NOT AVBL, one given for later (`AFTER 1500Z`, `FM TIME 0605`) and one a cut-short copy stops
+  in (`ILS RY 3` for `31R`) are left out. `parseAtis` and the shared FANS text fixtures are
+  unchanged.
 
 ### Fixed
 
