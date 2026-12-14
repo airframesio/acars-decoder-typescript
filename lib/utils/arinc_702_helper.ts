@@ -1469,12 +1469,15 @@ function processDateCode(decodeResult: DecodeResult, data: string[]) {
   if (data.length === 1) {
     // noop?
   } else if (data.length === 2) {
-    // convert DDMMYY to MMDDYY - TODO figure out a better way to determine
-    const date =
-      data[0].substring(2, 4) +
-      data[0].substring(0, 2) +
-      data[0].substring(4, 6);
-    const time = DateTimeUtils.convertDateTimeToEpoch(data[1], data[0]); // HHMMSS
+    let time = DateTimeUtils.convertDateTimeToEpoch(data[1], data[0]); // HHMMSS
+    if (Number.isNaN(time)) {
+      // convert DDMMYY to MMDDYY - TODO figure out a better way to determine
+      const date =
+        data[0].substring(2, 4) +
+        data[0].substring(0, 2) +
+        data[0].substring(4, 6);
+      time = DateTimeUtils.convertDateTimeToEpoch(data[1], date);
+    }
 
     decodeResult.raw.message_timestamp = time;
   }

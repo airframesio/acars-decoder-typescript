@@ -1,4 +1,3 @@
-import { DateTimeUtils } from '../DateTimeUtils';
 import { DecoderPlugin } from '../DecoderPlugin';
 import { DecodeResult, Message, Options } from '../DecoderPluginInterface';
 import { Waypoint } from '../types/waypoint';
@@ -36,28 +35,27 @@ export class Label_10_Slash extends DecoderPlugin {
     // ('N44.494' is 44 degrees 49.4 minutes), not decimal degrees.
     const latitude = Label_10_Slash.decimalMinutes(parts[1], 'NS', 2);
     const longitude = Label_10_Slash.decimalMinutes(parts[2], 'EW', 3);
-    if (latitude !== undefined && longitude !== undefined) {
+    const positionOk = latitude !== undefined && longitude !== undefined;
+    if (positionOk) {
       ResultFormatter.position(decodeResult, { latitude, longitude });
     }
     ResultFormatter.heading(decodeResult, Number(parts[5]));
     ResultFormatter.altitude(decodeResult, 100 * Number(parts[6]));
     ResultFormatter.arrivalAirport(decodeResult, parts[7]);
-    ResultFormatter.eta(
-      decodeResult,
-      DateTimeUtils.convertHHMMSSToTod(parts[8]),
-    );
+    const eta = Label_10_Slash.clock(parts[8]);
+    if (eta !== undefined) {
+      ResultFormatter.eta(decodeResult, eta);
+    }
+    // A waypoint time of dashes ('----') is no time: the waypoint has none.
+    const waypoint = (name: string, field?: string): Waypoint => {
+      const time =
+        field === undefined ? undefined : Label_10_Slash.clock(field);
+      return time === undefined ? { name } : { name, time };
+    };
     const waypoints: Waypoint[] = [
-      {
-        name: parts[11],
-      },
-      {
-        name: parts[12],
-        time: DateTimeUtils.convertHHMMSSToTod(parts[13]),
-      },
-      {
-        name: parts[14],
-        time: DateTimeUtils.convertHHMMSSToTod(parts[15]),
-      },
+      waypoint(parts[11]),
+      waypoint(parts[12], parts[13]),
+      waypoint(parts[14], parts[15]),
     ];
     ResultFormatter.route(decodeResult, { waypoints: waypoints });
 
@@ -67,13 +65,31 @@ export class Label_10_Slash extends DecoderPlugin {
 
     ResultFormatter.unknownArr(
       decodeResult,
-      [parts[3], parts[4], ...parts.slice(9, 11), ...parts.slice(17)],
+      [
+        // A coordinate that is not a position (minutes of 60 or more) stays unread.
+        ...(positionOk ? [] : [parts[1], parts[2]]),
+        parts[3],
+        parts[4],
+        ...(eta === undefined ? [parts[8]] : []),
+        ...parts.slice(9, 11),
+        ...parts.slice(17),
+      ],
       '/',
     );
 
     decodeResult.decoded = true;
     decodeResult.decoder.decodeLevel = 'partial';
     return decodeResult;
+  }
+
+  // HHMM or HHMMSS as seconds since midnight; anything else (dashes, hours
+  // over 23, minutes or seconds over 59) is no time.
+  private static clock(field: string): number | undefined {
+    const m = /^([01]\d|2[0-3])([0-5]\d)([0-5]\d)?$/.exec(field);
+    if (!m) {
+      return undefined;
+    }
+    return Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3] ?? 0);
   }
 
   private static decimalMinutes(

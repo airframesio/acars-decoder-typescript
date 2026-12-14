@@ -81,8 +81,8 @@ describe('CBand', () => {
     expect(decodeResult.raw.position.latitude).toBe(39.12);
     expect(decodeResult.raw.position.longitude).toBe(-175.1);
     expect(decodeResult.raw.altitude).toBe(39001);
-    expect(decodeResult.raw.groundspeed).toBe(265);
-    expect(decodeResult.raw.heading).toBe(-107.6);
+    expect(decodeResult.raw.indicated_airspeed).toBe(265);
+    expect(decodeResult.raw.heading).toBe(252.4);
     expect(decodeResult.remaining.text).toBe('64900');
     expect(decodeResult.formatted.items.length).toBe(7);
   });

@@ -34,10 +34,13 @@ export class Label_8E extends DecoderPlugin {
         DateTimeUtils.convertHHMMSSToTod(results.groups.arrival_eta),
       );
       ResultFormatter.arrivalAirport(decodeResult, results.groups.arrival_icao);
+      decodeResult.decoded = true;
+      decodeResult.decoder.decodeLevel = 'full';
+    } else {
+      ResultFormatter.unknown(decodeResult, message.text);
+      decodeResult.decoded = false;
+      decodeResult.decoder.decodeLevel = 'none';
     }
-
-    decodeResult.decoded = true;
-    decodeResult.decoder.decodeLevel = 'full';
 
     return decodeResult;
   }

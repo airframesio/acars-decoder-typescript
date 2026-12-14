@@ -92,4 +92,19 @@ describe('Label 44 Preamble ETA', () => {
     expect(decodeResult.decoder.decodeLevel).toBe('none');
     expect(decodeResult.message).toBe(message);
   });
+
+  test('decodes a report with no comma before the position', () => {
+    message.text = 'ETA01N39100W076463,430,KTEB,KCLT,1212,0341,0426,010.4';
+    const decodeResult = plugin.decode(message);
+
+    expect(decodeResult.decoded).toBe(true);
+    expect(decodeResult.decoder.decodeLevel).toBe('full');
+    expect(decodeResult.raw.position).toEqual({
+      latitude: 39 + 10 / 60,
+      longitude: -(76 + 46.3 / 60),
+    });
+    expect(decodeResult.raw.altitude).toBe(43000);
+    expect(decodeResult.raw.departure_icao).toBe('KTEB');
+    expect(decodeResult.raw.fuel_remaining).toBe(10.4);
+  });
 });
