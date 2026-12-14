@@ -242,6 +242,15 @@ describe('parseAtisContent', () => {
         'NOTAMS: EXPECT DELAYS DUE TO ILS RWY 22L FLIGHT CHECK. END',
       ),
     ).toMatchObject({ landingRunways: [], approaches: [] });
+    // An approach in use earlier in the sentence does not carry over.
+    expect(
+      parseAtisContent(
+        'ARRIVALS EXPECT ILS RWY 4R, NOTAMS: EXPECT DELAYS DUE TO ILS RWY 22L FLIGHT CHECK. END',
+      ),
+    ).toMatchObject({
+      landingRunways: ['4R'],
+      approaches: [{ type: 'ILS', runway: '4R' }],
+    });
   });
 
   test('wind forms', () => {
