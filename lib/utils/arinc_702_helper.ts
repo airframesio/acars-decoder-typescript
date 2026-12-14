@@ -368,6 +368,11 @@ export class Arinc702Helper {
   }
 
   public static processTimeStamp(decodeResult: DecodeResult, data: string[]) {
+    if (data.length < 2) {
+      // no date side to decode: keep the field as unparsed rather than throw
+      ResultFormatter.unknownArr(decodeResult, data);
+      return;
+    }
     if (data.length > 2) {
       const positionData = data.slice(1);
       positionData[0] = positionData[0].substring(6); // strip time from position field
@@ -1534,6 +1539,11 @@ function processWindData(decodeResult: DecodeResult, message: string) {
       return;
     }
     const data = field.split(',');
+    if (data.length < 2) {
+      // no wind data after the waypoint: keep the field as unparsed rather than throw
+      ResultFormatter.unknownArr(decodeResult, data);
+      return;
+    }
     const waypoint = { name: data[0] };
     const windData = data[1];
     const windDirection = parseInt(windData.slice(0, 3), 10);
