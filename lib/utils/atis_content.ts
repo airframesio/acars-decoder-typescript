@@ -116,14 +116,19 @@ const APPROACH = new RegExp(
 // and not `... IN USE AFTER 1500Z`.
 const USE_PHRASE = new RegExp(`\\b(?:EXPECT|EXP)\\b|\\b${APCH} IN USE\\b`, 'g');
 const LIST_GAP = /^[\s,]*(?:(?:OR|AND)\b[\s,]*)?$/;
+// Words that put a runway or approach later. AFTER only with a time
+// (`AFTER 1500Z`, Sydney's `AFTER TIME 1200`): ATIS also say `AFTER TAKEOFF`,
+// `AFTER VACATING` and `AFTER DEP`.
+const FOR_LATER = 'AFTER(?: TIME)? \\d{3,4}Z?|WEF|FM TIME|FROM TIME';
 const IN_USE_AFTER = /^\s*IN USE\b/;
-const IN_USE_LATER = /^\s*IN USE\s*,?\s*(?:AFTER|WEF|FM TIME|FROM TIME)\b/;
+const IN_USE_LATER = new RegExp(`^\\s*IN USE\\s*,?\\s*(?:${FOR_LATER})\\b`);
 
 // What follows a runway or approach that is not in use now.
-const NOT_IN_USE =
-  /^\s*,?\s*(?:(?:IS|ARE) )?(?:CLSD|CLOSED|OTS|U\/S|UNSERVICEABLE|UNAVBL|UNAVAILABLE|INOP|NOT (?:AVBL|AVAILABLE|IN USE)|AFTER|WEF|FM TIME|FROM TIME)\b/;
+const NOT_IN_USE = new RegExp(
+  `^\\s*,?\\s*(?:(?:IS|ARE) )?(?:CLSD|CLOSED|OTS|U\\/S|UNSERVICEABLE|UNAVBL|UNAVAILABLE|INOP|NOT (?:AVBL|AVAILABLE|IN USE)|${FOR_LATER})\\b`,
+);
 // A clause given for later: `FM TIME 0605 EXPECT RWY 21 FOR DEP` (Perth).
-const LATER = /\b(?:AFTER|WEF|FM TIME|FROM TIME)\b/;
+const LATER = new RegExp(`\\b(?:${FOR_LATER})\\b`);
 
 // The clause a match is in: back to the last full stop or `+` (Australian
 // field separator).

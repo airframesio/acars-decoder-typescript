@@ -160,6 +160,27 @@ describe('parseAtisContent', () => {
     expect(
       parseAtisContent('EXPECT ILS RWY 22L APCH FM TIME 1500. END'),
     ).toMatchObject({ landingRunways: [], approaches: [] });
+    expect(
+      parseAtisContent('ARRS RWY 34L AFTER TIME 1200. END').landingRunways,
+    ).toEqual([]);
+  });
+
+  test('AFTER without a time does not put a runway later', () => {
+    // Line breaks are joined, so the clause before 27L reaches back to AFTER.
+    expect(
+      parseAtisContent(
+        'DEPARTURE RWY 27R\nCONTACT DEPARTURE AFTER TAKEOFF\nLANDING RWY 27L\nEND OF INFO A',
+      ),
+    ).toMatchObject({ landingRunways: ['27L'], departureRunways: ['27R'] });
+    expect(
+      parseAtisContent(
+        'CONTACT DEPARTURE AFTER TAKEOFF\nEXPECT ILS RWY 27L APCH\nEND OF INFO A',
+      ).approaches,
+    ).toEqual([{ type: 'ILS', runway: '27L' }]);
+    expect(
+      parseAtisContent('LANDING RWY 24R, AFTER VACATING CONTACT GROUND. END')
+        .landingRunways,
+    ).toEqual(['24R']);
   });
 
   test('a runway or approach that is out of service or closed is not in use', () => {
