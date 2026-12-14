@@ -2,7 +2,7 @@
 
 All notable changes to this project will be documented in this file.
 
-## Unreleased
+## 1.22.0
 
 ### Added
 
@@ -79,6 +79,12 @@ All notable changes to this project will be documented in this file.
 
 ### Fixed
 
+- `Label_10_Slash`: a waypoint time or ETA of dashes (`----`) is no time; it was stored as
+  `NaN`. A coordinate with 60 or more minutes is kept in `remaining`.
+- `Label_44_Slash`: an ETA field that is not `HHMM`/`HHMMSS` (`53988`) is left unread instead of
+  becoming 53 h 98 min.
+- `Label_44_*`: fuel sent as `---.-` is no value, and a trailing comma no longer leaves an empty
+  `remaining`.
 - `Label_44_POS` takes only reports of nine fields: with a tenth, the fields were read one place
   off.
 - `Label_44_ETA` reads reports with no comma before the position (`ETA01N39100W076463,...`).
