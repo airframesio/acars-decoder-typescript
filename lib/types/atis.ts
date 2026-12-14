@@ -10,18 +10,3 @@ export interface AtisApproach {
   /** runway as sent, without spaces (`9R`, `04L`); absent when none is named */
   runway?: string;
 }
-
-/**
- * The surface wind a D-ATIS gives (`09006KT`, `VRB03KT`,
- * `WIND 050 DEG, 4 KT`); a trend wind later in the text is not this one.
- */
-export interface AtisWind {
-  /** degrees the wind blows from, as sent (`360` stays 360); absent when variable or calm */
-  direction?: number;
-  /** true when sent as variable (`VRB`) */
-  variable?: boolean;
-  /** knots; 0 when calm */
-  speed: number;
-  /** knots */
-  gust?: number;
-}

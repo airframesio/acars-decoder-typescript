@@ -64,8 +64,8 @@ All notable changes to this project will be documented in this file.
   text too (`lib/utils/atis_content.ts`): `atis_landing_runways` and `atis_departure_runways`
   (designators as sent without spaces, `4R`, `09L`, `18R` from Schiphol's `18 R`),
   `atis_approaches` (`{ type, variant?, runway? }`: `ILS Z RWY 9R` is `ILS`, `Z`, `9R`),
-  `atis_wind` (`{ direction?, variable?, speed, gust? }`, knots, the surface wind before any
-  trend) and `qnh` (the LDI shape: `A3032` is 30.32 inHg, `Q1030` / `QNH 1038 HPA` hPa). With no
+  the surface wind before any trend on the keys `Label_11_LDR` uses (`wind_direction`,
+  `wind_speed`, `wind_variable` for `VRB`, `wind_gust`, knots) and `qnh` (the LDI shape: `A3032` is 30.32 inHg, `Q1030` / `QNH 1038 HPA` hPa). With no
   list of an airport's runways, a runway is read only where the ATIS says what it is for
   (`LANDING RWY 27L`, `MAIN DEPARTURE RWY 24`, `DEPG RY 4L`, `APPROACH IN USE ILS RY 4R`,
   `ARRIVALS EXPECT ILS Z RWY 9R APCH`, `RWY 16L FOR DEPS`) and only as a valid designator (1-36,

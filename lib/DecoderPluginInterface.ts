@@ -3,7 +3,7 @@ import { Route } from './types/route';
 import { RunwayLandingData } from './types/runway_landing_data';
 import { Wind } from './types/wind';
 import type { LevelWind, Qnh, TakeoffRunway } from './types/fms';
-import type { AtisApproach, AtisWind } from './types/atis';
+import type { AtisApproach } from './types/atis';
 import type { WeatherReport } from './types/weather_report';
 import type { MissionNumber } from './utils/mission_number';
 import type { Loadsheet } from './utils/loadsheet';
@@ -294,8 +294,6 @@ export interface RawFields {
   atis_departure_runways?: string[];
   /** Approaches the D-ATIS says are in use or to expect. */
   atis_approaches?: AtisApproach[];
-  /** Surface wind the D-ATIS gives (not a trend). */
-  atis_wind?: AtisWind;
   /** ARINC 623 avionics indicator (`024`): display line width, not a sequence. */
   atis_code?: string;
   afn_message_type?:

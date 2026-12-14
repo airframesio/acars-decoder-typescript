@@ -17,7 +17,7 @@ import {
 } from '../utils/fans_text';
 import { parseAtisContent } from '../utils/atis_content';
 import { ResultFormatter } from '../utils/result_formatter';
-import { AtisApproach, AtisWind } from '../types/atis';
+import { AtisApproach } from '../types/atis';
 
 const AFN_NAMES: Record<AfnMessage['type'], string> = {
   contact: 'AFN Logon',
@@ -435,8 +435,9 @@ export class Arinc622_Text extends DecoderPlugin {
 /**
  * Adds a D-ATIS report to a result (the TI2 keys: atis_airport, atis_type,
  * atis_letter, atis_time, atis_available, text; and from the text,
- * atis_landing_runways, atis_departure_runways, atis_approaches, atis_wind
- * and qnh). Shared with the AGM and undelivered uplink plugins.
+ * atis_landing_runways, atis_departure_runways, atis_approaches, the surface
+ * wind as wind_direction, wind_speed, wind_variable and wind_gust, and qnh).
+ * Shared with the AGM and undelivered uplink plugins.
  */
 export function formatAtisReport(result: DecodeResult, atis: AtisReport) {
   result.formatted.description = 'D-ATIS';
@@ -525,15 +526,21 @@ function formatAtisContent(result: DecodeResult, text: string) {
       c.approaches,
     );
   }
-  if (c.wind) {
-    ResultFormatter.raw(
-      result,
-      'atis_wind',
-      'ATIS_WIND',
-      'Wind',
-      windText(c.wind),
-      c.wind,
-    );
+  const w = c.wind;
+  if (w) {
+    // The keys Label_11_LDR gives an airport's wind.
+    if (w.variable) ResultFormatter.variableWind(result, w.speed);
+    else ResultFormatter.wind(result, w.direction, w.speed);
+    if (w.gust !== undefined) {
+      ResultFormatter.raw(
+        result,
+        'wind_gust',
+        'GUST',
+        'Wind Gust',
+        `${w.gust} knots`,
+        w.gust,
+      );
+    }
   }
   if (c.qnh) {
     // Same key and text as the LDI QNH.
@@ -554,11 +561,4 @@ function approachText(a: AtisApproach): string {
   return [a.type, a.variant, a.runway ? `RWY ${a.runway}` : undefined]
     .filter((s) => s !== undefined)
     .join(' ');
-}
-
-function windText(w: AtisWind): string {
-  const gust = w.gust !== undefined ? `, gusting ${w.gust} knots` : '';
-  if (w.variable) return `variable at ${w.speed} knots${gust}`;
-  if (w.direction === undefined) return 'calm';
-  return `${w.direction} degrees at ${w.speed} knots${gust}`;
 }

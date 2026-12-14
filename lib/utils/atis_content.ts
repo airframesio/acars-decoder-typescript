@@ -14,9 +14,24 @@
  * Only this message is read: nothing here dates the header time or compares
  * copies of an ATIS.
  */
-import type { AtisApproach, AtisWind } from '../types/atis';
+import type { AtisApproach } from '../types/atis';
 import type { Qnh } from '../types/fms';
 import { fansJoined } from './fans_text';
+
+/**
+ * The surface wind a D-ATIS gives (`09006KT`, `VRB03KT`,
+ * `WIND 050 DEG, 4 KT`); a trend wind later in the text is not this one.
+ */
+export interface AtisWind {
+  /** degrees the wind blows from, as sent (`360` stays 360); absent when variable or calm */
+  direction?: number;
+  /** true when sent as variable (`VRB`) */
+  variable?: boolean;
+  /** knots; 0 when calm */
+  speed: number;
+  /** knots */
+  gust?: number;
+}
 
 export interface AtisContent {
   /** Runways in use for landing, as sent without spaces, in text order. */

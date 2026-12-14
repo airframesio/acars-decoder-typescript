@@ -88,13 +88,14 @@ describe('ARINC 622 character applications', () => {
         { type: 'ILS', runway: '22L' },
         { type: 'ILS', runway: '22R' },
       ],
-      atis_wind: { direction: 10, speed: 3 },
+      wind_direction: 10,
+      wind_speed: 3,
       qnh: { value: 30.32, unit: 'inHg' },
     });
     expect(item(r, 'ATIS_LDG_RWY')).toBe('22L, 22R');
     expect(item(r, 'ATIS_DEP_RWY')).toBe('22R, 31L');
     expect(item(r, 'ATIS_APCH')).toBe('ILS RWY 22L, ILS RWY 22R');
-    expect(item(r, 'ATIS_WIND')).toBe('10 degrees at 3 knots');
+    expect(item(r, 'WIND')).toBe('10 degrees at 3 knots');
     expect(item(r, 'QNH')).toBe('30.32 inHg');
     // The whole text is still there.
     expect(r.raw.text).toContain('READBACK ALL RWY ASSIGNMENTS');
@@ -109,9 +110,9 @@ describe('ARINC 622 character applications', () => {
     expect(r.raw.atis_landing_runways).toEqual(['9R', '35']);
     expect(r.raw.atis_departure_runways).toBeUndefined();
     expect(item(r, 'ATIS_APCH')).toBe('ILS Z RWY 9R, VISUAL RWY 35');
-    expect(item(r, 'ATIS_WIND')).toBe(
-      '360 degrees at 8 knots, gusting 24 knots',
-    );
+    expect(item(r, 'WIND')).toBe('360 degrees at 8 knots');
+    expect(r.raw.wind_gust).toBe(24);
+    expect(item(r, 'GUST')).toBe('24 knots');
   });
 
   test('D-ATIS landing runway and METAR (EGLL)', () => {
@@ -123,11 +124,28 @@ describe('ARINC 622 character applications', () => {
     expect(r.raw).toMatchObject({
       atis_time: '1050',
       atis_landing_runways: ['09L'],
-      atis_wind: { direction: 40, speed: 11 },
+      wind_direction: 40,
+      wind_speed: 11,
       qnh: { value: 1030, unit: 'hPa' },
     });
     expect(r.raw.atis_approaches).toBeUndefined();
     expect(item(r, 'QNH')).toBe('1030 hPa');
+  });
+
+  test('D-ATIS variable gusting wind (EGLL)', () => {
+    const r = decoder.decode({
+      label: 'A9',
+      text: '/LONATXA.TI2/EGLL ARR ATIS A 1459Z\r\nLANDING RWY 09L\r\nRWY09L SURFACE CONDITION CODES: 6/5/5\r\nDRY/WET/WET DEPTH: NR/NR/NR COVERAGE:\r\nNR/50%/100% CHEMICALLY TREATED\r\nTRANSITION-LEVEL: FL 70\r\nAUTO VRB07G18KT 9999 BKN033 09/03\r\nQ1014\r\nIF STAND GUIDANCE IS OFF OR FAILS,\r\nREMAIN ON THE TAXIWAY CENTRELINE AND\r\nADVISE ATC\r\nSTOPBARS IN H24 USE, DO NOT CROSS AN\r\nILLUMINATED STOPBAR\r\nACKNOWLEDGE RECEIPT OF INFORMATION AFC0B',
+    });
+    expect(r.raw.arinc622_crc_ok).toBe(true);
+    expect(r.raw).toMatchObject({
+      wind_variable: true,
+      wind_speed: 7,
+      wind_gust: 18,
+    });
+    expect(r.raw.wind_direction).toBeUndefined();
+    expect(item(r, 'WIND')).toBe('variable at 7 knots');
+    expect(item(r, 'GUST')).toBe('18 knots');
   });
 
   test('D-ATIS main and secondary runways (EHAM departure ATIS)', () => {
@@ -140,7 +158,8 @@ describe('ARINC 622 character applications', () => {
       atis_type: 'departure',
       atis_landing_runways: ['18R'],
       atis_departure_runways: ['24', '18L'],
-      atis_wind: { direction: 160, speed: 6 },
+      wind_direction: 160,
+      wind_speed: 6,
       qnh: { value: 1017, unit: 'hPa' },
     });
   });
@@ -152,7 +171,7 @@ describe('ARINC 622 character applications', () => {
     });
     expect(r.raw.atis_airport).toBeUndefined();
     expect(r.raw.qnh).toBeUndefined();
-    expect(r.raw.atis_wind).toBeUndefined();
+    expect(r.raw.wind_speed).toBeUndefined();
   });
 
   test('D-ATIS request', () => {
