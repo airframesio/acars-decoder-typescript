@@ -20,8 +20,9 @@ export class Label_44_POS extends DecoderPlugin {
 
     // Style: POS02,N38338W121179,GRD,KMHR,KPDX,0807,0003,0112,005.1
     // Match: POS02,coords,flight_level_or_ground,departure_icao,arrival_icao,current_date,current_time,eta_time,fuel_in_tons
+    // Exactly nine fields: with a tenth, the fields would be read one place off.
     const regex =
-      /^.*,(?<unsplit_coords>.*),(?<flight_level_or_ground>.*),(?<departure_icao>.*),(?<arrival_icao>.*),(?<current_date>.*),(?<current_time>.*),(?<eta_time>.*),(?<fuel_in_tons>.*)$/;
+      /^[^,]*,(?<unsplit_coords>[^,]*),(?<flight_level_or_ground>[^,]*),(?<departure_icao>[^,]*),(?<arrival_icao>[^,]*),(?<current_date>[^,]*),(?<current_time>[^,]*),(?<eta_time>[^,]*),(?<fuel_in_tons>[^,]*)$/;
     const results = message.text.match(regex);
     if (results?.groups) {
       this.debug(options, 'Position Report: groups', results.groups);
@@ -57,18 +58,24 @@ export class Label_44_POS extends DecoderPlugin {
         DateTimeUtils.convertHHMMSSToTod(results.groups.eta_time + '00'),
       );
 
-      if (
-        results.groups.fuel_in_tons != '***' &&
-        results.groups.fuel_in_tons != '****'
-      ) {
-        decodeResult.raw.fuel_in_tons = Number(results.groups.fuel_in_tons);
+      // Fields may be padded with spaces; asterisks mean not available.
+      const known = (s: string) => {
+        const t = s.trim();
+        return /^\*+$/.test(t) || t === '' ? undefined : t;
+      };
+      const fuel = known(results.groups.fuel_in_tons);
+      if (fuel !== undefined) {
+        decodeResult.raw.fuel_in_tons = Number(fuel);
       }
 
-      ResultFormatter.departureAirport(
-        decodeResult,
-        results.groups.departure_icao,
-      );
-      ResultFormatter.arrivalAirport(decodeResult, results.groups.arrival_icao);
+      const departure = known(results.groups.departure_icao);
+      if (departure !== undefined) {
+        ResultFormatter.departureAirport(decodeResult, departure);
+      }
+      const arrival = known(results.groups.arrival_icao);
+      if (arrival !== undefined) {
+        ResultFormatter.arrivalAirport(decodeResult, arrival);
+      }
       ResultFormatter.altitude(decodeResult, flight_level * 100);
 
       this.setDecodeLevel(decodeResult, true, 'full');
