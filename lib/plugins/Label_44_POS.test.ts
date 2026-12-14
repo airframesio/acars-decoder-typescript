@@ -58,8 +58,7 @@ describe('Label 44 Preamble POS', () => {
     expect(decodeResult.formatted.items[7].value).toBe('31900 feet');
   });
 
-  // disabled because current parser decodes 'full'
-  test.skip('decodes Label 44 Preamble POS02 <invalid>', () => {
+  test('decodes Label 44 Preamble POS02 <invalid>', () => {
     message.text = 'POS02 Bogus message';
     const decodeResult = plugin.decode(message);
 
@@ -68,5 +67,24 @@ describe('Label 44 Preamble POS', () => {
     expect(decodeResult.decoder.name).toBe('label-44-pos');
     expect(decodeResult.formatted.description).toBe('Position Report');
     expect(decodeResult.formatted.items.length).toBe(0);
+  });
+
+  test('does not decode a report with an extra field', () => {
+    // The fields would be read one place off.
+    message.text = 'POS02,N38338W121179,GRD,KMHR,KPDX,0807,0003,0112,005.1,X';
+    const decodeResult = plugin.decode(message);
+
+    expect(decodeResult.decoded).toBe(false);
+    expect(decodeResult.decoder.decodeLevel).toBe('none');
+  });
+
+  test('trims padded fields and leaves out asterisks', () => {
+    message.text = '00POS03,N44100E021513,204,8D4 ,*,1211,1822,1839,*****';
+    const decodeResult = plugin.decode(message);
+
+    expect(decodeResult.decoder.decodeLevel).toBe('full');
+    expect(decodeResult.raw.departure_icao).toBe('8D4');
+    expect(decodeResult.raw.arrival_icao).toBeUndefined();
+    expect(decodeResult.raw.fuel_in_tons).toBeUndefined();
   });
 });
