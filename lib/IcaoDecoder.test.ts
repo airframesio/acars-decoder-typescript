@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, test } from '@jest/globals';
+import { describe, expect, test } from '@jest/globals';
 import { IcaoDecoder } from './IcaoDecoder';
 
 describe('IcaoDecoder', () => {
@@ -8,7 +8,57 @@ describe('IcaoDecoder', () => {
     expect(decoder.icao).toBe('abc123');
   });
 
+  describe('input validation', () => {
+    test.each(['3B7000', '3b7000', 'aBc123', '010070', '000000', 'FFFFFF'])(
+      'accepts valid address %j',
+      (address) => {
+        expect(new IcaoDecoder(address).isValid()).toBe(true);
+      },
+    );
+
+    test.each([
+      '',
+      '3B700',
+      '3B70000',
+      '3B70000ff',
+      'zzzzzz',
+      '------',
+      '3B7000junk',
+      '0x3B7000',
+      ' 3B7000',
+      '3B7000 ',
+      '3B7000\n',
+      '      ',
+    ])('rejects invalid address %j', (address) => {
+      const decoder = new IcaoDecoder(address);
+
+      expect(decoder.isValid()).toBe(false);
+      expect(decoder.isMilitary()).toBe(false);
+    });
+
+    test('matches military addresses regardless of letter case', () => {
+      expect(new IcaoDecoder('3B7000').isMilitary()).toBe(true);
+      expect(new IcaoDecoder('3b7000').isMilitary()).toBe(true);
+      expect(new IcaoDecoder('3b7FfF').isMilitary()).toBe(true);
+    });
+
+    test('distinguishes a valid non-match from invalid input', () => {
+      const nonMatch = new IcaoDecoder('A00000');
+      const invalid = new IcaoDecoder('zzzzzz');
+
+      expect(nonMatch.isValid()).toBe(true);
+      expect(nonMatch.isMilitary()).toBe(false);
+
+      expect(invalid.isValid()).toBe(false);
+      expect(invalid.isMilitary()).toBe(false);
+    });
+  });
+
   describe('isMilitary', () => {
+    test('does not classify a valid prefix followed by junk', () => {
+      expect(new IcaoDecoder('3B7000junk').isMilitary()).toBe(false);
+    });
+
     it('should match Egypt', () => {
       expect(new IcaoDecoder('010070').isMilitary()).toBe(true);
       expect(new IcaoDecoder('01008f').isMilitary()).toBe(true);
