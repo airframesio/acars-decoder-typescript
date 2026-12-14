@@ -433,6 +433,15 @@ All notable changes to this project will be documented in this file.
 Stored ground speeds from earlier versions for these reports are airspeeds; the heading of
 reports with a negative eighth field changes.
 
+### Fixed (output values change)
+
+- `Label_32_APR`: the V04 altitude is the three-digit flight level field (`…,369,022600` is
+  36,900 ft). It was taken from the six-digit last field (22,600 ft), about 14,000 ft below the
+  aircraft; that field is now left in `remaining`.
+
+Stored altitudes from earlier versions for label 32 APR V04 reports will change even though the
+message text is the same.
+
 ## 1.17.0
 
 ### Added
