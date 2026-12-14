@@ -45,15 +45,15 @@ describe('Label 44 Slash', () => {
     expect(decodeResult.decoder.decodeLevel).toBe('partial');
     expect(decodeResult.raw.flight_number).toBe('JBU91');
     expect(decodeResult.raw.arrival_icao).toBe('KTPA');
-    expect(decodeResult.raw.eta_time).toBe(196688);
+    expect(decodeResult.raw.eta_time).toBeUndefined(); // 53988 is not a clock
     expect(decodeResult.raw.arrival_runway).toBe('1L');
     expect(decodeResult.raw.procedures[0].route.name).toBe('VIS1L');
     expect(decodeResult.raw.fuel_remaining).toBe(1943);
     expect(decodeResult.raw.position.latitude).toBeCloseTo(27.971, 3);
     expect(decodeResult.raw.position.longitude).toBeCloseTo(-82.558, 3);
-    expect(decodeResult.formatted.items.length).toBe(7);
+    expect(decodeResult.formatted.items.length).toBe(6);
     expect(decodeResult.remaining.text).toBe(
-      ' /FB ----,FLS03,53988,----,1943,1,0,2,0,,',
+      ' /FB ----,FLS03,53988,53988,----,1943,1,0,2,0,,',
     );
   });
 

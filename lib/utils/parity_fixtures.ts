@@ -15,13 +15,27 @@ export function parityExpected(c: ParityCase) {
     ...(c.sublabel ? { sublabel: c.sublabel } : {}),
     text: c.text,
   });
+  // JSON cannot hold NaN, Infinity or -0 (they would be written as null or 0
+  // while the decoder holds something else), so they fail the generator.
+  const finite = (key: string, value: unknown) => {
+    if (
+      typeof value === 'number' &&
+      (!Number.isFinite(value) || Object.is(value, -0))
+    ) {
+      throw new Error(`${c.name}: ${key} is ${value}, which JSON cannot hold`);
+    }
+    return value;
+  };
   return JSON.parse(
-    JSON.stringify({
-      decoder: r.decoder.name,
-      level: r.decoder.decodeLevel,
-      description: r.formatted.description,
-      raw: r.raw,
-      remaining: r.remaining.text ?? null,
-    }),
+    JSON.stringify(
+      {
+        decoder: r.decoder.name,
+        level: r.decoder.decodeLevel,
+        description: r.formatted.description,
+        raw: r.raw,
+        remaining: r.remaining.text || null,
+      },
+      finite,
+    ),
   );
 }

@@ -52,10 +52,15 @@ export class Label_44_Slash extends DecoderPlugin {
       ResultFormatter.flightNumber(decodeResult, data[2]);
       ResultFormatter.unknown(decodeResult, data[3]); // Status - need more info to decode
       ResultFormatter.arrivalAirport(decodeResult, data[4]);
-      ResultFormatter.eta(
-        decodeResult,
-        DateTimeUtils.convertHHMMSSToTod(data[5]),
-      );
+      // HHMM or HHMMSS; anything else ('53988') is not a clock and stays unread.
+      if (/^([01]\d|2[0-3])[0-5]\d([0-5]\d)?$/.test(data[5])) {
+        ResultFormatter.eta(
+          decodeResult,
+          DateTimeUtils.convertHHMMSSToTod(data[5]),
+        );
+      } else {
+        ResultFormatter.unknown(decodeResult, data[5], ',');
+      }
       if (data.length === 18) {
         ResultFormatter.unknownArr(decodeResult, data.slice(6, 8), ','); // 6 is repeated arrival airport
         ResultFormatter.remainingFuel(decodeResult, parseFloat(data[8]));

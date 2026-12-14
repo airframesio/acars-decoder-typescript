@@ -26,9 +26,7 @@ describe('shared parity fixtures', () => {
     );
     expect(doc.unread).toBe(AOC_CIPHER_UNREAD);
     expect(doc.alphabets).toEqual(AOC_CIPHER_ALPHABETS);
-    expect(doc.sets).toEqual(
-      JSON.parse(JSON.stringify(AOC_CIPHER_TABLE_SETS)),
-    );
+    expect(doc.sets).toEqual(JSON.parse(JSON.stringify(AOC_CIPHER_TABLE_SETS)));
   });
 
   for (const file of files) {
@@ -37,7 +35,7 @@ describe('shared parity fixtures', () => {
     };
     describe(file, () => {
       test.each(doc.cases.map((c) => [c.name, c] as const))('%s', (_, c) => {
-        const { name, label, sublabel, text, ...expected } = c;
+        const { name, label, sublabel, text, note: _note, ...expected } = c;
         expect(parityExpected({ name, label, sublabel, text })).toEqual(
           expected,
         );
