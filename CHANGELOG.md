@@ -2,10 +2,22 @@
 
 All notable changes to this project will be documented in this file.
 
-## Unreleased
+## 1.22.0
 
 ### Added
 
+- `Label_41_42_Bizjet` (`label-41-42-bizjet`): uplinks on labels 41 (`MSG01`-`MSG09`) and 42
+  (`TWX`, `WTA`, `SIG` and `MWX` replies). Business-aviation datalink services send them keyed
+  with a two-digit table key; the body is read with a new `BIZJET` set in
+  `lib/utils/aoc_cipher_tables.ts`. Key `00`, and a type sent with no key (usual for `MSG01`,
+  which airlines also use), are plain. The decoded header gives the day and time the message
+  was written and its kind; a header whose day or time is impossible is not decoded, and a
+  message that ends inside the kind gives no kind and decodes as partial. A message cut off
+  by a second header keeps both parts (`raw.parts`) and decodes as partial, as does any
+  character no table position covers yet (`AOC_CIPHER_UNREAD`). `raw` gets `message_type`, `table_key`,
+  `message_timestamp`, `message_kind`, `part_cut` and `text`. `message_timestamp` is day of
+  month x 86400 + seconds since midnight (`MSG01,200008` is day 20 00:08, 1728480), not Unix
+  time.
 - Shared parity fixtures for xng and microservice-event-digger: `scripts/gen_parity_fixtures.ts`
   writes `lib/utils/testdata/aoc-cipher-tables.json` and the expected raw fields of the cases in
   `aoc-cipher-fixtures.json`, `bizjet-fixtures.json`, `miam-round2-fixtures.json` and
@@ -74,11 +86,34 @@ All notable changes to this project will be documented in this file.
 
 ### Changed
 
+- `GAF_350` tables: the uplink `_` (one position per table) is now read, so GAF A350
+  uplinks that use it (such as `ISSUED AT DATE_TIME: 29-07-26_19:56 UTC`) decode in full
+  instead of not at all. No other position changes.
 - `Label_44_POS` trims space-padded fields and leaves out any departure, arrival or fuel sent as
   asterisks (`*`, `*****`), instead of only fuel sent as `***` or `****`.
 
 ### Fixed
 
+- `Label_10_Slash`: a waypoint time of dashes (`----`) is no time: the waypoint has no `time`
+  (it was `NaN`). An ETA of dashes is not stored and stays in `remaining`. A coordinate with 60
+  or more minutes (`N44.617`) gives no position and both coordinates stay in `remaining`.
+- `Label_44_Slash`: an ETA field that is not `HHMM`/`HHMMSS` (`53988`) is left unread instead of
+  becoming 53 h 98 min.
+- `Label_44_ON`, `Label_44_OFF`, `Label_44_IN`: an empty fuel field is no value (it was 0), and
+  a trailing comma no longer leaves `remaining` as an empty string.
+- `Label_44_POS`: fuel that is not a number (`---.-`) is left out instead of `NaN`.
+- `Label_8E`: a body the layout does not match is not decoded (it was a full decode with no
+  fields).
+- Label `:;` (`Label_ColonComma`): a non-numeric or empty payload is not decoded (it was a
+  frequency of `NaN` or 0).
+- `Label_4T_ETA` and `Label_HX` no longer throw on a short body; `Label_H2_02E` is not decoded
+  when nothing was read.
+- `Label_H1_Paren` (KLM `(POS-`) reads a latitude with tenths of a minute (`39117N` is about
+  39.195); `Label_3L_POS` allows spaces around `/` and `UTC`.
+- `IcaoDecoder.isMilitary()` is false unless the address is exactly six hex digits.
+- `inflateData` drops the output when pako reports an error.
+- An ICAO FPL departure or destination without its four-digit time gives null; a one-token `/TS`
+  or `/WD` stays unread instead of throwing.
 - `Label_44_POS` takes only reports of nine fields: with a tenth, the fields were read one place
   off.
 - `Label_44_ETA` reads reports with no comma before the position (`ETA01N39100W076463,...`).
@@ -90,6 +125,26 @@ All notable changes to this project will be documented in this file.
   and `~` and rarer characters (`` { } ^ ` % & ' < > " | ``), from plain copies of the same text
   and from rejected uplinks sent back whose original was also received.
 - Airbus DMU values sent as `N000` or `-000` read as 0, not -0.
+
+### Fixed (output values change)
+
+- `Label_83` (variant 1, `RJAA,KORD,011913, 44.29,- 93.75,38999,261, 127.3, 25200`): the
+  seventh field is airspeed, not ground speed (261 kt at FL390, where the ground speed was
+  524 kt), and is now published as `indicated_airspeed` instead of `groundspeed`. The
+  eighth field is signed -180..180 and is now published as a 0..360 heading (`-151.2` is
+  208.8). `CBand` label 83 reports, which use this plugin, change the same way.
+
+Stored ground speeds from earlier versions for these reports are airspeeds; the heading of
+reports with a negative eighth field changes.
+
+### Fixed (output values change)
+
+- `Label_32_APR`: the V04 altitude is the three-digit flight level field (`…,369,022600` is
+  36,900 ft). It was taken from the six-digit last field (22,600 ft), about 14,000 ft below the
+  aircraft; that field is now left in `remaining`.
+
+Stored altitudes from earlier versions for label 32 APR V04 reports will change even though the
+message text is the same.
 
 ## 1.21.0
 
@@ -294,16 +349,6 @@ All notable changes to this project will be documented in this file.
 
 ### Added
 
-- `Label_41_42_Bizjet` (`label-41-42-bizjet`): uplinks on labels 41 (`MSG01`-`MSG09`) and 42
-  (`TWX`, `WTA`, `SIG` and `MWX` replies). Business-aviation datalink services send them keyed
-  with a two-digit table key; the body is read with a new `BIZJET` set in
-  `lib/utils/aoc_cipher_tables.ts`. Key `00`, and a type sent with no key (usual for `MSG01`,
-  which airlines also use), are plain. The decoded header gives the day and time the message
-  was written and its kind; a header whose day or time is impossible is not decoded, and a
-  message that ends inside the kind gives no kind and decodes as partial. A message cut off
-  by a second header keeps both parts (`raw.parts`) and decodes as partial, as does any
-  character no table position covers yet (`AOC_CIPHER_UNREAD`). `raw` gets `message_type`, `table_key`,
-  `message_timestamp`, `message_kind`, `part_cut` and `text`.
 - `Label_1L_3L_4L_AocCipher` (`label-1l-3l-4l-aoc-cipher`): airline operations (AOC)
   messages from the Lufthansa group, Austrian, Eurowings, Air Dolomiti and the German Air
   Force, on 1L (downlink) and 3L / 4L (uplink). Encoded bodies are read with nine character
@@ -372,9 +417,6 @@ All notable changes to this project will be documented in this file.
 
 ### Changed
 
-- `GAF_350` tables: the uplink `_` (one position per table) is now read, so GAF A350
-  uplinks that use it (such as `ISSUED AT DATE_TIME: 29-07-26_19:56 UTC`) decode in full
-  instead of not at all. No other position changes.
 - `Label_H1_Airbus_ACMS`: a CC date sent with its year (`DDMMYY`, Brussels Airlines) is read
   as a date instead of a clock, and the flight number is the field after the airports, not the
   last field (TAP and Brussels add fields after it). The CC line and the C0, C1 and CE lines
@@ -426,26 +468,6 @@ All notable changes to this project will be documented in this file.
     as `2460` is not decoded; `0229` is accepted, as the report has no year. `N3960` used to be
     latitude 40; the message still decodes, with the coordinates in `remaining` and no
     position.
-
-### Fixed (output values change)
-
-- `Label_83` (variant 1, `RJAA,KORD,011913, 44.29,- 93.75,38999,261, 127.3, 25200`): the
-  seventh field is airspeed, not ground speed (261 kt at FL390, where the ground speed was
-  524 kt), and is now published as `indicated_airspeed` instead of `groundspeed`. The
-  eighth field is signed -180..180 and is now published as a 0..360 heading (`-151.2` is
-  208.8). `CBand` label 83 reports, which use this plugin, change the same way.
-
-Stored ground speeds from earlier versions for these reports are airspeeds; the heading of
-reports with a negative eighth field changes.
-
-### Fixed (output values change)
-
-- `Label_32_APR`: the V04 altitude is the three-digit flight level field (`…,369,022600` is
-  36,900 ft). It was taken from the six-digit last field (22,600 ft), about 14,000 ft below the
-  aircraft; that field is now left in `remaining`.
-
-Stored altitudes from earlier versions for label 32 APR V04 reports will change even though the
-message text is the same.
 
 ## 1.17.0
 
