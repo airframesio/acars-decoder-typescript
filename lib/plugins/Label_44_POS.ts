@@ -64,7 +64,8 @@ export class Label_44_POS extends DecoderPlugin {
         return /^\*+$/.test(t) || t === '' ? undefined : t;
       };
       const fuel = known(results.groups.fuel_in_tons);
-      if (fuel !== undefined) {
+      // '---.-' is the airline's "no value", like '*'.
+      if (fuel !== undefined && Number.isFinite(Number(fuel))) {
         decodeResult.raw.fuel_in_tons = Number(fuel);
       }
 
