@@ -31,7 +31,8 @@ describe('Label 83', () => {
     expect(decodeResult.raw.position.latitude).toBe(40.53);
     expect(decodeResult.raw.position.longitude).toBe(-74.47);
     expect(decodeResult.raw.altitude).toBe(3836);
-    expect(decodeResult.raw.groundspeed).toBe(212);
+    expect(decodeResult.raw.groundspeed).toBeUndefined();
+    expect(decodeResult.raw.indicated_airspeed).toBe(212);
     expect(decodeResult.raw.heading).toBe(140);
     expect(decodeResult.remaining.text).toBe('19700');
     expect(decodeResult.formatted.items.length).toBe(6);
@@ -43,10 +44,28 @@ describe('Label 83', () => {
     expect(decodeResult.formatted.items[2].value).toBe('40.530 N, 74.470 W');
     expect(decodeResult.formatted.items[3].type).toBe('altitude');
     expect(decodeResult.formatted.items[3].value).toBe('3836 feet');
-    expect(decodeResult.formatted.items[4].type).toBe('aircraft_groundspeed');
+    expect(decodeResult.formatted.items[4].type).toBe('indicated_airspeed');
     expect(decodeResult.formatted.items[4].value).toBe('212 knots');
     expect(decodeResult.formatted.items[5].type).toBe('heading');
     expect(decodeResult.formatted.items[5].value).toBe('140');
+  });
+
+  test('variant 1 field 7 is airspeed and field 8 a signed heading', () => {
+    // N30913, received 2026-12-01 19:13:22 UTC near KMSP. ADS-B for the same
+    // aircraft at 19:13:20: 38,975 ft, ground speed 524 kt, track 125.
+    // 261 kt calibrated at 38,999 ft is Mach 0.84 (TAS ~480 kt, ISA).
+    message.text = 'RJAA,KORD,011913, 44.29,- 93.75,38999,261, 127.3, 25200';
+    let decodeResult = plugin.decode(message);
+    expect(decodeResult.raw.indicated_airspeed).toBe(261);
+    expect(decodeResult.raw.groundspeed).toBeUndefined();
+    expect(decodeResult.raw.heading).toBe(127.3);
+
+    // JY-BAA, received 2026-12-01 19:45:46 UTC. ADS-B at 19:45:07:
+    // 40,000 ft, ground speed 470 kt, track 202.
+    message.text = 'OJAI,KDFW,011945, 45.56,- 90.71,40000,260,-151.2, 14300';
+    decodeResult = plugin.decode(message);
+    expect(decodeResult.raw.indicated_airspeed).toBe(260);
+    expect(decodeResult.raw.heading).toBe(208.8);
   });
 
   test('decodes Label 83 variant 2', () => {
