@@ -6,6 +6,11 @@ All notable changes to this project will be documented in this file.
 
 ### Added
 
+- Shared parity fixtures for xng and microservice-event-digger: `scripts/gen_parity_fixtures.ts`
+  writes `lib/utils/testdata/aoc-cipher-tables.json` and the expected raw fields of the cases in
+  `aoc-cipher-fixtures.json`, `bizjet-fixtures.json`, `miam-round2-fixtures.json` and
+  `position-round5-fixtures.json`; `parity_fixtures.test.ts` checks they match the decoder.
+
 - `Label_44_Bizjet` (new): label 44 reports from business aircraft written with the `BIZJET`
   table set. The first two characters are the key (`01`-`09`); the rest is decoded with that
   table and read again by the `Label_44_*` plugins (`08,suL}...` → `POS03,N28348W081258,...`,

@@ -64,8 +64,9 @@ export abstract class Label_44_Base extends DecoderPlugin {
    * Returns undefined if the value is not a valid number.
    */
   protected parseFuel(result: DecodeResult, value: string): void {
+    // '---.-' (like '*') is the airline's "no value": nothing is stored.
     const fuel = Number(value);
-    if (!isNaN(fuel)) {
+    if (value.trim() !== '' && !isNaN(fuel)) {
       ResultFormatter.remainingFuel(result, fuel);
     }
   }
@@ -78,8 +79,13 @@ export abstract class Label_44_Base extends DecoderPlugin {
     data: string[],
     startIndex: number,
   ): void {
-    if (data.length > startIndex) {
-      ResultFormatter.unknownArr(result, data.slice(startIndex));
+    // Empty fields left by a trailing comma are not unread text.
+    const rest = data.slice(startIndex);
+    while (rest.length > 0 && rest[rest.length - 1] === '') {
+      rest.pop();
+    }
+    if (rest.length > 0) {
+      ResultFormatter.unknownArr(result, rest);
     }
   }
 }

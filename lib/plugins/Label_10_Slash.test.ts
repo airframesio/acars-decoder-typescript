@@ -99,6 +99,13 @@ describe('Label_10_Slash', () => {
 
     expect(decodeResult.decoded).toBe(true);
     expect(decodeResult.raw.position).toBeUndefined();
+    expect(decodeResult.remaining.text).toBe(
+      'N44.617/W093.252/10/0.78/0036/00016',
+    );
+    // Dashes are no time: those waypoints have none (not NaN).
+    for (const wp of decodeResult.raw.route.waypoints) {
+      expect(wp.time).toBeUndefined();
+    }
   });
 
   test('decodes Label 10 Preamble / <invalid>', () => {
