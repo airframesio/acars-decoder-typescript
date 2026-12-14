@@ -1,5 +1,52 @@
 import { describe, expect, test } from '@jest/globals';
-import { parseWind } from './arinc_702_helper';
+import { Arinc702Helper, parseWind } from './arinc_702_helper';
+import { DecodeResult } from '../DecoderPluginInterface';
+
+function makeDecodeResult(): DecodeResult {
+  return {
+    decoded: true,
+    decoder: { name: 'test', type: 'pattern-match', decodeLevel: 'full' },
+    formatted: { description: 'Test', items: [] },
+    raw: {},
+    remaining: {},
+  };
+}
+
+// Full H1 messages through the production entry point. The trailing four hex
+// digits are the CRC-16 of the body, so each message decodes as a real one.
+describe('single-token TS and WD fields', () => {
+  test('TS without a comma does not throw and is kept as unknown', () => {
+    const decodeResult = makeDecodeResult();
+
+    expect(() =>
+      Arinc702Helper.decodeH1Message(decodeResult, 'REQPOS/TS1234564318'),
+    ).not.toThrow();
+    expect(decodeResult.remaining.text).toBe('123456');
+  });
+
+  test('WD token without a comma does not throw and is kept as unknown', () => {
+    const decodeResult = makeDecodeResult();
+
+    expect(() =>
+      Arinc702Helper.decodeH1Message(
+        decodeResult,
+        'REQPOS/WD350,ABCD.WXYZ77B8',
+      ),
+    ).not.toThrow();
+    expect(decodeResult.remaining.text).toBe('ABCD,WXYZ');
+  });
+});
+
+describe('single-token RW field', () => {
+  test('RW without a colon decodes without throwing', () => {
+    const decodeResult = makeDecodeResult();
+
+    expect(() =>
+      Arinc702Helper.decodeH1Message(decodeResult, 'REQPOS/RW09LF486'),
+    ).not.toThrow();
+    expect(decodeResult.raw.departure_runway).toBe('09L');
+  });
+});
 
 describe('parseWind', () => {
   test('6-digit DDDSSS', () => {
