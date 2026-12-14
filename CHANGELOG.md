@@ -48,12 +48,28 @@ All notable changes to this project will be documented in this file.
   <04>, <07>, <09>, <10>, <13>, <15> and <19>, tails and flight numbers replaced, with what
   this decoder reads in them). `scripts/gen_airbus_dmu_shared.ts` writes both; a test checks
   they match.
+- `Label_Bizjet_Downlink` (`label-bizjet-downlink`, new): downlink reports from business aircraft
+  on labels 17, 41, 42, 43, 48, 49, 4A, 4E, 88 and 8X, plain or keyed with the `BIZJET` tables
+  (`lib/utils/bizjet_report.ts`). A report is `TYPEnn`, then position, altitude, departure and
+  destination: free text (`MSG`, with its time), weather requests (`TWX`, `WTA`, `SIG`, `MWX`,
+  `ATI`, as `weather_request`), track requests (`OTS`, `NAT`), software part numbers (`SPN`) and
+  reject notices (`REJ`); fields of other types stay in `remaining`. Label 17 carries automatic
+  position reports (`POA01`: flight id, day, time, airports, position, wind, altitude and
+  temperature) and label 8X reject notices with the same flight id / day / time header (`REJ01`).
+  A rejected uplink that was sent keyed comes back still encoded and is decoded with its own key.
+  Label 44 is not included.
+- `Label_41_42_Bizjet`: version 01 terminal weather replies on label 42, whose header carries the
+  date (`,MMDDYYDDHHMM,TERM WX,`), now decode; the date is `raw.message_date`.
 
 ### Fixed
 
 - `BIZJET` tables: the characters read as `=` and `*` were `*` and `#` in all nine tables. Empty
   fields now read `*` as in plain copies (`ARINCDIRECT,*,*,`, fuel `*****`), and `#` as sent (`FPL#`,
   `PB#502`). `=` has no table position until traffic shows one.
+- `BIZJET` tables: what read `|` is `$`, in every table (the mark at the end of a METAR before
+  the TAF, as plain copies show). Thirty-five more positions are placed: `=` in all nine tables,
+  and `~` and rarer characters (`` { } ^ ` % & ' < > " | ``), from plain copies of the same text
+  and from rejected uplinks sent back whose original was also received.
 - Airbus DMU values sent as `N000` or `-000` read as 0, not -0.
 
 ## 1.21.0
