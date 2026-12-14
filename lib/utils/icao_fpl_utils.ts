@@ -112,9 +112,12 @@ export function parseIcaoFpl(text: string): IcaoFlightPlan | null {
 
   // Section 5: departure aerodrome + time (e.g., "VESPA2354" or "KSFO0100")
   const deptField = parts[4].trim();
-  // Time is always last 4 digits
-  const departureTime = deptField.substring(deptField.length - 4);
-  const departure = deptField.substring(0, deptField.length - 4);
+  // Time is always last 4 digits; reject fields too short to hold ICAO + time
+  if (deptField.length < 8 || !/\d{4}$/.test(deptField)) {
+    return null;
+  }
+  const departureTime = deptField.slice(-4);
+  const departure = deptField.slice(0, -4);
 
   // Section 6: cruise speed/level + route (e.g., "N0482F350 DCT ENI DCT OAK DCT BURGL IRNMN2")
   const speedRouteField = parts[5].trim();
@@ -138,8 +141,11 @@ export function parseIcaoFpl(text: string): IcaoFlightPlan | null {
   const destParts = destField.split(/\s+/);
   const destTime = destParts[0];
   // Destination ICAO is first 4 chars, EET is last 4 digits
-  const destination = destTime.substring(0, destTime.length - 4);
-  const eet = destTime.substring(destTime.length - 4);
+  if (destTime.length < 8 || !/\d{4}$/.test(destTime)) {
+    return null;
+  }
+  const destination = destTime.slice(0, -4);
+  const eet = destTime.slice(-4);
   const alternates = destParts.slice(1).filter((s) => s.length > 0);
 
   // Section 8+: other information (remaining parts joined, then parsed as key/value)
