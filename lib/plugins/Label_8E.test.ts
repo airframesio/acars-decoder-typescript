@@ -43,4 +43,11 @@ describe('Label 8E', () => {
     expect(decodeResult.formatted.items[1].label).toBe('Destination');
     expect(decodeResult.formatted.items[1].value).toBe('EGSS');
   });
+  test('does not report full decode when regex does not match', () => {
+    const decodeResult = plugin.decode({ label: '8E', text: 'NOT A VALID 8E' });
+
+    expect(decodeResult.decoded).toBe(false);
+    expect(decodeResult.decoder.decodeLevel).toBe('none');
+    expect(decodeResult.formatted.items.length).toBe(0);
+  });
 });
