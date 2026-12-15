@@ -34,6 +34,7 @@ export * from './Label_16_AUTPOS';
 export * from './Label_16_Honeywell';
 export * from './Label_16_N_Space';
 export * from './Label_16_POSA1';
+export * from './Label_17_Route';
 export * from './Label_16_TOD';
 export * from './Label_16_Slash_POS';
 export * from './Label_16_Waypoint_POS';
