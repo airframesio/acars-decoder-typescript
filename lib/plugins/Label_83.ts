@@ -47,7 +47,12 @@ export class Label_83 extends DecoderPlugin {
       }
     } else if (text.startsWith('4DH3 ETAT2')) {
       // variant 2
-      const fields = text.split(WS_REGEX);
+      const fields = text.trim().split(WS_REGEX);
+
+      if (fields.length < 7) {
+        return this.failUnknown(decodeResult, text, options);
+      }
+
       if (fields[2].length > 5) {
         decodeResult.raw.day = fields[2].substring(5);
       }
