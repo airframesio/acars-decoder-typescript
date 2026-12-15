@@ -22,11 +22,13 @@ export class Label_30_Slash_EA extends DecoderPlugin {
     // Style: /EA1830/DSKSFO/SK24
     const results = message.text.split(/\n|\//).slice(1); // Split by / and new line
 
-    if (results) {
-      if (options.debug) {
-        console.log('Label 30 EA: results');
-        console.log(results);
-      }
+    if (!results[0]) {
+      return this.failUnknown(decodeResult, message.text, options);
+    }
+
+    if (options.debug) {
+      console.log('Label 30 EA: results');
+      console.log(results);
     }
 
     ResultFormatter.eta(
@@ -34,13 +36,16 @@ export class Label_30_Slash_EA extends DecoderPlugin {
       DateTimeUtils.convertHHMMSSToTod(results[0].substr(2, 4)),
     );
 
-    if (results[1].substring(0, 2) === 'DS') {
+    let remainingIndex = 1;
+    if (results[1]?.startsWith('DS')) {
       ResultFormatter.arrivalAirport(decodeResult, results[1].substring(2, 6));
-      ResultFormatter.unknown(decodeResult, '/'.concat(results[2]));
-    } else {
+      remainingIndex = 2;
+    }
+
+    if (results.length > remainingIndex) {
       ResultFormatter.unknown(
         decodeResult,
-        '/'.concat(results[1], '/', results[2]),
+        '/' + results.slice(remainingIndex).join('/'),
       );
     }
 
