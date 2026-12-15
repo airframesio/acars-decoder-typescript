@@ -2,6 +2,27 @@
 
 All notable changes to this project will be documented in this file.
 
+## Unreleased
+
+### Added
+
+- D-ATIS reports (TI2 on A9, and the C1 / HX uplinks that share `formatAtisReport`) read their
+  text too (`lib/utils/atis_content.ts`): `atis_landing_runways` and `atis_departure_runways`
+  (designators as sent without spaces, `4R`, `09L`, `18R` from Schiphol's `18 R`),
+  `atis_approaches` (`{ type, variant?, runway? }`: `ILS Z RWY 9R` is `ILS`, `Z`, `9R`), the
+  surface wind before any trend on the keys `Label_11_LDR` uses (`wind_direction`, `wind_speed`,
+  `wind_variable` for `VRB`, `wind_gust`, knots) and `qnh` (the LDI shape: `A3032` is 30.32 inHg,
+  `Q1030` / `QNH 1038 HPA` hPa). With no list of an airport's runways, a runway is read only where
+  the ATIS says what it is for (`LANDING RWY 27L`, `MAIN DEPARTURE RWY 24`, `DEPG RY 4L`,
+  `APPROACH IN USE ILS RY 4R`, `ARRIVALS EXPECT ILS Z RWY 9R APCH`, `RWY 16L FOR DEPS`) and only
+  as a valid designator (1-36, optional L, C or R); runways in NOTAMs and closures, a runway or
+  approach followed by OTS, CLSD or NOT AVBL, one given for later (`AFTER 1500Z`, `FM TIME 0605`)
+  and one a cut-short copy stops in (`ILS RY 3` for `31R`) are left out. When an arrival ATIS
+  names one landing runway it is also `arrival_runway`, and when a departure ATIS names one
+  departure runway it is also `departure_runway`; only from a complete copy (A9: the CRC matches;
+  C1: it ends with `END OF ATIS` or `END OF MESSAGE`), since one cut short can lose the second.
+  `parseAtis` and the shared FANS text fixtures are unchanged.
+
 ## 1.22.0
 
 ### Added
