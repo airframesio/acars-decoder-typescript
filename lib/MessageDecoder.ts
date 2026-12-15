@@ -23,6 +23,7 @@ const pluginClasses = [
   Plugins.Label_3L_POS,
   Plugins.Label_31_WXR,
   Plugins.Label_32_APR,
+  Plugins.Label_36_Position,
   Plugins.Label_36_JBU_POS,
   Plugins.Label_12_ETR,
   Plugins.Label_16_POS02,
