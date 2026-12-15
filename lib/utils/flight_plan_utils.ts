@@ -164,12 +164,18 @@ function addDepartureAirport(decodeResult: DecodeResult, value: string) {
 }
 
 function addRunway(decodeResult: DecodeResult, value: string) {
-  // xxx(yyy) where xxx is the departure runway and yyy is the arrival runway
-  if (value.length === 8) {
-    ResultFormatter.arrivalRunway(decodeResult, value.substring(4, 7));
+  // Departure only, or departure(arrival), without fixed runway widths.
+  const match = /^([^()]+)(?:\(([^()]+)\))?$/.exec(value);
+  if (!match) return;
+
+  const [, departure, arrival] = match;
+
+  // Preserve existing display order.
+  if (arrival !== undefined) {
+    ResultFormatter.arrivalRunway(decodeResult, arrival);
   }
 
-  ResultFormatter.departureRunway(decodeResult, value.substring(0, 3));
+  ResultFormatter.departureRunway(decodeResult, departure);
 }
 
 function addRoute(decodeResult: DecodeResult, value: string) {

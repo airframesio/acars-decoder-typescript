@@ -2,6 +2,67 @@ import { beforeEach, describe, expect, test } from '@jest/globals';
 import { DecodeResult } from '../DecoderPluginInterface';
 import { FlightPlanUtils } from './flight_plan_utils';
 
+describe('FlightPlanUtils.processFlightPlan runways', () => {
+  const makeDecodeResult = (): DecodeResult => ({
+    decoded: true,
+    decoder: {
+      name: 'test',
+      type: 'pattern-match',
+      decodeLevel: 'full',
+    },
+    formatted: { description: 'Test', items: [] },
+    raw: {},
+    remaining: {},
+  });
+
+  test.each([
+    { value: '9L(27R)', departure: '9L', arrival: '27R' },
+    { value: '9(27R)', departure: '9', arrival: '27R' },
+    { value: '27L(9R)', departure: '27L', arrival: '9R' },
+    { value: '27L(26O)', departure: '27L', arrival: '26O' },
+    { value: '11O', departure: '11O', arrival: undefined },
+    { value: '9', departure: '9', arrival: undefined },
+  ])('parses runway value $value', ({ value, departure, arrival }) => {
+    const result = makeDecodeResult();
+
+    FlightPlanUtils.processFlightPlan(result, ['RP', 'R', value]);
+
+    expect(result.raw.departure_runway).toBe(departure);
+    expect(result.raw.arrival_runway).toBe(arrival);
+
+    const runwayItems = result.formatted.items
+      .filter((item) => item.type === 'runway')
+      .map((item) => ({ code: item.code, value: item.value }));
+
+    // Preserve existing display order: arrival before departure.
+    const expectedItems = [];
+
+    if (arrival !== undefined) {
+      expectedItems.push({ code: 'ARWY', value: arrival });
+    }
+
+    expectedItems.push({ code: 'DEPRWY', value: departure });
+
+    expect(runwayItems).toEqual(expectedItems);
+  });
+
+  test.each(['', '9L(27R', '27L()', '27L((9R))'])(
+    'does not emit runway fields for invalid value %j',
+    (value) => {
+      const result = makeDecodeResult();
+
+      FlightPlanUtils.processFlightPlan(result, ['RP', 'R', value]);
+
+      expect(result.raw.departure_runway).toBeUndefined();
+      expect(result.raw.arrival_runway).toBeUndefined();
+
+      expect(
+        result.formatted.items.filter((item) => item.type === 'runway'),
+      ).toEqual([]);
+    },
+  );
+});
+
 describe('FlightPlanUtils.parseHeader', () => {
   test('keeps RP as route_status while parsing embedded route content', () => {
     const decodeResult: DecodeResult = {
