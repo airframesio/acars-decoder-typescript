@@ -29,6 +29,34 @@ export class Label_5U_WXRQ extends DecoderPlugin {
     const decodeResult = this.initResult(message, 'Weather Request');
     const text = message.text.trim();
 
+    const ops = text.match(
+      /^OS ([A-Z0-9]{3,4})\s*\/WXR([A-Z0-9]{3,4}(?:,[A-Z0-9]{3,4})*)\s*,?$/,
+    );
+    if (ops) {
+      ResultFormatter.raw(
+        decodeResult,
+        'ops_station',
+        'STN',
+        'Station',
+        ops[1],
+      );
+      ResultFormatter.weatherRequest(decodeResult, 'WXR', ops[2].split(','));
+      this.setDecodeLevel(decodeResult, true);
+      return decodeResult;
+    }
+    const slash = text.match(/^3LFRB\/([A-Z]{4}(?:\/[A-Z]{4})*)$/);
+    if (slash) {
+      ResultFormatter.weatherRequest(
+        decodeResult,
+        '3LFRB',
+        slash[1].split('/'),
+      );
+      // Product code is kept as sent; no METAR/TAF or route role is inferred.
+      ResultFormatter.unknown(decodeResult, '3LFRB');
+      this.setDecodeLevel(decodeResult, true);
+      return decodeResult;
+    }
+
     const form =
       /^0?1 WXRQ\s+([A-Z0-9]{1,6})\/(\d{2}) ([A-Z]{4})\/([A-Z]{4}) \.([A-Z0-9-]{2,8})\s*\r?\n\/TYP (\d)((?:\/STA[ A-Z0-9]*)*)$/.exec(
         text,
@@ -58,8 +86,6 @@ export class Label_5U_WXRQ extends DecoderPlugin {
       return decodeResult;
     }
 
-    this.debug(options, 'Unknown 5U message:', message.text);
-    this.setDecodeLevel(decodeResult, false);
-    return decodeResult;
+    return this.failUnknown(decodeResult, message.text, options);
   }
 }
