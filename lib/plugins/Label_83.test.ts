@@ -68,6 +68,55 @@ describe('Label 83', () => {
     expect(decodeResult.raw.heading).toBe(208.8);
   });
 
+  test.each([
+    '4DH3 ETAT2',
+    '4DH3 ETAT2 0907/22',
+    '4DH3 ETAT2 0907/22 ENGM/KEWR',
+    '4DH3 ETAT2 0907/22 ENGM/KEWR .LN-RKO',
+    '4DH3 ETAT2 0907/22 ENGM/KEWR .LN-RKO /ETA',
+    '4DH3 ETAT2 0907/22 ENGM/KEWR .LN-RKO /ETA   ',
+    '4DH3 ETAT2 0907/22 ENGM/KEWR .LN-RKO /ETA\r\n',
+  ])('rejects truncated variant 2 input %j', (text) => {
+    const input = { label: '83', text };
+
+    // Call directly so the dispatcher's exception handler cannot hide a throw.
+    const result = plugin.decode(input);
+
+    expect(result.decoded).toBe(false);
+    expect(result.decoder.decodeLevel).toBe('none');
+    expect(result.message).toBe(input);
+    expect(result.remaining.text).toBe(text);
+    expect(result.raw).toEqual({});
+    expect(result.formatted.items).toEqual([]);
+  });
+
+  test('rejects truncated variant 2 without a plugin exception', () => {
+    const input = { label: '83', text: '4DH3 ETAT2' };
+
+    const result = new MessageDecoder().decode(input);
+
+    expect(result.decoded).toBe(false);
+    expect(result.decoder.decodeLevel).toBe('none');
+    expect(result.remaining.text).toBe(input.text);
+    expect(result.error).not.toContain('Decoder plugin failed');
+  });
+
+  test('decodes complete variant 2 with trailing whitespace', () => {
+    const result = plugin.decode({
+      label: '83',
+      text: '4DH3 ETAT2  0907/22 ENGM/KEWR .LN-RKO\r\n/ETA 1641 \t\r\n',
+    });
+
+    expect(result.decoded).toBe(true);
+    expect(result.decoder.decodeLevel).toBe('partial');
+    expect(result.raw.departure_icao).toBe('ENGM');
+    expect(result.raw.arrival_icao).toBe('KEWR');
+    expect(result.raw.tail).toBe('LN-RKO');
+    expect(result.raw.eta_time).toBe(60060);
+    expect(result.remaining.text).toBe('0907');
+    expect(result.formatted.items).toHaveLength(4);
+  });
+
   test('decodes Label 83 variant 2', () => {
     // https://globe.adsbexchange.com/?icao=478F43&showTrace=2024-09-22&timestamp=1727022863
     message.text = '4DH3 ETAT2  0907/22 ENGM/KEWR .LN-RKO\r\n/ETA 1641';
