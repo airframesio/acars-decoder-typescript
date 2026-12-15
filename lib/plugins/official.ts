@@ -46,6 +46,7 @@ export * from './Label_20_POS';
 export * from './Label_21_POS';
 export * from './Label_22_OFF';
 export * from './Label_22_POS';
+export * from './Label_2F_Position';
 export * from './Label_2P_FM3';
 export * from './Label_2P_FM4';
 export * from './Label_2P_FM5';
