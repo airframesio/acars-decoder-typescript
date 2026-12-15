@@ -2,7 +2,350 @@
 
 All notable changes to this project will be documented in this file.
 
-## Unreleased
+## 1.22.0
+
+### Added
+
+- `Label_41_42_Bizjet` (`label-41-42-bizjet`): uplinks on labels 41 (`MSG01`-`MSG09`) and 42
+  (`TWX`, `WTA`, `SIG` and `MWX` replies). Business-aviation datalink services send them keyed
+  with a two-digit table key; the body is read with a new `BIZJET` set in
+  `lib/utils/aoc_cipher_tables.ts`. Key `00`, and a type sent with no key (usual for `MSG01`,
+  which airlines also use), are plain. The decoded header gives the day and time the message
+  was written and its kind; a header whose day or time is impossible is not decoded, and a
+  message that ends inside the kind gives no kind and decodes as partial. A message cut off
+  by a second header keeps both parts (`raw.parts`) and decodes as partial, as does any
+  character no table position covers yet (`AOC_CIPHER_UNREAD`). `raw` gets `message_type`, `table_key`,
+  `message_timestamp`, `message_kind`, `part_cut` and `text`. `message_timestamp` is day of
+  month x 86400 + seconds since midnight (`MSG01,200008` is day 20 00:08, 1728480), not Unix
+  time.
+- Shared parity fixtures for xng and microservice-event-digger: `scripts/gen_parity_fixtures.ts`
+  writes `lib/utils/testdata/aoc-cipher-tables.json` and the expected raw fields of the cases in
+  `aoc-cipher-fixtures.json`, `bizjet-fixtures.json`, `miam-round2-fixtures.json` and
+  `position-round5-fixtures.json`; `parity_fixtures.test.ts` checks they match the decoder.
+
+- `Label_44_Bizjet` (new): label 44 reports from business aircraft written with the `BIZJET`
+  table set. The first two characters are the key (`01`-`09`); the rest is decoded with that
+  table and read again by the `Label_44_*` plugins (`08,suL}...` → `POS03,N28348W081258,...`,
+  read by `Label_44_POS`). Events with no plugin yet (`TOC`, `OUT`, `SUM`) are shown as text.
+  The key is in `raw.table_key`.
+
+- `Label_H1_MIAM` (new): MIAM single transfers sent on H1 in base 41 instead of ascii85
+  (`TBB0...`, `TAB0...`, `T-B0...`, `T.B0...`), alone or behind a `#T1B` or `#T2B` sublabel.
+  `MIAMCoreUtils` reads base 41 next to ascii85: every three characters are one 16-bit word
+  (`lib/utils/base41.ts`), a trailing `#` stands for zero words, and a body that stops inside a
+  word is incomplete. A whole frame whose CRC fails, or whose application id is not printable,
+  is left to other plugins.
+- `MIAMCoreUtils` unpacks v2 compression 2 (LZMA, "alone" format) with a small decoder of its own
+  (`lib/utils/lzma.ts`, no dependency); a stream that ends early is read as far as it goes and
+  the message is incomplete.
+- `Label_MA` reads MIAM messages for applications that are not an ACARS label (`0TU`, `2AC`):
+  the application id (`raw.miam_application`), then the body as its application reads it
+  (`lib/utils/miam_apps.ts`). An encrypted body is shown by its size, `[Encrypted: 64 bytes,
+  128-bit block cipher]`, and stays in `remaining` as received. Weather observations (`0TU`)
+  give the day, origin, destination and one `weather_observations` entry per line (position,
+  time, altitude, temperature, wind). FMS wind uplinks (`0PW`) give `wind_data` per level and
+  waypoint and `descent_winds`, through the PWI wind fields of `Arinc702Helper` (new
+  `Arinc702Helper.processWinds`). Weather requests (`0AT` ATIS, `0AW` METAR, `0TF` TAF, `0SM`
+  SIGMET) give `weather_request` with the stations asked for. Out/off/on/in reports (`2OO`) give
+  the flight number, departure day and airport, scheduled departure, the four times and the fuel
+  at out and in. Other EFB data sent as JSON (`2AC`, `2FI`, `2FR`, `2NM`, ...) is listed key by key
+  and kept in `raw.miam_data`. Other bodies are passed on as text, which stays in
+  `remaining`; a cut body that is not text stays as received.
+- `Label_H1_Airbus_ACMS`: the bodies of the standard A318-A321 reports are read with their
+  layouts (`lib/utils/airbus_dmu_layouts.ts`): engine cruise, cruise performance, take-off,
+  report on request, gas path, mechanical, divergence, start and run-up reports from CFM56 and
+  IAE V2500 aircraft, APU start and shutdown reports from the same aircraft, and load and ECS
+  reports from every engine type. Each value goes into `maintenance.parameters` with its name,
+  field code, line and unit. A line is read only when it has as many values as its layout, and
+  the last line of a cut report is not read. Engine reports lay out their engine lines by engine
+  type, picked from the DMU software id; engine and APU reports from A320neo engines are left
+  in `remaining`. Fuel, pack and bleed flow follow the unit's kilogram or pound setting (the
+  gross weight, else the REP block's unit code). Status words and values that do not read stay
+  in `remaining` (`V1 ECW1 03D04`). Values named from the matching field of the other engine
+  type, or on a line laid out like an earlier one, are marked `tentative`. Standard reports are
+  named by title (`Engine Take-Off Report`).
+- Shared files for the standard A318-A321 reports, so xng and microservice-event-digger read
+  them the same way: `lib/utils/testdata/airbus-dmu-layouts.json` (field table, report layouts,
+  phases, engines and trigger codes, as in `airbus_dmu_layouts.ts`, `airbus_dmu.ts` and
+  `airbus_dmu_triggers.ts`) and `airbus-dmu-fixtures.json` (19 received reports <01>, <02>,
+  <04>, <07>, <09>, <10>, <13>, <15> and <19>, tails and flight numbers replaced, with what
+  this decoder reads in them). `scripts/gen_airbus_dmu_shared.ts` writes both; a test checks
+  they match.
+- `Label_Bizjet_Downlink` (`label-bizjet-downlink`, new): downlink reports from business aircraft
+  on labels 17, 41, 42, 43, 48, 49, 4A, 4E, 88 and 8X, plain or keyed with the `BIZJET` tables
+  (`lib/utils/bizjet_report.ts`). A report is `TYPEnn`, then position, altitude, departure and
+  destination: free text (`MSG`, with its time), weather requests (`TWX`, `WTA`, `SIG`, `MWX`,
+  `ATI`, as `weather_request`), track requests (`OTS`, `NAT`), software part numbers (`SPN`) and
+  reject notices (`REJ`); fields of other types stay in `remaining`. Label 17 carries automatic
+  position reports (`POA01`: flight id, day, time, airports, position, wind, altitude and
+  temperature) and label 8X reject notices with the same flight id / day / time header (`REJ01`).
+  A rejected uplink that was sent keyed comes back still encoded and is decoded with its own key.
+  Label 44 is not included.
+- `Label_41_42_Bizjet`: version 01 terminal weather replies on label 42, whose header carries the
+  date (`,MMDDYYDDHHMM,TERM WX,`), now decode; the date is `raw.message_date`.
+
+### Changed
+
+- `GAF_350` tables: the uplink `_` (one position per table) is now read, so GAF A350
+  uplinks that use it (such as `ISSUED AT DATE_TIME: 29-07-26_19:56 UTC`) decode in full
+  instead of not at all. No other position changes.
+- `Label_44_POS` trims space-padded fields and leaves out any departure, arrival or fuel sent as
+  asterisks (`*`, `*****`), instead of only fuel sent as `***` or `****`.
+
+### Fixed
+
+- `Label_10_Slash`: a waypoint time of dashes (`----`) is no time: the waypoint has no `time`
+  (it was `NaN`). An ETA of dashes is not stored and stays in `remaining`. A coordinate with 60
+  or more minutes (`N44.617`) gives no position and both coordinates stay in `remaining`.
+- `Label_44_Slash`: an ETA field that is not `HHMM`/`HHMMSS` (`53988`) is left unread instead of
+  becoming 53 h 98 min.
+- `Label_44_ON`, `Label_44_OFF`, `Label_44_IN`: an empty fuel field is no value (it was 0), and
+  a trailing comma no longer leaves `remaining` as an empty string.
+- `Label_44_POS`: fuel that is not a number (`---.-`) is left out instead of `NaN`.
+- `Label_8E`: a body the layout does not match is not decoded (it was a full decode with no
+  fields).
+- Label `:;` (`Label_ColonComma`): a non-numeric or empty payload is not decoded (it was a
+  frequency of `NaN` or 0).
+- `Label_4T_ETA` and `Label_HX` no longer throw on a short body; `Label_H2_02E` is not decoded
+  when nothing was read.
+- `Label_H1_Paren` (KLM `(POS-`) reads a latitude with tenths of a minute (`39117N` is about
+  39.195); `Label_3L_POS` allows spaces around `/` and `UTC`.
+- `IcaoDecoder.isMilitary()` is false unless the address is exactly six hex digits.
+- `inflateData` drops the output when pako reports an error.
+- An ICAO FPL departure or destination without its four-digit time gives null; a one-token `/TS`
+  or `/WD` stays unread instead of throwing.
+- `Label_44_POS` takes only reports of nine fields: with a tenth, the fields were read one place
+  off.
+- `Label_44_ETA` reads reports with no comma before the position (`ETA01N39100W076463,...`).
+- `BIZJET` tables: the characters read as `=` and `*` were `*` and `#` in all nine tables. Empty
+  fields now read `*` as in plain copies (`ARINCDIRECT,*,*,`, fuel `*****`), and `#` as sent (`FPL#`,
+  `PB#502`). `=` has no table position until traffic shows one.
+- `BIZJET` tables: what read `|` is `$`, in every table (the mark at the end of a METAR before
+  the TAF, as plain copies show). Thirty-five more positions are placed: `=` in all nine tables,
+  and `~` and rarer characters (`` { } ^ ` % & ' < > " | ``), from plain copies of the same text
+  and from rejected uplinks sent back whose original was also received.
+- Airbus DMU values sent as `N000` or `-000` read as 0, not -0.
+
+### Fixed (output values change)
+
+- `Label_83` (variant 1, `RJAA,KORD,011913, 44.29,- 93.75,38999,261, 127.3, 25200`): the
+  seventh field is airspeed, not ground speed (261 kt at FL390, where the ground speed was
+  524 kt), and is now published as `indicated_airspeed` instead of `groundspeed`. The
+  eighth field is signed -180..180 and is now published as a 0..360 heading (`-151.2` is
+  208.8). `CBand` label 83 reports, which use this plugin, change the same way.
+
+Stored ground speeds from earlier versions for these reports are airspeeds; the heading of
+reports with a negative eighth field changes.
+
+### Fixed (output values change)
+
+- `Label_32_APR`: the V04 altitude is the three-digit flight level field (`…,369,022600` is
+  36,900 ft). It was taken from the six-digit last field (22,600 ft), about 14,000 ft below the
+  aircraft; that field is now left in `remaining`.
+
+Stored altitudes from earlier versions for label 32 APR V04 reports will change even though the
+message text is the same.
+
+## 1.21.0
+
+### Added
+
+- `Label_H1_Maintenance` decodes the Airbus post-flight report (`MPF/ /AN.<tail>/FI<flight>
+  /DM.../DA../DS../WN.../FR...`, sent after landing): every warning and failure of the
+  flight, including those that happened out of radio range, as `raw.maintenance` family
+  `airbus_pfr` with one `warning`/`failure` fault each (ATA, text, `reported_by`,
+  `flight_phase` as the number 1-10, `timestamp` in Unix seconds), plus tail, flight and
+  route; `message_timestamp` is Unix seconds too. A record cut at the end of a
+  block, an impossible `/DM`, digits after an ATA reference that are not a phase and
+  airports that are neither 4-letter ICAO nor 3-letter IATA stay in `remaining`. Records
+  may end with CR, LF, CRLF or LFCR. A report whose only record was cut still decodes
+  its header (partial). Same rules as microservice-event-digger and xng.
+- `MaintenanceFault.flight_phase` (Airbus FWC phase 1-10) and `timestamp` (Unix seconds). The
+  fault line shows the phase name and the full UTC time (`ATA 27-00-00 Flight Controls F/CTL in
+  phase 6 (In Flight) at 2026-12-07 22:20:00`); the names come from `AIRBUS_FLIGHT_PHASES` in
+  `utils/maintenance.ts`, which is not exported from the package index.
+- Live Airbus WRN/FLR messages give `raw.flight_phase` (the two characters after the ATA
+  reference as sent, `06`; a string, unlike the fault's number) and a Flight Phase item instead of leaving them in `remaining`. Phase
+  names follow the FWC boundaries: 1 Power On, 2 Engine Start / Taxi, 3 Takeoff to 80 kt,
+  4 80 kt to Liftoff, 5 Initial Climb (to 1500 ft), 6 In Flight, 7 Below 800 ft,
+  8 Landing Roll, 9 Taxi In, 10 Engine Shutdown.
+- D-ATIS and pre-departure clearances sent as free text (shared fixtures with xng and event-digger:
+  `lib/utils/testdata/agm-uplink-fixtures.json`, `utils/agm_uplink.ts`):
+  - `Label_C1_ATIS_PDC`: label C1 uplinks behind a Type B `AGM` header (`.SYDAXQF 080557` /
+    `AGM` / `AN VH-ABC/FI QF1234/MA 018I`; ground address, `day`, `message_timestamp` as seconds
+    since midnight (the day is separate), tail, flight and `message_sequence_number`). Jetstar `.ATISAXS` and Qantas `-  ATIS` bodies decode as D-ATIS
+    with the TI2 keys (`atis_airport`, `atis_type`, `atis_letter`, `atis_time`, `text`).
+    Airservices Australia PDCs (`PDC 080515` / `QF1234 A320 YPPH 0600` / `CLEARED TO YANG VIA` /
+    `AVNEX FIVE DEP: AVNEX5` / `ROUTE:...`) and FAA / NAV CANADA layout PDCs (Jazz: callsign,
+    squawk and airport on one line, `USE SID`, `DEPARTURE RUNWAY`, `DESTINATION`, read-back
+    identifier) give `callsign`, airports, runway, `clearance_via` (SID), `sid_name`,
+    `clearance_route`, `clearance_altitude`/`filed_altitude`, `squawk`, `next_frequency`,
+    `departure_time` (the digits as sent, `0600`, not seconds), `clearance_frequency`,
+    `pdc_identifier`, `pdc_issued` (the PDC line's ddhhmm digits as sent, `080515`),
+    `filed_altitude` (three digits as sent, `370`; formatted `FL370`), `pdc_format` (`australia`
+    or `faa`) and `clearance_end_of_message` (plain or dashed trailer; the dashed one is removed
+    from `text`). A PDC is `full` only when the header ddhhmm is a real day and clock, the PDC
+    line's ddhhmm (if sent) is too, and it has its destination and route plus, in the Australian
+    layout, its squawk, or, in the FAA layout, the read-back identifier or END OF MESSAGE (a copy
+    with neither was cut). An impossible ddhhmm stays in `remaining` (the header one gives no day
+    or time then). A D-ATIS without its END OF ATIS / END OF MESSAGE trailer (cut copy) is
+    partial. Other AGM uplinks are left to
+    the plugins after it.
+  - `Label_HX_Undelivered`: `/BJSATYA.A9 IV2 /BJSATYA.TI2/...` undelivered uplinks decode the
+    original ARINC 622 text application with its own decode level (`undelivered_label`,
+    `undelivered_code`, `undelivered_ground_address` = the station on the wrapper, `/BJSATYA.A9`;
+    `ground_address` is the one inside the original uplink, `/BJSATYA.TI2`).
+  - `parseAgmEnvelope` accepts blank lines between the header lines and a space after the time
+    (Jetstar sends both).
+- OOOI, door and ops reports on short labels (shared fixtures with xng and event-digger:
+  `lib/utils/testdata/short-label-ops-fixtures.json`):
+  - `Label_Delta_Header`: the Delta/Endeavor/Republic `<DD><HH><label> <origin> <destination><n>
+    /FN <flight>` header on labels 24, 30, 32, 39, 44, 4J and 4T (day, route, flight). Label 4J
+    door reports (`/L1 DOOR OPEN 055912`, coded `0412PO055611 PAX LEFT`) give `door_event`, label
+    4T gives the `IN TIME`, label 30 is free text. Label 24/32/39/44 bodies stay in remaining.
+    Door and `IN TIME` clocks are seconds since midnight. The hour and the digit after the
+    airports are never read (`070524 KSEA KLAX7 /FN 1123` leaves `05,7`; a coded door also
+    leaves its P/C/G kind), so these decode `partial`.
+  - `Label_11Through14_OOOI`: one-line reports with seconds on labels 23 and 24
+    (`INN01YX4410/08080559KLGAKDSM055912 61`), version 02 (`ONN020245/...`) and ANA's station form
+    (`INN01A080557120561RJCC0554...`). The event clock is seconds since midnight (with seconds
+    when six digits are sent). Trailing fields stay unread (`61`, ANA `008208A32N`), so these
+    decode `partial`.
+  - `Label_10_ETA` accepts flights ending in letters (`KLM82C`); new `Label_20_RST` (KLM RST;
+    always `partial`, the two digits before `A` are unread).
+  - `Label_Finnair_Slash`: Finnair `/AY1173/OFF01/...` and `/FIN7K/ETA01/...` (labels 11-14, 2D).
+    `out_time`/`off_time`/`on_time`/`in_time`/`eta_time` are seconds since midnight, the report
+    date is in `year`/`month`/`day` (checked against the calendar). The `2JK0` code and a station
+    other than the arrival stay unread, so these decode `partial`.
+  - `Label_52` ground UTC clock (`2612082055931`: `year` 2026, `month` 12, `day` 8 and
+    `message_timestamp` 21571, seconds since midnight, not Unix time). The weekday digit and the
+    calendar are checked: 31 April or 29 February 2026 leave the message undecoded.
+    `Label_2F_PACE` (Finnair position request; `full` only for exactly `PACEPOSREQ`),
+    `Label_44_PSO` (JetBlue ground message; `080553` is day 8 and 05:53:00 as seconds since
+    midnight), `Label_4R_AC` (Air Canada `OSAFL`/`OSVFL` status with flight, route and time;
+    `0556Z` is 21360 seconds since midnight; `APUOF` gives `apu_stop_time` in the same unit; the
+    `C3` header, fleet number and tail fields stay unread, so `partial`).
+
+### Changed
+
+- A live Airbus WRN/FLR whose only unread text was the phase is now decoded `full`
+  instead of `partial` (the level follows `remaining`). Phase `99` and the `.1` form's three
+  digits after the ATA reference stay in `remaining`, so those stay `partial`.
+- Post-flight report faults leave `MaintenanceFault.code` unset (`ata` is `27-00-00`), so the
+  fault line does not repeat the ATA reference.
+- Label MA (MIAM): a frame received cut short (the header announces more bytes than arrived) is
+  decoded up to its last `/`, with the cut field and `incomplete` in remaining and the level kept
+  partial; when the message inside does not decode, remaining holds the text as received
+  followed by `/incomplete`. A complete frame whose CRC fails keeps its text in remaining with
+  `/crc failed` and the body is not decoded. The result takes the inner message's description;
+  padding dots are removed from the tail (`..B-LZZ` is `B-LZZ`), and when the envelope and the
+  inner message name the same tail it is shown once (two different tails both stay, `raw.tail`
+  is the inner one). Airbus ACMS A350 reports read the H01 (tail, date and time as Unix seconds,
+  a two-digit year being 20YY), H02 (route, flight, ACMS software) and H03 (report name)
+  blocks, and report 081 gives its route from the `NX,DEPT ARRV` block. A350 reports stay
+  `partial` because the `TB` counters are unread. A tail of dashes is never stored. Shared
+  fixtures with xng and event-digger: `lib/utils/testdata/miam-fixtures.json`.
+
+## 1.20.0
+
+### Added
+
+- QP/QQ/QR/QS OUT/OFF/ON/IN reports decode what follows the time (`utils/q_series.ts`): the fuel
+  field (`fuel_on_board`, the four characters multiplied by 100: `0186` is 18600; pounds on
+  American), and American's operations station (`ops_station`) and slash
+  fields: door closed/opened (`door_closed_time`, `door_open_time`), parking brake
+  (`parking_brake_time`), cargo door closed/opened (`cargo_door_closed_time`,
+  `cargo_door_open_time`), engine start/shutdown (`engine_start_time`, `engine_stop_time`), fuel
+  (`/FUL`) and APU time (`apu_minutes`, a count of minutes: seven digits are `HHHHHMM`, so
+  `0170558` is 102358; six digits are tenths of an hour, so `047080` is 282480), plus `/FN` flight numbers. `/OPN`, `/PC` and `/PO` stay in
+  remaining. Shared fixtures with xng and event-digger: `lib/utils/testdata/qseries-fixtures.json`.
+- Position reports, round 4 (shared fixtures with xng and event-digger:
+  `lib/utils/testdata/position-round4-fixtures.json`):
+  - `Label_17_POS` (`label-17-pos`): the comma report Wizz Air, Delta, Wamos and others send on 17
+    (time, altitude, ETA, position, date, wind, temperature).
+  - `Label_18_POX` (`label-18-pox`): China Southern `POX,` reports (flight, route, position, flight
+    level, Mach, temperature, ETA).
+  - `Label_38_POS` (`label-38-pos`): Finnair `/AY1234/DDMMYY/E lon/N lat/...` reports.
+  - `Label_27_POS01` (`label-27-pos01`): Aeroflot `POS01` reports over HFDL.
+  - `Label_41_POS` (`label-41-pos`): Korean Air `RKSI/VVDN/08DEC26/----/...` reports.
+  - `Label_11_POS` (`label-11-pos`): China Eastern `POS CAS ...,LAT ...,LON ...` reports. `CAS` is
+    stored as `calibrated_airspeed`; `WD` is a signed direction (`-105` is 255 degrees).
+  - `Label_2F_POS` (`label-2f-pos`): Air France `0557+3976-7211/41348`, with the route, Mach,
+    temperature and waypoints when sent.
+  - `Label_32_CSV_POS` also reads SkyWest's short label 12 form (`P,E,<time>,<fuel>,R,<position>,`).
+  - Label 16 TOD gives the fourth field as `fuel_on_board` on the decimal-degree form (hundreds of
+    the airline's mass unit, kg on Ryanair; it falls steadily toward the ETA) and reads Volotea's
+    form with a value after the position. The degrees-and-minutes form's field (3740) stays in
+    remaining until its unit is known; so does a redacted position (`N . MMMM.MMM`).
+  - Frontier labels 21 and 22 give the heading, the wind (direction sent in hundredths of a degree)
+    and, on 22, the temperature. Label 21 latitudes and longitudes keep their last decimal.
+  - Label 80 reads `/WYP` (`waypoint`), `/SWND` and `/DWND` (wind), four digit Mach (`MCH 0719`),
+    the report time after a code (`/01F 05:59`), and no longer marks empty fields or a bare `FOB`
+    as undecoded. `ResultFormatter.waypoint` and `nextWaypoint` add formatted items.
+  - `Label_H1_Paren` reads KLM `(POS-...)` reports with the remark on the same line and fuel under
+    10 tonnes, and no longer leaves `RMK` undecoded.
+- Maintenance reports round 6 (`utils/maintenance_reports.ts`): `<202>`/`<301>`/`<310>`/`<340>`/`<370>`
+  engine reports (`raw.flight_phase` is the code as sent), Boeing SS0340/AHM321/EB00xx and B07B ACMS
+  reports, A220 R001/R715, Embraer `MM`, Air France `OP DATAFUEL`/`FUELPROBES`, the Emirates doors
+  page (`raw.year`, `maintenance.doors`), and wrapped A330 reports without the digit line (Qantas R86
+  APU usage). New `MaintenanceFamily` values `a220_acms`, `embraer_mm`, `fuel_report` and
+  `door_report`; `DoorEvent` is exported. Shared fixtures with xng and event-digger:
+  `lib/utils/testdata/maintenance-round6-fixtures.json`.
+- Weather observations: Alaska `TRP#` track reports and `A3B` takeoff climb reports,
+  `Label_H1_WX02` (`label-h1-wx02`, Airbus ACMS weather reports 281/286, alone as `/WX02` or behind
+  the ACMS header), `Label_H1_PO6` (`label-h1-po6`, Qantas `PO6` reports; `raw.day` and `raw.month`) and
+  `Label_H1_WxPosReport` (`label-h1-wx-pos-report`, Sun Country `WEATHER/POSITION REPORT`).
+  Shared fixtures with xng and event-digger: `lib/plugins/testdata/weather-obs-fixtures.json`.
+- ARINC 702 FMS messages (`ARINC_702`, `utils/arinc_702_helper.ts`): RES acknowledgements and acceptances
+  (`response_code`, `response_reference`, `response_times`), REQ element lists
+  (`requested_elements`), progress `/DT` `report_stimulus` and `destination_distance`, PWI climb and
+  descent winds (`climb_winds`, `descent_winds`), and LDI takeoff data (`takeoff_runways` with OAT,
+  wind and V1/VR/V2, `qnh`). Shared fixtures with xng and event-digger:
+  `lib/utils/testdata/arinc702-fms-fixtures.json`.
+
+### Changed (output a 1.19.0 caller will see)
+
+- `message_timestamp` is Unix seconds where the report sends a date (labels 17, 18 POX, 41) and
+  seconds since midnight where it does not (labels 11, 27, 2F, 21, 22 and the label 80 coded time).
+  Label 38 sends no time of day; it stores day, month and `year`.
+- `fuel_on_board` is the number as sent, and the scale depends on the sender: label 16
+  decimal-degree reports are hundreds (kg on Ryanair), label 27 hundreds of kg, KLM H1 tonnes with
+  one decimal (`7.2`), China Eastern `FOB 014260` the integer 14260, SkyWest label 12 pounds.
+- Decode levels: a label 16 comma report with a numeric fourth field and a readable position moves
+  from `partial` to `full`. Labels 21 and 22 move from `partial` to `full` when heading, wind and
+  temperature read; a position they cannot read now stays in `remaining` (level `partial`). Label
+  21's displayed position gains its last digit (`39.841` was shown as `39.840`). Label 80 drops
+  empty slash fields from `remaining` (`3701 INRANG//ERT` becomes `3701 INRANG/ERT`) and can move
+  to `full` when a bare `FOB` was the only leftover; a coded time next to `/UTC` stays in
+  `remaining`.
+- Wind directions in hundredths of a degree must be four or five digits, and speeds of 300 kt or
+  more are refused, on labels 17, 21, 22, 27, 38 and 41. Label 80 `/DWND` and label 11 `WD` are
+  whole degrees (label 11 is signed: `-105` is 255, `360` is 0). Dates with a year (`29FEB26`) must exist.
+- `Label_H1_Paren` leaves a message undecoded when its position does not read (minutes above 59).
+- QP/QQ/QR/QS reports that already decoded now read their tail (above), so a fuel field or
+  `----` placeholder no longer holds them at `partial`. QP/QQ/QR/QS slash times
+  (`engine_start_time` and the rest) are seconds since midnight; the ARINC 702 summary's
+  `engine_start_time` is day of month x 86400 plus seconds.
+- ARINC 702 PWI `raw.wind_data` keeps every `/WD` level (before, only the last one survived).
+  ARINC 702 messages whose leftover fields now read move from `partial` to `full`.
+- TRP weather track reports (TRP, TRP# and the widebody layout; not `C1TRP`) give `windSpeed`
+  and `windDirection` on each observation whose wind values are plausible: the 8th and 9th values after the time (speed, then a signed direction; both are
+  rounded, so `-96.33` is stored as 264, and north is 360).
+
+## 1.19.0
+
+### Added
+
+- `RawFields` declares the keys the AOC (1L/3L/4L) and Airbus DMU decoders write, with their
+  stored types (`report_counter`, `trigger_code`, `pack_flow`, `bleed_valves_open`,
+  `crossfeed_open`, `apu_bleed_open`, `dmu_software`, `dmu_unit`, `year`, `fuel_flow`,
+  `aoc_type`, `aoc_tables`, `aoc_uplink`, `aoc_command`, `aoc_id`, `waypoint`,
+  `next_waypoint`, `station`, `event_time`, `airports`).
+- Airbus DMU reports (`Label_H1_Airbus_ACMS`, `Label_H1_A02`) give `gross_weight_unit`
+  (`kg` or `lb`), and `Label_H1_A02` gives `fuel_flow_unit` (`kg/h` or `lb/h`), when the unit
+  is known.
+
+## 1.18.0
 
 ### Added
 

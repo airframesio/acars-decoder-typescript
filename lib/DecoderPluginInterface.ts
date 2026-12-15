@@ -430,6 +430,10 @@ export interface RawFields {
   fuel_flow?: number | string | Array<number | string | undefined>;
   fuel_flow_unit?: 'kg/h' | 'lb/h';
 
+  // Business-aviation messages (Label_41_42_Bizjet, Label_44_Bizjet)
+  /** BIZJET table the message was written in: 1-9, or 0 for plain. */
+  table_key?: number;
+
   // AOC messages on 1L/3L/4L (Label_1L_3L_4L_AocCipher)
   /** Downlink message type code (`209`). */
   aoc_type?: string;

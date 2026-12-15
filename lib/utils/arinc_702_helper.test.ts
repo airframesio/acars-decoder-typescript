@@ -37,6 +37,20 @@ describe('single-token TS and WD fields', () => {
   });
 });
 
+describe('DC date code field', () => {
+  test('falls back to the MMDDYY reading when DDMMYY is not a valid date', () => {
+    const decodeResult = makeDecodeResult();
+
+    Arinc702Helper.decodeH1Message(decodeResult, 'REQPOS/DC121326,1234567250');
+
+    // 12/13/26 is not a valid DDMMYY date (month 13), so it is read as
+    // DDMMYY of the swapped digits: 13 Dec 2026 12:34:56 UTC.
+    expect(decodeResult.raw.message_timestamp).toBe(
+      Date.parse('2026-12-13T12:34:56.000Z') / 1000,
+    );
+  });
+});
+
 describe('single-token RW field', () => {
   test('RW without a colon decodes without throwing', () => {
     const decodeResult = makeDecodeResult();

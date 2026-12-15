@@ -20,7 +20,10 @@ export class Label_44_ETA extends DecoderPlugin {
   decode(message: Message, options: Options = {}): DecodeResult {
     const result = this.initResult(message, 'ETA Report');
 
-    const data = message.text.split(',');
+    // The comma before the position is sometimes left out (`ETA01N39100W076463,...`).
+    const data = message.text
+      .replace(/^((?:00)?ETA0\d)(?=[NS]\d)/, '$1,')
+      .split(',');
     if (data.length < 9) {
       return this.failUnknown(result, message.text, options);
     }

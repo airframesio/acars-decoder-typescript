@@ -32,9 +32,19 @@ export class Label_4T_ETA extends DecoderPlugin {
       return decodeResult;
     }
 
+    const etaData = data[2].split(' ');
+    if (etaData.length < 3) {
+      if (options.debug) {
+        console.log(`Decoder: Unknown 4T message: ${message.text}`);
+      }
+      ResultFormatter.unknown(decodeResult, message.text);
+      decodeResult.decoded = false;
+      decodeResult.decoder.decodeLevel = 'none';
+      return decodeResult;
+    }
+
     ResultFormatter.flightNumber(decodeResult, data[0].trim());
     ResultFormatter.departureDay(decodeResult, Number(data[1]));
-    const etaData = data[2].split(' ');
     ResultFormatter.arrivalDay(decodeResult, Number(etaData[0]));
     ResultFormatter.arrivalAirport(decodeResult, etaData[1], 'IATA');
     ResultFormatter.eta(
