@@ -206,3 +206,24 @@ describe('parseArinc622', () => {
     expect(parseArinc622('- #MDFTX/ID50017,RCH4086,')).toBeUndefined();
   });
 });
+
+test.each([
+  'L33ATR0892/SGNCAYA.ADS.9V-OFN0706071A7698C9C4383F1F0D07C9127E5249C404CB08285A808089C4000E0B20F40000E299',
+  'J72ADL0173/ANCATYA.ADS.N569DZ0728520BF92E4999803C1F0E5868F180240F58C9A700240D28263BF2FC89C4012727105BD25849C400F4B2',
+  'L09ATR0866/SGNCAYA.DIS.9V-OJH00EFED',
+])(
+  'keeps numbered ADS-C envelopes byte-equivalent to the direct form: %s',
+  (text) => {
+    const direct = text.slice(10),
+      a = parseArinc622(text),
+      b = parseArinc622(direct);
+    expect(a).toBeDefined();
+    expect(a).toEqual({ ...b, prefix: text.slice(0, 10) });
+  },
+);
+test('does not scan arbitrary text for embedded envelopes', () => {
+  expect(parseArinc622('JUNK/SGNCAYA.DIS.9V-OJH00EFED')).toBeUndefined();
+  expect(
+    parseArinc622('L09ATR0866/SGNCAYA.DIS.9V-OJH00EFEDJUNK'),
+  ).toBeUndefined();
+});

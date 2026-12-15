@@ -358,3 +358,39 @@ describe('ADS-C', () => {
     expect(result.raw.adsc?.downlink).toBe(false);
   });
 });
+
+test.each([
+  'L33ATR0892/SGNCAYA.ADS.9V-OFN0706071A7698C9C4383F1F0D07C9127E5249C404CB08285A808089C4000E0B20F40000E299',
+  'L09ATR0866/SGNCAYA.DIS.9V-OJH00EFED',
+])('dispatches prefixed B6 to the complete ADS-C decoder: %s', (text) => {
+  const decoder = new MessageDecoder();
+  const a = decoder.decode({ label: 'B6', text }),
+    b = decoder.decode({ label: 'B6', text: text.slice(10) });
+  expect(a.decoded).toBe(true);
+  expect(a.decoder.name).toMatch(/(?:^|-)adsc$/);
+  expect(a.raw.adsc).toEqual(b.raw.adsc);
+  expect(a.raw.tail).toBe(b.raw.tail);
+  expect(a.decoder.decodeLevel).toBe(b.decoder.decodeLevel);
+});
+
+test.each([
+  [
+    '14ASQ0431/SKYSWSQ.ADS.9V-SMI070286A9E26ACA0320401F0E1E88DA00001033927E36F282',
+    9,
+  ],
+  ['J70AQR040X/MELCAYA.ADS.A7-ANT030BA821', 10],
+])(
+  'handles the original shortened/alphanumeric header examples: %s',
+  (text, width) => {
+    const decoder = new MessageDecoder();
+    const r = decoder.decode({ label: 'B6', text: String(text) });
+    const direct = decoder.decode({
+      label: 'B6',
+      text: String(text).slice(Number(width)),
+    });
+    expect(r.decoded).toBe(true);
+    expect(r.decoder.name).toBe('adsc');
+    expect(r.raw.adsc).toEqual(direct.raw.adsc);
+    expect(r.raw.tail).toBe(direct.raw.tail);
+  },
+);
