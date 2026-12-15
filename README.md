@@ -94,6 +94,19 @@ Each result has `parts`, `message_ids`, `block_ids` and `complete`.
 
 # Contributions
 
+Development uses two stable TypeScript packages side by side:
+
+- `npm run typecheck` runs the native TypeScript 7 compiler against the production entry point,
+  library and CLI sources. CI runs this check on Node 22, 24 and 26.
+- The `typescript` dependency aliases `@typescript/typescript6`, which supplies the TypeScript 6
+  JavaScript API needed by ESLint, tsup's declaration build and the Jest configuration loader.
+  `npx tsc6` runs that compiler explicitly.
+
+The native compiler is installed under `typescript-native`. The typecheck script invokes its
+entry point explicitly because both compiler packages can install a `tsc` executable. This alias
+also avoids opting into typescript-eslint's experimental `@typescript/native` backend, which
+requires a TypeScript 7.1 prerelease. The published JavaScript still targets Node 18.
+
 Contributions are welcome! Please follow the [ACARS Message Documentation](https://github.com/airframesio/acars-message-documentation) when implementing. Most find that this makes things a lot easier. Submit a Pull Request and we will gratefully review and merge.
 
 # Contributors

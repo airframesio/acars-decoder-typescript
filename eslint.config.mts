@@ -7,6 +7,9 @@ import stylistic from '@stylistic/eslint-plugin';
 
 export default [
   {
+    ignores: ['dist/**', 'coverage/**'],
+  },
+  {
     files: ['**/*.ts'],
 
     languageOptions: {
