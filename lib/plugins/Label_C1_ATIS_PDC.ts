@@ -41,10 +41,10 @@ export class Label_C1_ATIS_PDC extends DecoderPlugin {
     }
     const clockOk = this.envelope(result, env);
     if (atis) {
-      formatAtisReport(result, atis);
       // Jetstar ends with END OF ATIS, Qantas with a dashed END OF MESSAGE;
       // a copy with neither was cut (acarsdec stops at 220 characters).
       const complete = /END OF (ATIS|MESSAGE)\b/.test(env.body);
+      formatAtisReport(result, atis, complete);
       this.setDecodeLevel(
         result,
         true,

@@ -91,7 +91,7 @@ export class Arinc622_Text extends DecoderPlugin {
     if (sublabel) ResultFormatter.sublabel(result, sublabel[1]);
     switch (env.imi) {
       case 'TI2':
-        this.atis(result, parseAtis(env.text));
+        this.atis(result, parseAtis(env.text), env.crcOk);
         break;
       case 'AFN': {
         const afn = parseAfn(env.text);
@@ -152,7 +152,7 @@ export class Arinc622_Text extends DecoderPlugin {
     this.setDecodeLevel(result, true, 'partial');
   }
 
-  private atis(result: DecodeResult, atis: AtisMessage) {
+  private atis(result: DecodeResult, atis: AtisMessage, crcOk: boolean) {
     if (atis.kind === 'request') {
       result.formatted.description = 'D-ATIS Request';
       ResultFormatter.raw(
@@ -189,7 +189,7 @@ export class Arinc622_Text extends DecoderPlugin {
       this.setDecodeLevel(result, true, 'partial');
       return;
     }
-    formatAtisReport(result, atis);
+    formatAtisReport(result, atis, crcOk);
     this.setDecodeLevel(result, true, 'full');
   }
 
@@ -436,10 +436,17 @@ export class Arinc622_Text extends DecoderPlugin {
  * Adds a D-ATIS report to a result (the TI2 keys: atis_airport, atis_type,
  * atis_letter, atis_time, atis_available, text; and from the text,
  * atis_landing_runways, atis_departure_runways, atis_approaches, the surface
- * wind as wind_direction, wind_speed, wind_variable and wind_gust, and qnh).
+ * wind as wind_direction, wind_speed, wind_variable and wind_gust, and qnh;
+ * arrival_runway and departure_runway when the ATIS is for that phase of
+ * flight and a complete copy names one runway for it).
+ * `complete`: the whole ATIS arrived (A9: the CRC matches).
  * Shared with the AGM and undelivered uplink plugins.
  */
-export function formatAtisReport(result: DecodeResult, atis: AtisReport) {
+export function formatAtisReport(
+  result: DecodeResult,
+  atis: AtisReport,
+  complete: boolean,
+) {
   result.formatted.description = 'D-ATIS';
   if (atis.airport) {
     ResultFormatter.raw(
@@ -489,13 +496,17 @@ export function formatAtisReport(result: DecodeResult, atis: AtisReport) {
     );
   }
   if (atis.text) {
-    formatAtisContent(result, atis.text);
+    formatAtisContent(result, atis, complete);
     ResultFormatter.text(result, atis.text);
   }
 }
 
-function formatAtisContent(result: DecodeResult, text: string) {
-  const c = parseAtisContent(text);
+function formatAtisContent(
+  result: DecodeResult,
+  atis: AtisReport,
+  complete: boolean,
+) {
+  const c = parseAtisContent(atis.text);
   if (c.landingRunways.length > 0) {
     ResultFormatter.raw(
       result,
@@ -506,6 +517,11 @@ function formatAtisContent(result: DecodeResult, text: string) {
       c.landingRunways,
     );
   }
+  // One runway only from a whole copy: one cut short can lose the second
+  // (`ILS RY 22L, ILS RY 2` for 22L and 22R).
+  if (complete && atis.type === 'arrival' && c.landingRunways.length === 1) {
+    ResultFormatter.arrivalRunway(result, c.landingRunways[0]);
+  }
   if (c.departureRunways.length > 0) {
     ResultFormatter.raw(
       result,
@@ -515,6 +531,13 @@ function formatAtisContent(result: DecodeResult, text: string) {
       c.departureRunways.join(', '),
       c.departureRunways,
     );
+  }
+  if (
+    complete &&
+    atis.type === 'departure' &&
+    c.departureRunways.length === 1
+  ) {
+    ResultFormatter.departureRunway(result, c.departureRunways[0]);
   }
   if (c.approaches.length > 0) {
     ResultFormatter.raw(

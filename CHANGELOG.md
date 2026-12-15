@@ -17,8 +17,11 @@ All notable changes to this project will be documented in this file.
   `APPROACH IN USE ILS RY 4R`, `ARRIVALS EXPECT ILS Z RWY 9R APCH`, `RWY 16L FOR DEPS`) and only
   as a valid designator (1-36, optional L, C or R); runways in NOTAMs and closures, a runway or
   approach followed by OTS, CLSD or NOT AVBL, one given for later (`AFTER 1500Z`, `FM TIME 0605`)
-  and one a cut-short copy stops in (`ILS RY 3` for `31R`) are left out. `parseAtis` and the
-  shared FANS text fixtures are unchanged.
+  and one a cut-short copy stops in (`ILS RY 3` for `31R`) are left out. When an arrival ATIS
+  names one landing runway it is also `arrival_runway`, and when a departure ATIS names one
+  departure runway it is also `departure_runway`; only from a complete copy (A9: the CRC matches;
+  C1: it ends with `END OF ATIS` or `END OF MESSAGE`), since one cut short can lose the second.
+  `parseAtis` and the shared FANS text fixtures are unchanged.
 
 ## 1.22.0
 

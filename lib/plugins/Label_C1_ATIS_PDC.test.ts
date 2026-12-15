@@ -48,6 +48,8 @@ describe('Label C1 D-ATIS and PDC', () => {
       atis_approaches: [{ type: 'ILS', runway: '03' }],
     });
     expect(r.raw.atis_departure_runways).toBeUndefined();
+    // Complete, but the header does not say it is an arrival ATIS.
+    expect(r.raw.arrival_runway).toBeUndefined();
     expect(r.raw.text).not.toMatch(/END OF MESSAGE/);
   });
 

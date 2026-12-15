@@ -97,6 +97,10 @@ describe('ARINC 622 character applications', () => {
     expect(item(r, 'ATIS_APCH')).toBe('ILS RWY 22L, ILS RWY 22R');
     expect(item(r, 'WIND')).toBe('10 degrees at 3 knots');
     expect(item(r, 'QNH')).toBe('30.32 inHg');
+    // Two landing runways name no single one, and the departure runways of
+    // an arrival ATIS are not the flight's.
+    expect(r.raw.arrival_runway).toBeUndefined();
+    expect(r.raw.departure_runway).toBeUndefined();
     // The whole text is still there.
     expect(r.raw.text).toContain('READBACK ALL RWY ASSIGNMENTS');
   });
@@ -124,12 +128,36 @@ describe('ARINC 622 character applications', () => {
     expect(r.raw).toMatchObject({
       atis_time: '1050',
       atis_landing_runways: ['09L'],
+      arrival_runway: '09L',
       wind_direction: 40,
       wind_speed: 11,
       qnh: { value: 1030, unit: 'hPa' },
     });
     expect(r.raw.atis_approaches).toBeUndefined();
     expect(item(r, 'QNH')).toBe('1030 hPa');
+    expect(item(r, 'ARWY')).toBe('09L');
+  });
+
+  test('D-ATIS departure runway of an arrival ATIS is not the flight’s (KJFK)', () => {
+    const r = decoder.decode({
+      label: 'A9',
+      text: '/ATSNWXA.TI2/KJFK ARR ATIS R\r\n0551Z JFK ATIS INFO R 0551Z. 14007KT 10SM FEW038 BKN150 BKN230 22/18 A3004 (THREE ZERO ZERO FOUR) RMK AO2 SLP171 T02170178 10222 20211 56014. APPROACH IN USE ILS RY 22L, ILS RY 22R. DEPG RY 22R. CRI DME UNMONITORED. NUM CRANES OPERATING AT JFK. BIRD ACTIVITY VICINITY ARPT. READBACK ALL RWY ASSIGNMENTS AND HOLD SHORT INSTRUCTIONS. ...ADVS YOU HAVE INFO R.A603\r\n',
+    });
+    expect(r.raw.arinc622_crc_ok).toBe(true);
+    expect(r.raw.atis_landing_runways).toEqual(['22L', '22R']);
+    expect(r.raw.atis_departure_runways).toEqual(['22R']);
+    expect(r.raw.departure_runway).toBeUndefined();
+  });
+
+  test('D-ATIS cut short names no single landing runway (KJFK)', () => {
+    // A copy of the issue above, cut after 22L: the second runway is lost.
+    const r = decoder.decode({
+      label: 'A9',
+      text: '/DATSCXS.TI2/KJFK ARR ATIS R\r\n0551Z -  KJFK ATIS INFO\r\nR 0551Z. 14007KT 10SM\r\nFEW038 BKN150 BKN230\r\n22/18 A3004 (THREE ZERO\r\nZERO FOUR) RMK AO2\r\nSLP171 T02170178 10222\r\n20211 56014. APPROACH IN\r\nUSE ILS RY 22L, ILS RY\r\n2',
+    });
+    expect(r.raw.arinc622_crc_ok).toBe(false);
+    expect(r.raw.atis_landing_runways).toEqual(['22L']);
+    expect(r.raw.arrival_runway).toBeUndefined();
   });
 
   test('D-ATIS variable gusting wind (EGLL)', () => {
@@ -162,6 +190,35 @@ describe('ARINC 622 character applications', () => {
       wind_speed: 6,
       qnh: { value: 1017, unit: 'hPa' },
     });
+    expect(r.raw.departure_runway).toBeUndefined();
+    expect(r.raw.arrival_runway).toBeUndefined();
+  });
+
+  test('D-ATIS one departure runway (EHAM departure ATIS)', () => {
+    const r = decoder.decode({
+      label: 'A9',
+      text: '/SPLATYA.TI2/EHAM DEP ATIS R\r\n1900Z EHAM DEPARTURE INFO R.\r\nDEMAND.\r\nMAIN DEPARTURE RWY 24.\r\nMAIN LANDING RWY 18 R.\r\nWIND 210 DEG, 6 KT.\r\nCAVOK.\r\nT 3.\r\nDP 0.\r\nQNH 1026 HPA.\r\nOPERATIONAL REPORT. INFORM SCHIPHOL DEL BY VOICE IF UNABLE TO COMPLY WITH NADP 2.\r\nEND OF INFO R6A16',
+    });
+    expect(r.decoder.decodeLevel).toBe('full');
+    expect(r.raw).toMatchObject({
+      atis_landing_runways: ['18R'],
+      atis_departure_runways: ['24'],
+      departure_runway: '24',
+    });
+    expect(item(r, 'DEPRWY')).toBe('24');
+    // The landing runway of a departure ATIS is not the flight's.
+    expect(r.raw.arrival_runway).toBeUndefined();
+  });
+
+  test('D-ATIS cut short names no single departure runway (KJFK)', () => {
+    // The complete copy goes on `RY 31L KE FOR DEP`: 4L and 31L.
+    const r = decoder.decode({
+      label: 'A9',
+      text: '/DATSCXS.TI2/KJFK DEP ATIS Z\r\n2351Z -  KJFK ATIS INFO\r\nZ 2351Z. 36009KT 10SM\r\nBKN250 07/M03 A3028\r\n(THREE ZERO TWO EIGHT).\r\nAPPROACH IN USE ILS RY\r\n4R, ILS RY 4L. DEPG RY\r\n4L, ACFT FILED OVER RBV\r\nOR DIXIE EXPECT RY 31L\r\n',
+    });
+    expect(r.raw.arinc622_crc_ok).toBe(false);
+    expect(r.raw.atis_departure_runways).toEqual(['4L']);
+    expect(r.raw.departure_runway).toBeUndefined();
   });
 
   test('METARs sent on TI2 instead of an ATIS give no QNH', () => {
