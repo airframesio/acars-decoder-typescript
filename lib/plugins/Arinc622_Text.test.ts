@@ -349,3 +349,34 @@ describe('ARINC 622 character applications', () => {
     expect(r.decoder.decodeLevel).toBe('partial');
   });
 });
+
+test('decodes bare ATIS metadata with the same canonical fields and complete text', () => {
+  const r = new MessageDecoder().decode({
+    label: 'A9',
+    text: 'CYYZ ARR ATIS A 0800Z\n28008KT R27/1200 9999 BKN020\nRWY CLOSED. ACKNOWLEDGE INFO A ON FIRST CTC',
+  });
+  expect(r.decoder.name).toBe('arinc-622-text');
+  expect(r.raw.atis_airport).toBe('CYYZ');
+  expect(r.raw.atis_type).toBe('arrival');
+  expect(r.raw.atis_time).toBe('0800');
+  expect(r.raw.text).toContain('R27/1200 9999');
+  expect(r.raw.text).toContain('RWY CLOSED');
+  expect(r.raw.visibility).toBeUndefined();
+  expect(r.raw.arrival_icao).toBeUndefined();
+  expect(r.raw.arinc622_crc_ok).toBeUndefined();
+  expect(r.decoder.decodeLevel).toBe('partial');
+});
+test.each([
+  'FIRM ATIS ARR P',
+  'OTAM ATIS IN USE ON FREQUENCY 126.225',
+  'KJFK ATIS C 2460Z 28008KT',
+  'ACKNOWLEDGE INFO R ON FIRST CTC WITH DELIVERY',
+])(
+  'does not promote continuations or invalid clocks to ATIS headers: %s',
+  (text) => {
+    expect(
+      new Arinc622_Text(new MessageDecoder()).decode({ label: 'A9', text })
+        .decoded,
+    ).toBe(false);
+  },
+);
