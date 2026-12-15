@@ -67,7 +67,7 @@ export class Label_5Z_Slash extends DecoderPlugin {
     }
 
     const data = lines[0].split('/');
-    const header = data[1].split(' '); //data[0] is blank
+    const header = (data[1] ?? '').split(' '); //data[0] is blank
     const type = header[0];
     const typeDescription = this.descriptions[type];
     // B6 is known as the landing data request (`/B6 LDG DATA REQ   / ...`)
@@ -81,6 +81,77 @@ export class Label_5Z_Slash extends DecoderPlugin {
     const malformed =
       (type === 'B6' && !(b6Request && data.length >= 3) && !b6Short) ||
       (type === 'B3' && data[1] === 'B3 TO DATA REQ    ' && data.length < 3);
+
+    if (type === 'R3') {
+      const short = lines[0].match(
+        /^\/R3 ([A-Z]{3})([A-Z]{3}) (\d{4})-(\d{2}) ([A-Z]{3})(?:\s+([\s\S]*))?$/,
+      );
+      if (short && Number(short[4]) >= 1 && Number(short[4]) <= 31) {
+        decodeResult.message = message;
+        ResultFormatter.raw(
+          decodeResult,
+          'message_type',
+          'MSG_TYPE',
+          'Message Type',
+          'HOWGOZIT Request (R3)',
+          'R3',
+        );
+        ResultFormatter.departureAirport(decodeResult, short[1], 'IATA');
+        ResultFormatter.arrivalAirport(decodeResult, short[2], 'IATA');
+        ResultFormatter.flightNumber(decodeResult, short[3]);
+        ResultFormatter.unknown(
+          decodeResult,
+          [short[4], short[5], short[6] ?? '', ...lines.slice(1)]
+            .filter(Boolean)
+            .join(' '),
+        );
+        this.setDecodeLevel(decodeResult, true);
+        return decodeResult;
+      }
+      const fields = data[2]?.trim().split(/\s+/) ?? [];
+      if (
+        data[1].trim() !== 'R3 HOWGOZIT REQ' ||
+        fields.length < 7 ||
+        !/^[A-Z]{4}$/.test(fields[0]) ||
+        !/^[A-Z]{4}$/.test(fields[1]) ||
+        !/^\d{1,2}$/.test(fields[2]) ||
+        Number(fields[2]) < 1 ||
+        Number(fields[2]) > 31 ||
+        !isHhmmss(fields[3]) ||
+        !/^\d{4}$/.test(fields[4])
+      ) {
+        return this.failUnknown(decodeResult, message.text, options);
+      }
+      decodeResult.message = message;
+      ResultFormatter.raw(
+        decodeResult,
+        'message_type',
+        'MSG_TYPE',
+        'Message Type',
+        'HOWGOZIT Request (R3)',
+        'R3',
+      );
+      ResultFormatter.departureAirport(decodeResult, fields[0]);
+      ResultFormatter.arrivalAirport(decodeResult, fields[1]);
+      ResultFormatter.timestamp(
+        decodeResult,
+        DateTimeUtils.convertHHMMSSToTod(fields[3]),
+      );
+      ResultFormatter.flightNumber(decodeResult, fields[4]);
+      // The numeric flight slot agrees with stored flight IDs. Day/airport
+      // repetitions have not been established as disposable echoes.
+      ResultFormatter.unknown(
+        decodeResult,
+        [
+          fields[2],
+          ...fields.slice(5),
+          ...data.slice(3),
+          ...lines.slice(1),
+        ].join(' '),
+      );
+      this.setDecodeLevel(decodeResult, true);
+      return decodeResult;
+    }
 
     if (typeDescription && !malformed) {
       decodeResult.raw.airline = 'United Airlines';
@@ -197,22 +268,44 @@ export class Label_5Z_Slash extends DecoderPlugin {
           'IATA',
         );
       } else if (type === 'ET') {
-        const airports = data[2].split(' ');
-        // aiports[0] is blank
-        ResultFormatter.departureAirport(decodeResult, airports[1]);
-        ResultFormatter.arrivalAirport(decodeResult, airports[2]);
-        decodeResult.raw.day = Number(airports[3]);
+        const airports = data[2]?.trim().split(/\s+/) ?? [];
+        const estimates = data[3]?.trim().split(/\s+/) ?? [];
+        if (
+          airports.length < 4 ||
+          !/^[A-Z]{4}$/.test(airports[0]) ||
+          !/^[A-Z]{4}$/.test(airports[1]) ||
+          !/^\d{1,2}$/.test(airports[2]) ||
+          Number(airports[2]) < 1 ||
+          Number(airports[2]) > 31 ||
+          !isHhmmss(airports[3]) ||
+          estimates.length < 2 ||
+          !/^(?:[01]\d|2[0-3])[0-5]\d$/.test(estimates[1])
+        ) {
+          return this.failUnknown(decodeResult, message.text, options);
+        }
+        ResultFormatter.departureAirport(decodeResult, airports[0]);
+        ResultFormatter.arrivalAirport(decodeResult, airports[1]);
+        decodeResult.raw.day = Number(airports[2]);
         ResultFormatter.timestamp(
           decodeResult,
-          DateTimeUtils.convertHHMMSSToTod(airports[4]),
+          DateTimeUtils.convertHHMMSSToTod(airports[3]),
         );
-
-        const estimates = data[3].split(' ');
-        ResultFormatter.eta(
-          decodeResult,
-          DateTimeUtils.convertHHMMSSToTod(estimates[1]),
-        );
-        ResultFormatter.unknown(decodeResult, estimates[2]);
+        decodeResult.raw.estimate_tag = estimates[0];
+        if (estimates[0] === 'EON') {
+          ResultFormatter.eta(
+            decodeResult,
+            DateTimeUtils.convertHHMMSSToTod(estimates[1]),
+          );
+          ResultFormatter.unknownArr(decodeResult, estimates.slice(2), ' ');
+        } else {
+          ResultFormatter.unknown(decodeResult, data[3]);
+        }
+        if (airports.length > 4)
+          ResultFormatter.unknownArr(decodeResult, airports.slice(4), ' ');
+        if (data.length > 4)
+          ResultFormatter.unknownArr(decodeResult, data.slice(4), '/');
+        if (lines.length > 1)
+          ResultFormatter.unknownArr(decodeResult, lines.slice(1), '\r\n');
       } else {
         if (options.debug) {
           console.log(`Decoder: Unkown 5Z RDC format: ${message.text}`);
