@@ -109,7 +109,7 @@ describe('MIAM shared fixtures (miam-fixtures.json)', () => {
       expect(pdu.version).toBe(e.version);
       expect(pdu.msgNum).toBe(e.msg_num);
       expect(pdu.compression === 1).toBe(e.compressed);
-      expect(pdu.crc >>> 0).toBe(e.crc);
+      expect(pdu.crc).toBe(e.crc);
       expect(pdu.crcOk).toBe(e.crc_ok);
       expect(pdu.complete).toBe(e.complete);
       expect(pdu.acars?.label).toBe(e.label);
