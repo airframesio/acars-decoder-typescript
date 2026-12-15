@@ -66,6 +66,7 @@ const pluginClasses = [
   Plugins.Label_21_POS,
   Plugins.Label_22_OFF,
   Plugins.Label_22_POS,
+  Plugins.Label_25_ETOPS_Winds,
   Plugins.Label_24_Slash,
   Plugins.Label_2P_FM3,
   Plugins.Label_2P_FM4,
