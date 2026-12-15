@@ -94,3 +94,32 @@ describe('Label_5Z_OS', () => {
     expect(r.decoder.name).not.toBe('label-5z-os');
   });
 });
+
+test('dispatches an operations message without a space before the slash', () => {
+  const r = new MessageDecoder().decode({
+    label: '5Z',
+    text: 'OS KDFW/IR KDFW1930',
+  });
+  expect(r.decoder.name).toBe('label-5z-os');
+  expect(r.raw.arrival_icao).toBe('KDFW');
+  expect(r.raw.eta_time).toBe(70200);
+});
+test('keeps ALT opaque instead of inventing altitude or ETA', () => {
+  const r = new MessageDecoder().decode({
+    label: '5Z',
+    text: 'OS KDFW/ALT00001930',
+  });
+  expect(r.decoder.name).toBe('label-5z-os');
+  expect(r.decoder.decodeLevel).toBe('partial');
+  expect(r.raw.altitude).toBeUndefined();
+  expect(r.raw.eta_time).toBeUndefined();
+  expect(r.remaining.text).toBe('/ALT00001930');
+});
+test('retains free text after an unspaced command', () => {
+  const r = new MessageDecoder().decode({
+    label: '5Z',
+    text: 'OS KAUS/FTM\r\nLAST MINUTE REQ',
+  });
+  expect(r.decoder.name).toBe('label-5z-os');
+  expect(r.raw.text).toContain('LAST MINUTE REQ');
+});
