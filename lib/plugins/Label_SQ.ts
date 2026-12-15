@@ -17,24 +17,27 @@ export class Label_SQ extends DecoderPlugin {
     decodeResult.raw.version = Number(message.text.substring(1, 2));
     decodeResult.raw.network = message.text.substring(3, 4);
 
+    let coordinates: { latitude: number; longitude: number } | undefined;
+
     if (decodeResult.raw.version === 2) {
       const regex =
         /0(\d)X(?<org>\w)(?<iata>\w\w\w)(?<icao>\w\w\w\w)(?<station>\d)(?<lat>\d+)(?<latd>[NS])(?<lng>\d+)(?<lngd>[EW])V(?<vfreq>\d+)\/.*/;
       const result = message.text.match(regex);
 
       if (result?.groups && result.length >= 8) {
+        coordinates = {
+          latitude:
+            (Number(result.groups.lat) / 100) *
+            (result.groups.latd === 'S' ? -1 : 1),
+          longitude:
+            (Number(result.groups.lng) / 100) *
+            (result.groups.lngd === 'W' ? -1 : 1),
+        };
         decodeResult.raw.groundStation = {
           number: result.groups.station,
           iataCode: result.groups.iata,
           icaoCode: result.groups.icao,
-          coordinates: {
-            latitude:
-              (Number(result.groups.lat) / 100) *
-              (result.groups.latd === 'S' ? -1 : 1),
-            longitude:
-              (Number(result.groups.lng) / 100) *
-              (result.groups.lngd === 'W' ? -1 : 1),
-          },
+          coordinates,
         };
         decodeResult.raw.vdlFrequency = Number(result.groups.vfreq) / 1000.0;
       }
@@ -89,12 +92,16 @@ export class Label_SQ extends DecoderPlugin {
           value: decodeResult.raw.groundStation.icaoCode,
         });
       }
-      if (decodeResult.raw.groundStation.coordinates.latitude) {
+      if (
+        coordinates &&
+        Number.isFinite(coordinates.latitude) &&
+        Number.isFinite(coordinates.longitude)
+      ) {
         decodeResult.formatted.items.push({
           type: 'coordinates',
           code: 'COORD',
           label: 'Ground Station Location',
-          value: `${decodeResult.raw.groundStation.coordinates.latitude}, ${decodeResult.raw.groundStation.coordinates.longitude}`,
+          value: `${coordinates.latitude}, ${coordinates.longitude}`,
         });
       }
       if (decodeResult.raw.groundStation.airport) {
