@@ -92,3 +92,57 @@ describe('parseWind', () => {
     expect(parseWind('1234567')).toBeUndefined();
   });
 });
+
+describe('summary unavailable fuel', () => {
+  test('omits unavailable start fuel () and preserves other fuel', () => {
+    const result = makeDecodeResult();
+    expect(
+      Arinc702Helper.decodeH1Message(
+        result,
+        'REQPOS/SM011200,,011300,011210,42,011220,0,011250,30,011300,2915D6',
+      ),
+    ).toBe(true);
+    expect(result.raw.start_fuel).toBeUndefined();
+    expect(result.raw.out_fuel).toBe(4200);
+    expect(result.raw.off_fuel).toBe(0);
+    expect(result.raw.on_fuel).toBe(3000);
+    expect(result.raw.in_fuel).toBe(2900);
+    expect(
+      result.formatted.items.some((item) => item.value.includes('NaN')),
+    ).toBe(false);
+  });
+  test('omits unavailable start fuel (***) and preserves other fuel', () => {
+    const result = makeDecodeResult();
+    expect(
+      Arinc702Helper.decodeH1Message(
+        result,
+        'REQPOS/SM011200,***,011300,011210,42,011220,0,011250,30,011300,29B360',
+      ),
+    ).toBe(true);
+    expect(result.raw.start_fuel).toBeUndefined();
+    expect(result.raw.out_fuel).toBe(4200);
+    expect(result.raw.off_fuel).toBe(0);
+    expect(result.raw.on_fuel).toBe(3000);
+    expect(result.raw.in_fuel).toBe(2900);
+    expect(
+      result.formatted.items.some((item) => item.value.includes('NaN')),
+    ).toBe(false);
+  });
+  test('omits unavailable start fuel (----) and preserves other fuel', () => {
+    const result = makeDecodeResult();
+    expect(
+      Arinc702Helper.decodeH1Message(
+        result,
+        'REQPOS/SM011200,----,011300,011210,42,011220,0,011250,30,011300,29F2A2',
+      ),
+    ).toBe(true);
+    expect(result.raw.start_fuel).toBeUndefined();
+    expect(result.raw.out_fuel).toBe(4200);
+    expect(result.raw.off_fuel).toBe(0);
+    expect(result.raw.on_fuel).toBe(3000);
+    expect(result.raw.in_fuel).toBe(2900);
+    expect(
+      result.formatted.items.some((item) => item.value.includes('NaN')),
+    ).toBe(false);
+  });
+});
