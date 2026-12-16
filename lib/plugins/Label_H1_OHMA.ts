@@ -21,8 +21,13 @@ export class Label_H1_OHMA extends DecoderPlugin {
     decodeResult.formatted.description = 'OHMA Message';
     decodeResult.message = message;
 
-    const data = message.text.split('OHMA')[1]; // throw out '/RTNOCR.' - even though it means something
     try {
+      const marker = 'OHMA';
+      const markerIndex = message.text.indexOf(marker);
+      if (markerIndex === -1) {
+        throw new Error('OHMA marker not found');
+      }
+      const data = message.text.slice(markerIndex + marker.length);
       const compressedBuffer = base64ToUint8Array(data);
       const result = inflateData(compressedBuffer, false);
       if (!result || result.length === 0) {
