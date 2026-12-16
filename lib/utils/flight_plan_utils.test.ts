@@ -28,6 +28,44 @@ describe('FlightPlanUtils.parseHeader', () => {
   });
 });
 
+describe('FlightPlanUtils.processFlightPlan truncated input', () => {
+  const makeDecodeResult = (): DecodeResult => ({
+    decoded: true,
+    decoder: { name: 'test', type: 'pattern-match', decodeLevel: 'full' },
+    formatted: { description: 'Test', items: [] },
+    raw: {},
+    remaining: {},
+  });
+
+  test('does not throw when the final fpei has no value', () => {
+    const decodeResult = makeDecodeResult();
+
+    expect(() =>
+      FlightPlanUtils.processFlightPlan(decodeResult, [
+        'RP',
+        'DA',
+        'KPHL',
+        'AA',
+        'KTPA',
+        'FP',
+      ]),
+    ).not.toThrow();
+    expect(decodeResult.raw.departure_icao).toBe('KPHL');
+    expect(decodeResult.raw.arrival_icao).toBe('KTPA');
+    expect(decodeResult.remaining.text).toBe(':FP');
+    expect(decodeResult.decoder.decodeLevel).toBe('partial');
+  });
+
+  test('keeps remaining text written before the truncated fpei', () => {
+    const decodeResult = makeDecodeResult();
+    decodeResult.remaining.text = 'EARLIER';
+
+    FlightPlanUtils.processFlightPlan(decodeResult, ['RP', 'DA', 'KPHL', 'FP']);
+
+    expect(decodeResult.remaining.text).toBe('EARLIER:FP');
+  });
+});
+
 describe('FlightPlanUtils.processFlightPlan company route', () => {
   const makeDecodeResult = (): DecodeResult => ({
     decoded: true,

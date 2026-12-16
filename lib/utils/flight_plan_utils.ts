@@ -21,6 +21,15 @@ export class FlightPlanUtils {
     for (let i = 1; i < data.length; i += 2) {
       const fpei = data[i];
       const value = data[i + 1];
+      if (value === undefined) {
+        // Truncated message: the final fpei has no value. Keep it as
+        // unprocessed data rather than passing undefined to the handlers.
+        // Append to remaining text already written, without clearing it.
+        allKnownFields = false;
+        decodeResult.remaining.text = `${decodeResult.remaining.text ?? ''}:${fpei}`;
+        decodeResult.decoder.decodeLevel = 'partial';
+        break;
+      }
       // TODO: discuss how store commented out bits as both raw and formatted
       switch (fpei) {
         case 'A': // Arrival Procedure (?)

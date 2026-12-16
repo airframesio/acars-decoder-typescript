@@ -553,7 +553,7 @@ export class MIAMCoreUtils {
     hdr = hdr.subarray(appIdLen);
 
     if (crcLen === 4) {
-      pduCrc = (hdr[0] << 24) | (hdr[1] << 16) | (hdr[2] << 8) | hdr[3]; // crc
+      pduCrc = ((hdr[0] << 24) | (hdr[1] << 16) | (hdr[2] << 8) | hdr[3]) >>> 0;
     } else if (crcLen === 2) {
       pduCrc = (hdr[0] << 8) | hdr[1]; // crc
     }
@@ -607,7 +607,7 @@ export class MIAMCoreUtils {
           (buf: Uint8Array, seed?: number) => number
         > = {
           [MIAMVersion.V1]: (buf: Uint8Array, seed?: number) => {
-            return ~this.arinc665Crc32(buf, seed);
+            return ~this.arinc665Crc32(buf, seed) >>> 0;
           },
           [MIAMVersion.V2]: this.arincCrc16,
         };
