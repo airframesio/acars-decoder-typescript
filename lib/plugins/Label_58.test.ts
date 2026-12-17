@@ -46,6 +46,33 @@ describe('Label_58', () => {
     expect(decodeResult.remaining.text).toBe('N/');
   });
 
+  test.each([
+    ['', 'W76.106'],
+    ['N39.214', ''],
+    ['', ''],
+  ])('omits position for empty coordinate fields (%s, %s)', (lat, lon) => {
+    const input = {
+      label: '58',
+      text: `OG0704/06/230942/${lat}/${lon}/22683/N/`,
+    };
+
+    for (const decoder of [plugin, new MessageDecoder()]) {
+      const decodeResult = decoder.decode(input);
+
+      expect(decodeResult.decoded).toBe(true);
+      expect(decodeResult.decoder.decodeLevel).toBe('partial');
+      expect(decodeResult.raw.position).toBeUndefined();
+      expect(decodeResult.formatted.items).not.toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ label: 'Aircraft Position' }),
+        ]),
+      );
+      expect(decodeResult.raw.flight_number).toBe('OG0704');
+      expect(decodeResult.raw.altitude).toBe(22683);
+      expect(decodeResult.remaining.text).toBe('N/');
+    }
+  });
+
   test('does not decode <invalid>', () => {
     message.text = 'Bogus/message';
     const decodeResult = plugin.decode(message);
