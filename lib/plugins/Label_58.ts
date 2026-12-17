@@ -30,12 +30,14 @@ export class Label_58 extends DecoderPlugin {
       );
       const lat = data[3];
       const lon = data[4];
-      ResultFormatter.position(decodeResult, {
-        latitude:
-          CoordinateUtils.getDirection(lat[0]) * Number(lat.substring(1)),
-        longitude:
-          CoordinateUtils.getDirection(lon[0]) * Number(lon.substring(1)),
-      });
+      if (lat.length > 0 && lon.length > 0) {
+        ResultFormatter.position(decodeResult, {
+          latitude:
+            CoordinateUtils.getDirection(lat[0]) * Number(lat.substring(1)),
+          longitude:
+            CoordinateUtils.getDirection(lon[0]) * Number(lon.substring(1)),
+        });
+      }
       ResultFormatter.altitude(decodeResult, Number(data[5]));
       ResultFormatter.unknown(decodeResult, data[6], '/');
       ResultFormatter.unknown(decodeResult, data[7], '/');
