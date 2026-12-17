@@ -1,6 +1,7 @@
 import { DecoderPlugin } from '../DecoderPlugin';
 import { DecodeResult, Message, Options } from '../DecoderPluginInterface';
 import { ResultFormatter } from '../utils/result_formatter';
+import { CoordinateUtils } from '../utils/coordinate_utils';
 
 export class Label_10_POS extends DecoderPlugin {
   name = 'label-10-pos';
@@ -24,10 +25,8 @@ export class Label_10_POS extends DecoderPlugin {
     const lat = parts[1].trim();
     const lon = parts[2].trim();
     const position = {
-      latitude:
-        ((lat[0] === 'N' ? 1 : -1) * Number(lat.substring(1).trim())) / 100,
-      longitude:
-        ((lon[0] === 'E' ? 1 : -1) * Number(lon.substring(1).trim())) / 100,
+      latitude: CoordinateUtils.parseHemisphereCoordinate(lat, 'N') / 100,
+      longitude: CoordinateUtils.parseHemisphereCoordinate(lon, 'E') / 100,
     };
     ResultFormatter.position(decodeResult, position);
     ResultFormatter.altitude(decodeResult, Number(parts[7]));

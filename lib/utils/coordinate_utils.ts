@@ -1,4 +1,19 @@
 export class CoordinateUtils {
+  /** Parse a hemisphere and magnitude, returning NaN for missing or malformed fields. */
+  public static parseHemisphereCoordinate(
+    value: string | undefined,
+    positive: 'N' | 'E',
+  ): number {
+    const match = /^([NSEW])\s*(\d+(?:\.\d+)?)$/.exec(value?.trim() ?? '');
+    if (!match) return NaN;
+    const [, hemisphere, digits] = match;
+    const negative = positive === 'N' ? 'S' : 'W';
+    if (hemisphere !== positive && hemisphere !== negative) return NaN;
+    const magnitude = Number(digits);
+    if (!Number.isFinite(magnitude)) return NaN;
+    return (hemisphere === positive ? 1 : -1) * magnitude;
+  }
+
   /**
    * Decode a string of coordinates into an object with latitude and longitude in millidegrees
    * @param stringCoords - The string of coordinates to decode

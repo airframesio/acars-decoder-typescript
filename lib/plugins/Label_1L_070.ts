@@ -53,12 +53,8 @@ export class Label_1L_070 extends DecoderPlugin {
       DateTimeUtils.convertHHMMSSToTod(parts[3]),
     );
     ResultFormatter.position(decodeResult, {
-      latitude:
-        CoordinateUtils.getDirection(parts[4][0]) *
-        Number(parts[4].substring(1)),
-      longitude:
-        CoordinateUtils.getDirection(parts[5][0]) *
-        Number(parts[5].substring(1)),
+      latitude: CoordinateUtils.parseHemisphereCoordinate(parts[4], 'N'),
+      longitude: CoordinateUtils.parseHemisphereCoordinate(parts[5], 'E'),
     });
 
     decodeResult.remaining.text = parts[6];
