@@ -170,7 +170,9 @@ export class Label_5Z_Slash extends DecoderPlugin {
           'IATA',
         );
         decodeResult.raw.day = Number(header[2]);
-        ResultFormatter.arrivalRunway(decodeResult, header[3].slice(1));
+        if (header[3]) {
+          ResultFormatter.arrivalRunway(decodeResult, header[3].slice(1));
+        }
         if (header.length > 4) {
           ResultFormatter.unknownArr(decodeResult, header.slice(4), '/');
         }
