@@ -170,6 +170,12 @@ describe('Label 5Z', () => {
     expect(decodeResult.decoded).toBe(false);
   });
 
+  test('/B3 without its day is not decoded', () => {
+    message.text = '/B3 ATLI';
+    const decodeResult = plugin.decode(message);
+    expect(decodeResult.decoded).toBe(false);
+  });
+
   test('/B3 request', () => {
     message.text =
       '/B3 TO DATA REQ    / KIAH KBOS 14 152532 R4R /---- BOPT/OFF C0.000/1 LNO  G1600';
