@@ -9,6 +9,7 @@ export * from './Label_5Z_IR';
 export * from './Label_3L_POS';
 export * from './Label_31_WXR';
 export * from './Label_32_APR';
+export * from './Label_36_Position';
 export * from './Label_36_JBU_POS';
 export * from './Label_12_ETR';
 export * from './Label_16_POS02';
