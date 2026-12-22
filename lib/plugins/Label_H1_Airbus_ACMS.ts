@@ -25,7 +25,11 @@ import {
   reportLines,
   utcEpoch,
 } from '../utils/maintenance';
-import { parseCcFields, repairSplitCc } from '../utils/acms_cc';
+import {
+  isUnreadableButIntactCc,
+  parseCcFields,
+  repairSplitCc,
+} from '../utils/acms_cc';
 import { ResultFormatter } from '../utils/result_formatter';
 import { reportItems } from './Label_H1_Maintenance';
 
@@ -302,8 +306,10 @@ export class Label_H1_Airbus_ACMS extends DecoderPlugin {
         } else {
           // unrepaired bare CC prefix: malformed when it holds neither a
           // registration nor a date (e.g. `CCEI` left over from a failed join)
+          // (REP051 has a line of its own named `CC`, with nothing before the
+          // slash: `CC/ 28.50/ 28.50/`)
           const cc = parseCcFields([parts[bare].substring(2)]);
-          ccMalformed = !cc.registration && !cc.date;
+          ccMalformed = parts[bare] !== 'CC' && !cc.registration && !cc.date;
         }
       }
     }
@@ -385,7 +391,7 @@ export class Label_H1_Airbus_ACMS extends DecoderPlugin {
     // the message's last part, before header lines are taken out of the body
     const lastPart = body.split('/').pop();
     const header = this.headerBlock(result, body);
-    // a CC block that yields neither a registration nor a date is malformed:
+    // a damaged CC block (no registration, no date, not just masked) is malformed:
     // reject the whole report rather than publish fields from an unreadable
     // flight line
     if (header?.malformed || ccMalformed)
@@ -887,8 +893,13 @@ export class Label_H1_Airbus_ACMS extends DecoderPlugin {
     const cc = parseCcFields(
       f.map((v, i) => (i === 0 ? v.substring(2).replace(/^\./, '') : v)),
     );
-    if (!isC1 && !cc.registration && !cc.date)
+    if (!isC1 && !cc.registration && !cc.date) {
+      // masked, or a comma inside the registration: the line stays unread and
+      // the report below it is still read
+      if (isUnreadableButIntactCc([f[0].substring(2), ...f.slice(1)]))
+        return { section, unread: [section] };
       return { malformed: true, unread: [] };
+    }
     let i = 1;
     let monthName: string | undefined;
     let day: string | undefined;

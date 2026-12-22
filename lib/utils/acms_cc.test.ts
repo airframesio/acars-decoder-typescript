@@ -7,6 +7,7 @@ import {
   isCcTimeShape,
   isMasked,
   isTail,
+  isUnreadableButIntactCc,
   parseCcFields,
   parseCutSegment,
   repairSplitCc,
@@ -299,6 +300,32 @@ describe('ACMS CC helpers', () => {
       expect(
         repairSplitCc('CCOCT', '26,152643,KDCA,KBOS,1015', true),
       ).toBeUndefined();
+    });
+  });
+
+  describe('isUnreadableButIntactCc', () => {
+    test.each([
+      ['XXXXXX,XXXXX,170902,XXXX,XXXX,XXXX'],
+      ['XXXXXX,XXXXX,------,XXXX,XXXX,XXXX'],
+      ['XXXXXX,XXXXX,183109,XXXX,XXXX,0900'],
+      ['N4,62J,NOV05,000825,KBOS,EGLL,1620'],
+      ['9H,EUC,OCT15,104247,EDDR,LEPA,0053'],
+    ])('accepts %s', (line) => {
+      expect(isUnreadableButIntactCc(line.split(','))).toBe(true);
+    });
+
+    test.each([
+      ['B....R,52,000068,A.'],
+      ['C7,.2,...38,930678,A...,XXXX,XXXX'],
+      ['XXXXXX,---03,000400,....,....,0000'],
+      ['XXXXXX,XXXXX,246060,XXXX,XXXX,XXXX'],
+      ['N4,62J,NOV05,246060,KBOS,EGLL,1620'],
+      ['N4,62J,NOV05,000825,KB0S,EGLL,1620'],
+      ['N4,62J,NOV05,000825,KBOS,EGLL'],
+      ['EI'],
+      [''],
+    ])('refuses %s', (line) => {
+      expect(isUnreadableButIntactCc(line.split(','))).toBe(false);
     });
   });
 

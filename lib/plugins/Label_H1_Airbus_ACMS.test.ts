@@ -619,6 +619,47 @@ describe('Label H1 Airbus ACMS report header lines', () => {
     expect(plugin.decode({ label: 'H1', text }).decoded).toBe(false);
   });
 
+  test.each([
+    ['CCN4,62J,NOV04,230214,XXXX,XXXX,0000'],
+    ['CC9H,EUC,OCT15,104247,EDDR,LEPA,0053'],
+    ['CCXXXXXX,XXXXX,170902,XXXX,XXXX,XXXX'],
+  ])('reads the report below an unreadable CC line: %s', (cc) => {
+    const result = plugin.decode({
+      label: 'H1',
+      text: `A320,003595,1,1,TB000000/REP004,01,01,1/${cc}/C0SC060064020006/C105,01113,5002,51,0010,0,0100,46,X/CE0162,01981,144,225,6557,261,C31002/`,
+    });
+
+    expect(result.decoded).toBe(true);
+    expect(result.decoder.decodeLevel).toBe('partial');
+    expect(result.raw.maintenance?.report).toBe('REP004');
+    expect(result.raw.altitude).toBe(1981);
+    // nothing of the line is published: the lost character is not known
+    expect(result.raw.tail).toBeUndefined();
+    expect(result.raw.departure_icao).toBeUndefined();
+    expect(result.raw.flight_number).toBeUndefined();
+    expect(result.remaining.text).toContain(cc);
+  });
+
+  test('does not take the CC line of REP051 for a damaged flight line', () => {
+    const body =
+      'CC/ 34.25/ 34.25/\r\nEC/205/148/033/0000/NO /\r\nCE/222/149/032/0005/NO /\r\n';
+    const result = plugin.decode({
+      label: 'H1',
+      text: `A320,073133,1,1,TB000000/REP051,00,00,1/${body}`,
+    });
+
+    expect(result.decoded).toBe(true);
+    expect(result.decoder.decodeLevel).toBe('partial');
+    expect(result.raw.maintenance?.report).toBe('REP051');
+    expect(result.remaining.text).toContain(body);
+  });
+
+  test('still rejects a bare CC prefix that could not be rejoined', () => {
+    const text =
+      'A04/A32004,1,1/CCEI/FOO,BAR/C105,23015,4000,06,0000,0,0000,01,X/CE0175,02945,159,254,7429,282,C63015/';
+    expect(plugin.decode({ label: 'H1', text }).decoded).toBe(false);
+  });
+
   test('accepts a CC with an optional trailing comma', () => {
     // the trailing delimiter must not flip the layout classification nor
     // reject the report

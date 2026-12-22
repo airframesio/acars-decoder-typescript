@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this file.
 
+## Unreleased
+
+### Fixed
+
+- `Label_H1_Airbus_ACMS`: a report is read again when its `CC` line has no readable registration
+  but is otherwise intact: masked (`CCXXXXXX,XXXXX,...`), or with a comma in place of one character
+  of the registration (`CCN4,62J,...`). The line stays in `remaining` and gives no tail. REP051,
+  which has a line of its own named `CC`, is read again too. Damaged `CC` lines still reject the
+  report.
+
 ## 1.22.0
 
 ### Added
