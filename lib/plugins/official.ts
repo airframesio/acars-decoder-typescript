@@ -49,6 +49,7 @@ export * from './Label_22_POS';
 export * from './Label_2P_FM3';
 export * from './Label_2P_FM4';
 export * from './Label_2P_FM5';
+export * from './Label_25_ETOPS_Winds';
 export * from './Label_24_Slash';
 export * from './Label_30_Slash_EA';
 export * from './Label_32_CSV_POS';
