@@ -206,3 +206,21 @@ describe('parseArinc622', () => {
     expect(parseArinc622('- #MDFTX/ID50017,RCH4086,')).toBeUndefined();
   });
 });
+
+test('checks the actual period delimiter in a DC1 text envelope', () => {
+  const signed =
+    'DC1.CLD 2227 260419 SBGR PDC692\nIBE0272 CLRD TO LEMD OFF 10L VIA AMVUL6A\nSQUAWK 4447 NEXT FREQ 126.900 ATIS Z';
+  const crc = (arinc622Crc(signed) ^ 0xffff)
+    .toString(16)
+    .padStart(4, '0')
+    .toUpperCase();
+  const r = parseArinc622('RIOCGYA.' + signed + crc);
+  expect(r?.kind).toBe('text');
+  expect(r?.crcOk).toBe(true);
+  if (r?.kind !== 'text') throw new Error('expected text');
+  expect(r.text).toBe(signed.slice(4));
+  expect(
+    parseArinc622('RIOCGYA.' + signed.replace('DC1.', 'DC1/') + crc)?.crcOk,
+  ).toBe(false);
+  expect(parseArinc622('RIOCGYA.TI2.KJFK ATIS A 1200Z')).toBeUndefined();
+});

@@ -254,7 +254,9 @@ export function parseArinc622(text: string): Arinc622Message | undefined {
   }
 
   // Character application: `<IMI>/text<CRC>`.
-  if (signed[3] !== '/') {
+  // Some departure-clearance feeds use DC1. rather than DC1/. Keep the
+  // original delimiter in the CRC input; normalizing it would validate the wrong bytes.
+  if (signed[3] !== '/' && !(imi === 'DC1' && signed[3] === '.')) {
     return undefined;
   }
   const { body, crc, crcOk } = textCrc(signed);
