@@ -37,9 +37,9 @@ export class Label_HX extends DecoderPlugin {
       };
       ResultFormatter.unknownArr(decodeResult, parts.slice(5), ' ');
       ResultFormatter.position(decodeResult, pos);
-    } else if (parts[2] === '43' && parts[3]?.trim()) {
+    } else if (parts[2] === '43' && parts.slice(3).join('').trim()) {
       // Where the aircraft is going, then its gate there.
-      const [airport, ...rest] = message.text.trim().split(/\s+/).slice(3);
+      const [airport, ...rest] = parts.slice(3).join(' ').trim().split(/\s+/);
       ResultFormatter.arrivalAirport(
         decodeResult,
         airport,

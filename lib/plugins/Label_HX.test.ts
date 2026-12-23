@@ -99,16 +99,17 @@ describe('Label_HX', () => {
     }
   });
 
-  test.each(['RA FMT 43 GSP B02\r\n', 'RA FMT 43 GSP  B02'])(
-    'reads the gate in %j',
-    (text) => {
-      const decodeResult = plugin.decode({ label: 'HX', text });
-      expect(decodeResult.raw.arrival_iata).toBe('GSP');
-      expect(decodeResult.raw.arrival_icao).toBeUndefined();
-      expect(decodeResult.raw.arrival_gate).toBe('B02');
-      expect(decodeResult.remaining.text).toBe('');
-    },
-  );
+  test.each([
+    'RA FMT 43 GSP B02\r\n',
+    'RA FMT 43 GSP  B02',
+    'RA FMT 43  GSP B02',
+  ])('reads the airport and gate in %j', (text) => {
+    const decodeResult = plugin.decode({ label: 'HX', text });
+    expect(decodeResult.raw.arrival_iata).toBe('GSP');
+    expect(decodeResult.raw.arrival_icao).toBeUndefined();
+    expect(decodeResult.raw.arrival_gate).toBe('B02');
+    expect(decodeResult.remaining.text).toBe('');
+  });
 
   test('RA FMT 43 names the airport the aircraft is flying to', () => {
     // https://app.airframes.io/messages/8592449969
