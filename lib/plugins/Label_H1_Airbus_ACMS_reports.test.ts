@@ -337,11 +337,43 @@ describe('Label H1 Airbus ACMS standard report bodies', () => {
     expect(result.remaining.text).toContain('E7 N1 0783786');
   });
 
-  test('reads every sample line as a published layout', () => {
+  test('reads sample line 2S as a published layout', () => {
     const result = ecs('64', 'W22012', '2S2380,5122,013,011,190,41,35000,2');
     expect(param(result, '2S', 'P3')?.value).toBe(238);
     expect(param(result, '2S', 'P3')?.tentative).toBeUndefined();
   });
+
+  test('applies the unit rules to tentative sample lines', () => {
+    const result = ecs('65', 'W22012', '3S100,5122,013,011,190,41,35000,2');
+    expect(param(result, '3S', 'P3')).toMatchObject({
+      value: 20,
+      tentative: true,
+    });
+  });
+
+  test.each([
+    ['4', '1.0 lb/s / 1.0 lb/s'],
+    ['1', '0.10 kg/s / 0.10 kg/s'],
+    ['0', '10 (unscaled) / 10 (unscaled)'],
+  ])('takes pack flow from REP unit %s without a CE line', (unit, shown) => {
+    const result = decode(
+      `A320,043429,1,1,TB000000/REP019,85,01,${unit}/CCN385FR,DEC01,060740,KEWR,KATL,1157/` +
+        'C106,47202,8100,10,0010,0,0100,10,X/:',
+    );
+    expect(result.formatted.items.find((i) => i.code === 'PACK')?.value).toBe(
+      shown,
+    );
+  });
+
+  test.each(['A12345', '12A456', 'N12345'])(
+    'never reads the serial number %s as a negative number',
+    (serial) => {
+      const result = ecs('85', 'F22T2A', `EC${serial},03278,01687,73,15,012`);
+      expect(param(result, 'EC', 'ESN')?.value).toBe(
+        serial === 'A12345' ? undefined : serial,
+      );
+    },
+  );
 
   test('does not read A330 reports with the A318-A321 layouts', () => {
     // the first lines of an A330 load report: report number 15, laid out otherwise

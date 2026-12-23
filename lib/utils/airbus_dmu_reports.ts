@@ -151,19 +151,28 @@ function readEcsValue(
   word: string,
 ) {
   if (raw === '' || /^[-X_]+$/.test(raw)) return;
-  const field = DMU_FIELDS[key];
-  const code = key.replace(/_\d+$/, '');
+  // a tentative key follows the same rules and keeps its mark
+  const tentative = key.endsWith('?');
+  const id = key.replace(/\?$/, '');
+  const field = DMU_FIELDS[id];
+  const code = id.replace(/_\d+$/, '');
   const number = /^([N-])?(\d+)$/.exec(raw);
   const n = number ? (number[1] ? -1 : 1) * Number(number[2]) : undefined;
   const add = (value: number | string, unit?: string) => {
     const p: MaintenanceParameter = { name: field!.label, value, code, line };
     if (unit) p.unit = unit;
+    if (tentative) p.tentative = true;
     out.parameters.push(p);
   };
   const unread = () => out.unread.push(`${line} ${code} ${raw}`);
 
   // engine serial numbers may hold letters
-  if (code === 'ESN' && !number && /^(?=.*\d)[0-9A-Z]{6}$/.test(raw)) {
+  // (a leading `N` is a letter here, not a minus sign)
+  if (
+    code === 'ESN' &&
+    !/^\d+$/.test(raw) &&
+    /^(?=.*\d)[0-9A-Z]{6}$/.test(raw)
+  ) {
     return add(raw);
   }
   if (n !== undefined) {

@@ -397,7 +397,7 @@ export class Label_H1_Airbus_ACMS extends DecoderPlugin {
     if (header?.section !== undefined) {
       body = this.dropSection(body, header.section);
     }
-    const dmu = this.readDmuLines(result, body, h[6]);
+    const dmu = this.readDmuLines(result, body, h[6], dmuRepUnits(h[9]).mass);
     body = dmu.body;
     let bodyUnread: string[] = [];
     if (narrowBody && !title && h[6] && /^0\d\d$/.test(h[6])) {
@@ -1006,6 +1006,7 @@ export class Label_H1_Airbus_ACMS extends DecoderPlugin {
     result: DecodeResult,
     body: string,
     report: string | undefined,
+    repUnit: DmuMassUnit | undefined,
   ): DmuLinesRead {
     // Reports every operator's unit sends: <01>-<19>, and <20>, <22>, <26> and <27> of newer
     // units. Other numbers are the airline's own, whose trigger codes are its own too.
@@ -1033,7 +1034,9 @@ export class Label_H1_Airbus_ACMS extends DecoderPlugin {
       if (part === ce) continue;
       const codes = parseDmuC1(line, standard);
       if (codes) {
-        unread.push(...dmuCodeItems(result, codes, unit, standard));
+        // without a CE line, the ECS report's pack flow takes the REP unit
+        const flowUnit = unit ?? (standard === '19' ? repUnit : undefined);
+        unread.push(...dmuCodeItems(result, codes, flowUnit, standard));
         continue;
       }
       const c0 = parseDmuC0(line);
