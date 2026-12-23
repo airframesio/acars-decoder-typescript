@@ -310,6 +310,8 @@ describe('ACMS CC helpers', () => {
       ['XXXXXX,XXXXX,183109,XXXX,XXXX,0900'],
       ['N4,62J,NOV05,000825,KBOS,EGLL,1620'],
       ['9H,EUC,OCT15,104247,EDDR,LEPA,0053'],
+      ['N4,62J,XXXXX,000825,KBOS,EGLL,1620'],
+      ['N4,ABCDE,NOV05,000825,KBOS,EGLL,1620'],
     ])('accepts %s', (line) => {
       expect(isUnreadableButIntactCc(line.split(','))).toBe(true);
     });
@@ -322,6 +324,8 @@ describe('ACMS CC helpers', () => {
       ['N4,62J,NOV05,246060,KBOS,EGLL,1620'],
       ['N4,62J,NOV05,000825,KB0S,EGLL,1620'],
       ['N4,62J,NOV05,000825,KBOS,EGLL'],
+      ['N4,ABCDEF,NOV05,000825,KBOS,EGLL,1620'],
+      [',N4062J,NOV05,000825,KBOS,EGLL,1620'],
       ['EI'],
       [''],
     ])('refuses %s', (line) => {

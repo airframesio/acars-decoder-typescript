@@ -654,6 +654,15 @@ describe('Label H1 Airbus ACMS report header lines', () => {
     expect(result.remaining.text).toContain(body);
   });
 
+  test.each([
+    ['a bare CC in another report', 'REP004,01,01,1/CC/FOO,BAR/'],
+    ['numbers after a bare CC in another report', 'REP004,01,01,1/CC/ 34.25/'],
+    ['a REP051 CC line without numbers', 'REP051,00,00,1/CC/FOO,BAR/'],
+  ])('rejects %s', (_name, body) => {
+    const text = `A320,003595,1,1,TB000000/${body}`;
+    expect(plugin.decode({ label: 'H1', text }).decoded).toBe(false);
+  });
+
   test('still rejects a bare CC prefix that could not be rejoined', () => {
     const text =
       'A04/A32004,1,1/CCEI/FOO,BAR/C105,23015,4000,06,0000,0,0000,01,X/CE0175,02945,159,254,7429,282,C63015/';

@@ -245,7 +245,10 @@ export function isUnreadableButIntactCc(fields: string[]): boolean {
   );
   return (
     (comma
-      ? registration.every((f) => /^[A-Z0-9-]{1,6}$/.test(f)) && isCcDate(date)
+      ? registration.every((f) => f !== '') &&
+        // the lost character still counts for the length and shape
+        isTail(registration.join('0')) &&
+        (isCcDate(date) || isMasked(date))
       : isMasked(registration[0]) && isMasked(date)) &&
     (isCcTime(time) || isMasked(time)) &&
     [origin, destination].every((f) => CC_ICAO.test(f) || isMasked(f)) &&

@@ -306,10 +306,15 @@ export class Label_H1_Airbus_ACMS extends DecoderPlugin {
         } else {
           // unrepaired bare CC prefix: malformed when it holds neither a
           // registration nor a date (e.g. `CCEI` left over from a failed join)
-          // (REP051 has a line of its own named `CC`, with nothing before the
-          // slash: `CC/ 28.50/ 28.50/`)
+          // (REP051 has a line of its own named `CC`, followed by numbers:
+          // `CC/ 28.50/ 28.50/`)
           const cc = parseCcFields([parts[bare].substring(2)]);
-          ccMalformed = parts[bare] !== 'CC' && !cc.registration && !cc.date;
+          const number = h[6] ?? /^REP(\d{3})/.exec(parts[0])?.[1];
+          const isRep051Line =
+            number === '051' &&
+            parts[bare] === 'CC' &&
+            /^ *\d+\.\d+ *$/.test(parts[bare + 1]);
+          ccMalformed = !isRep051Line && !cc.registration && !cc.date;
         }
       }
     }
