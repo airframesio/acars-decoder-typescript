@@ -14,6 +14,7 @@ import {
   dmuRepUnits,
   dmuReportTitle,
   readDmuBody,
+  DmuSource,
 } from '../utils/airbus_dmu_reports';
 import {
   apuFromTables,
@@ -410,6 +411,7 @@ export class Label_H1_Airbus_ACMS extends DecoderPlugin {
         units,
         cut,
         lastPart,
+        { variant: h[7], software: dmu.software },
       );
       body = read.body;
       bodyUnread = read.unread;
@@ -1016,11 +1018,13 @@ export class Label_H1_Airbus_ACMS extends DecoderPlugin {
     const unread: string[] = [];
     let unit: DmuMassUnit | undefined;
     let engine: string | undefined;
+    let software: string | undefined;
     const ce = parts.find((p) => parseDmuCe(p.trim()));
     if (ce) {
       const air = parseDmuCe(ce.trim())!;
       unit = air.gross_weight_unit;
       engine = air.dmu_software?.substring(0, 1);
+      software = air.dmu_software;
       dmuAirItems(result, air);
       unread.push(...(air.unread ?? []));
     }
@@ -1029,7 +1033,7 @@ export class Label_H1_Airbus_ACMS extends DecoderPlugin {
       if (part === ce) continue;
       const codes = parseDmuC1(line, standard);
       if (codes) {
-        unread.push(...dmuCodeItems(result, codes, unit));
+        unread.push(...dmuCodeItems(result, codes, unit, standard));
         continue;
       }
       const c0 = parseDmuC0(line);
@@ -1046,7 +1050,7 @@ export class Label_H1_Airbus_ACMS extends DecoderPlugin {
       }
       keep.push(part);
     }
-    return { body: keep.join('/'), unread, unit, engine };
+    return { body: keep.join('/'), unread, unit, engine, software };
   }
 
   /**
@@ -1061,6 +1065,7 @@ export class Label_H1_Airbus_ACMS extends DecoderPlugin {
     units: DmuUnits,
     cut: boolean,
     lastPart: string | undefined,
+    source: DmuSource,
   ): {
     body: string;
     parameters: MaintenanceParameter[];
@@ -1084,6 +1089,7 @@ export class Label_H1_Airbus_ACMS extends DecoderPlugin {
       engine,
       units,
       cut && lastIsEnd,
+      source,
     );
     const done = new Set(at.filter((_, i) => read.read[i]));
     const keep = parts.filter((_, n) => !done.has(n));
@@ -1113,6 +1119,7 @@ interface DmuLinesRead {
   unit?: DmuMassUnit;
   /** First letter of the DMU software id: the engine maker. */
   engine?: string;
+  software?: string;
 }
 
 interface HeaderRead {

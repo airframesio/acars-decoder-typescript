@@ -2,6 +2,26 @@
 
 All notable changes to this project will be documented in this file.
 
+## Unreleased
+
+### Fixed
+
+- Airbus ACMS report 19 (ECS): burner pressure from REP block variants `65` and `84` is scaled in
+  steps of 0.2 psia (it read half its value). Cabin differential pressure is no longer published
+  from W220 units while their status word shows that the column holds something else.
+- Report 19: an N1 or N2 above 130 %, seen where two blocks were joined mid-line, is left unread.
+
+### Added
+
+- Report 19: pack flow from units set to pounds (tenths of lb/s), Fahrenheit cabin temperatures,
+  and engine serial numbers with letters. `MaintenanceParameter.value` is now `number | string`
+  (a string only for such a serial number).
+
+### Changed
+
+- Report 19: altitude, cabin altitude and landing elevation carry `ft`, cabin vertical speed
+  `ft/min`; samples 2 to 12 are no longer marked tentative.
+
 ## 1.22.0
 
 ### Added
@@ -41,7 +61,7 @@ All notable changes to this project will be documented in this file.
 - `Label_MA` reads MIAM messages for applications that are not an ACARS label (`0TU`, `2AC`):
   the application id (`raw.miam_application`), then the body as its application reads it
   (`lib/utils/miam_apps.ts`). An encrypted body is shown by its size, `[Encrypted: 64 bytes,
-  128-bit block cipher]`, and stays in `remaining` as received. Weather observations (`0TU`)
+128-bit block cipher]`, and stays in `remaining` as received. Weather observations (`0TU`)
   give the day, origin, destination and one `weather_observations` entry per line (position,
   time, altitude, temperature, wind). FMS wind uplinks (`0PW`) give `wind_data` per level and
   waypoint and `descent_winds`, through the PWI wind fields of `Arinc702Helper` (new
@@ -122,7 +142,7 @@ All notable changes to this project will be documented in this file.
   `PB#502`). `=` has no table position until traffic shows one.
 - `BIZJET` tables: what read `|` is `$`, in every table (the mark at the end of a METAR before
   the TAF, as plain copies show). Thirty-five more positions are placed: `=` in all nine tables,
-  and `~` and rarer characters (`` { } ^ ` % & ' < > " | ``), from plain copies of the same text
+  and `~` and rarer characters (``{ } ^ ` % & ' < > " |``), from plain copies of the same text
   and from rejected uplinks sent back whose original was also received.
 - Airbus DMU values sent as `N000` or `-000` read as 0, not -0.
 
@@ -151,7 +171,7 @@ message text is the same.
 ### Added
 
 - `Label_H1_Maintenance` decodes the Airbus post-flight report (`MPF/ /AN.<tail>/FI<flight>
-  /DM.../DA../DS../WN.../FR...`, sent after landing): every warning and failure of the
+/DM.../DA../DS../WN.../FR...`, sent after landing): every warning and failure of the
   flight, including those that happened out of radio range, as `raw.maintenance` family
   `airbus_pfr` with one `warning`/`failure` fault each (ATA, text, `reported_by`,
   `flight_phase` as the number 1-10, `timestamp` in Unix seconds), plus tail, flight and
@@ -162,7 +182,7 @@ message text is the same.
   its header (partial). Same rules as microservice-event-digger and xng.
 - `MaintenanceFault.flight_phase` (Airbus FWC phase 1-10) and `timestamp` (Unix seconds). The
   fault line shows the phase name and the full UTC time (`ATA 27-00-00 Flight Controls F/CTL in
-  phase 6 (In Flight) at 2026-12-07 22:20:00`); the names come from `AIRBUS_FLIGHT_PHASES` in
+phase 6 (In Flight) at 2026-12-07 22:20:00`); the names come from `AIRBUS_FLIGHT_PHASES` in
   `utils/maintenance.ts`, which is not exported from the package index.
 - Live Airbus WRN/FLR messages give `raw.flight_phase` (the two characters after the ATA
   reference as sent, `06`; a string, unlike the fault's number) and a Flight Phase item instead of leaving them in `remaining`. Phase
@@ -200,7 +220,7 @@ message text is the same.
 - OOOI, door and ops reports on short labels (shared fixtures with xng and event-digger:
   `lib/utils/testdata/short-label-ops-fixtures.json`):
   - `Label_Delta_Header`: the Delta/Endeavor/Republic `<DD><HH><label> <origin> <destination><n>
-    /FN <flight>` header on labels 24, 30, 32, 39, 44, 4J and 4T (day, route, flight). Label 4J
+/FN <flight>` header on labels 24, 30, 32, 39, 44, 4J and 4T (day, route, flight). Label 4J
     door reports (`/L1 DOOR OPEN 055912`, coded `0412PO055611 PAX LEFT`) give `door_event`, label
     4T gives the `IN TIME`, label 30 is free text. Label 24/32/39/44 bodies stay in remaining.
     Door and `IN TIME` clocks are seconds since midnight. The hour and the digit after the
@@ -380,7 +400,7 @@ message text is the same.
   `dmu_unit`. Stored values: `report_counter` is `{ counter, previous_report }`,
   `trigger_code` and `flight_phase` are the codes as sent (the names are only in the formatted
   items), `pack_flow` is the two digit pairs as sent, `dmu_unit` is `{ vendor, engine,
-  software }`, and `gross_weight` is scaled (its unit is only in the formatted item). A
+software }`, and `gross_weight` is scaled (its unit is only in the formatted item). A
   `DDMMYY` date also sets `year`; `message_timestamp` stays seconds since midnight.
 - Position reports, each with its own fields:
   - `Label_16_Slash_POS` (`/N 51.278/E 10.220/35999/3011/1531/08580/1707/`): decimal
@@ -409,8 +429,8 @@ message text is the same.
   nack, a time expiry or an abort, or an ack whose header announces more bytes than arrived,
   is partial.
 - `Label_16_TOD` reads three more layouts: degrees, minutes and seconds (`0127,36018,10880,N
-  452934,W 760531`), a comma between latitude and longitude (`152936,...,N 28.363,W
-  82.087`), and a flight and date in front (`PC25ZE/30NOV26 15:32:30,...`; the only `Label_16_TOD`
+452934,W 760531`), a comma between latitude and longitude (`152936,...,N 28.363,W
+82.087`), and a flight and date in front (`PC25ZE/30NOV26 15:32:30,...`; the only `Label_16_TOD`
   layout whose `message_timestamp` is seconds since the epoch, its others are seconds since
   midnight). `Label_H1_StarPOS` accepts a line break after `*POS` and the tenths-of-a-minute
   form (`N38066W086248`).
@@ -577,9 +597,9 @@ message text is the same.
 - `Label_H1_MDC_Continuation` (`label-h1-mdc-continuation`) reads more of the
   headerless later blocks of Bombardier CRJ MDC pages:
   - Engine trend blocks that start with a `LEG:05651  DATE:01DEC26
-    TIME:00:00` line (the leg is published as `raw.leg`), short blocks of
+TIME:00:00` line (the leg is published as `raw.leg`), short blocks of
     three rows or more with side-named values (`L FADEC BLEED STATUS   1040
-    INT`), and the
+INT`), and the
     FLEX DELTA counters, which carry no unit. Rows named for a side (`L`,
     `R`, `LA`, `RA`, `LB`, `RB`, `LOB`...) are what let these through.
   - The first row of a block is no longer published as a parameter unless it
