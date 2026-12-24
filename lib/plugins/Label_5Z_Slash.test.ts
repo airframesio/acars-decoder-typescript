@@ -153,8 +153,25 @@ describe('Label 5Z', () => {
     expect(decodeResult.raw.departure_icao).toBeUndefined();
   });
 
+  test('/B3 without a runway field does not throw', () => {
+    message.text = '/B3 ATLIAD 14';
+    const decodeResult = plugin.decode(message);
+    expect(decodeResult.decoded).toBe(true);
+    expect(decodeResult.raw.message_type).toBe('B3');
+    expect(decodeResult.raw.day).toBe(14);
+    expect(decodeResult.raw.departure_iata).toBe('ATL');
+    expect(decodeResult.raw.arrival_iata).toBe('IAD');
+    expect(decodeResult.raw.arrival_runway).toBeUndefined();
+  });
+
   test('/B3 request without its fields is not decoded', () => {
     message.text = '/B3 TO DATA REQ    ';
+    const decodeResult = plugin.decode(message);
+    expect(decodeResult.decoded).toBe(false);
+  });
+
+  test('/B3 without its day is not decoded', () => {
+    message.text = '/B3 ATLI';
     const decodeResult = plugin.decode(message);
     expect(decodeResult.decoded).toBe(false);
   });

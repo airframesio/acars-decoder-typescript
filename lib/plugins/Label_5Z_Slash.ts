@@ -80,7 +80,11 @@ export class Label_5Z_Slash extends DecoderPlugin {
       /^B6 [A-Z]{6} [A-Z]{3} R\d{1,2}[LRC]?(?: |$)/.test(data[1]);
     const malformed =
       (type === 'B6' && !(b6Request && data.length >= 3) && !b6Short) ||
-      (type === 'B3' && data[1] === 'B3 TO DATA REQ    ' && data.length < 3);
+      (type === 'B3' && data[1] === 'B3 TO DATA REQ    ' && data.length < 3) ||
+      // A departure clearance needs its airport pair and day; the runway is optional.
+      (type === 'B3' &&
+        data[1] !== 'B3 TO DATA REQ    ' &&
+        !/^B3 [A-Z]{6} \d{1,2}(?: |$)/.test(data[1]));
 
     if (typeDescription && !malformed) {
       decodeResult.raw.airline = 'United Airlines';
@@ -170,7 +174,9 @@ export class Label_5Z_Slash extends DecoderPlugin {
           'IATA',
         );
         decodeResult.raw.day = Number(header[2]);
-        ResultFormatter.arrivalRunway(decodeResult, header[3].slice(1));
+        if (header[3]) {
+          ResultFormatter.arrivalRunway(decodeResult, header[3].slice(1));
+        }
         if (header.length > 4) {
           ResultFormatter.unknownArr(decodeResult, header.slice(4), '/');
         }
