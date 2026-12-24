@@ -64,6 +64,51 @@ describe('Label_SQ', () => {
     expect(items.find((i) => i.code === 'VDLFRQ')?.value).toContain('136.975');
   });
 
+  test.each([
+    { lat: '0000N', lon: '3200E', latitude: 0, longitude: 32 },
+    { lat: '0000S', lon: '3200E', latitude: -0, longitude: 32 },
+    { lat: '0000N', lon: '00000E', latitude: 0, longitude: 0 },
+    { lat: '4075N', lon: '00000E', latitude: 40.75, longitude: 0 },
+  ])(
+    'formats zero coordinates in $lat $lon',
+    ({ lat, lon, latitude, longitude }) => {
+      const result = plugin.decode({
+        label: 'SQ',
+        text: `V2AA01XAJFKKJFK3${lat}${lon}V136975/extra`,
+      });
+
+      expect(result.decoded).toBe(true);
+      expect(result.raw.groundStation).toMatchObject({
+        coordinates: { latitude, longitude },
+      });
+      expect(
+        result.formatted.items.filter((item) => item.code === 'COORD'),
+      ).toEqual([
+        {
+          type: 'coordinates',
+          code: 'COORD',
+          label: 'Ground Station Location',
+          value: `${latitude}, ${longitude}`,
+        },
+      ]);
+    },
+  );
+
+  test.each([
+    { lat: `${'9'.repeat(310)}N`, lon: '3200E' },
+    { lat: '4075N', lon: `${'9'.repeat(310)}E` },
+  ])('does not format non-finite coordinates in $lat $lon', ({ lat, lon }) => {
+    const result = plugin.decode({
+      label: 'SQ',
+      text: `V2AA01XAJFKKJFK3${lat}${lon}V136975/extra`,
+    });
+
+    expect(result.raw.groundStation).toBeDefined();
+    expect(
+      result.formatted.items.find((item) => item.code === 'COORD'),
+    ).toBeUndefined();
+  });
+
   it('maps SITA network and handles absence of regex match gracefully', () => {
     message.text = 'V2AS' + '0' + 'XXXXNOTMATCHING';
     const res = plugin.decode(message);
