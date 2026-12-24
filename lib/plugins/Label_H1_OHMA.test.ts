@@ -112,6 +112,31 @@ describe('Label H1 Preamble OHMA', () => {
     );
   });
 
+  test.each(['OHMA', '/RTNBOCR.OHMA', '#T1B/RTNBOCR.OHMA'])(
+    'preserves OHMA inside the base64 payload after %s',
+    (preamble) => {
+      const payload =
+        'eJwNyWsPgVAYAOC/khOmKGYdDo2537eS2g7nFbaKhYrMZU2/nefrk6CrG8eHo4ua6OHMANR9ZyLQm046MdEo70nKV7H06KTV1CSfGzeMopnhZP+j3FLJ4QEx7/2UKi1yZ4FbTTnf3jBxSHPNs02VFcDcB4homU2x6N+zgkUJSda9SzplgtynKWY1owtwCBeP5czZhlljxb9GAW5nSlitDuzkf4X6ztyj7w+aUTSB';
+      const jsonText =
+        '{"message":"tdJ\\\\;`@H)XqP8@s8OX#f-4}4UPphO6;{&%G9R+T! .jy4q~-d#\\"[fxv-0=8r[ne2~ j^Z[*EX%:k^X4S\\\\Kj\\\\pX/[I5*jr$)UX88{YBl~I[).CX~5[6RA\\\\aoLtQJd]o$RS#wFn5>!,5;2D^{\\\\a(7_T`"}';
+      expect(payload).toContain('OHMA');
+      const result = plugin.decode({ label: 'H1', text: preamble + payload });
+
+      expect(result.decoded).toBe(true);
+      expect(result.decoder.decodeLevel).toBe('full');
+      expect(result.raw.ohma).toBe(jsonText);
+      expect(result.formatted.items[0].value).toBe(
+        JSON.parse(jsonText).message,
+      );
+    },
+  );
+
+  test('rejects a missing OHMA marker', () => {
+    const result = plugin.decode({ label: 'H1', text: 'invalid' });
+    expect(result.decoded).toBe(false);
+    expect(result.decoder.decodeLevel).toBe('none');
+  });
+
   test('decodes Label H1 Preamble OHMA invalid', () => {
     message.text = 'OHMA <Invalid text>';
     const decodeResult = plugin.decode(message);
