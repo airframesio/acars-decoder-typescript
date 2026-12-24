@@ -41,7 +41,8 @@
    "unit": "ft"
   },
   "ALT_2": {
-   "label": "Altitude"
+   "label": "Altitude",
+   "unit": "ft"
   },
   "AOA": {
    "label": "Corrected Angle of Attack",
@@ -877,7 +878,8 @@
    "unit": "g"
   },
   "VSCB": {
-   "label": "Cabin V/s"
+   "label": "Cabin V/s",
+   "unit": "ft/min"
   },
   "VSV": {
    "label": "Variable stator vane position (VSV)"
@@ -926,10 +928,12 @@
    "unit": "degrees/s"
   },
   "ZCB": {
-   "label": "Cabin Altitude"
+   "label": "Cabin Altitude",
+   "unit": "ft"
   },
   "ZLD": {
-   "label": "Landing Elevation"
+   "label": "Landing Elevation",
+   "unit": "ft"
   }
  },
  "reports": {
@@ -1162,15 +1166,15 @@
      "ESN EHRS ECYC AP"
     ],
     [
-     "E1 N1 2E 2N",
+     "E1 E2 E3 E4 E5 E6 E7 E8 E9 E0 N1 N2 N3 N4 N5 N6 N7 N8 N9 N0 1E 1N 2E 2N",
      "N1 N2 PF COT RI RO PBV FCV"
     ],
     [
-     "S1 T1 2S 2T",
+     "S1 S2 S3 S4 S5 S6 S7 S8 S9 S0 T1 T2 T3 T4 T5 T6 T7 T8 T9 T0 1S 1T 2S 2T",
      "P3 T3_2 TW TP TPO P ALT_2 PS"
     ],
     [
-     "V1 2V",
+     "V1 V2 V3 V4 V5 V6 V7 V8 V9 V0 1V 2V",
      "TAT SAT ZCB ZLD SC1 SC2 SC3 RV"
     ],
     [
@@ -1178,15 +1182,15 @@
      "PCSW VSCB PDC VF VW VA OVP CPC"
     ],
     [
-     "E2 E3 E4 E5 E6 E7 E8 E9 E0 1E 3E 4E 5E 6E 7E 8E 9E 0E N2 N3 N4 N5 N6 N7 N8 N9 N0 1N 3N 4N 5N 6N 7N 8N 9N 0N",
+     "3E 4E 5E 6E 7E 8E 9E 0E 3N 4N 5N 6N 7N 8N 9N 0N",
      "N1? N2? PF? COT? RI? RO? PBV? FCV?"
     ],
     [
-     "S2 S3 S4 S5 S6 S7 S8 S9 S0 1S 3S 4S 5S 6S 7S 8S 9S 0S T2 T3 T4 T5 T6 T7 T8 T9 T0 1T 3T 4T 5T 6T 7T 8T 9T 0T",
+     "3S 4S 5S 6S 7S 8S 9S 0S 3T 4T 5T 6T 7T 8T 9T 0T",
      "P3? T3_2? TW? TP? TPO? P? ALT_2? PS?"
     ],
     [
-     "V2 V3 V4 V5 V6 V7 V8 V9 V0 1V 3V 4V 5V 6V 7V 8V 9V 0V",
+     "3V 4V 5V 6V 7V 8V 9V 0V",
      "TAT? SAT? ZCB? ZLD? SC1? SC2? SC3? RV?"
     ]
    ]

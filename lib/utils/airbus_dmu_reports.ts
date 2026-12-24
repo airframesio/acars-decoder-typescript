@@ -64,7 +64,7 @@ export function dmuReportTitle(report: string): string | undefined {
 /**
  * Reads the body lines of report `report` (two digits). `engine` is the first letter of the
  * DMU software id, and `cut` says the message stops inside its last line, which is then left
- * unread.
+ * unread. `source` identifies the sending unit, for the report 19 scales that depend on it.
  */
 export function readDmuBody(
   report: string,
@@ -72,6 +72,7 @@ export function readDmuBody(
   engine: string | undefined,
   units: DmuUnits,
   cut: boolean,
+  source: DmuSource = {},
 ): DmuBodyRead {
   const out: DmuBodyRead = {
     parameters: [],
@@ -91,9 +92,15 @@ export function readDmuBody(
     const layout = pickLayout(def, engine, code, values.length);
     if (!layout || (cut && n === last)) return;
     out.read[n] = true;
-    layout.forEach((key, i) =>
-      readValue(out, code, key, values[i].trim(), units),
-    );
+    layout.forEach((key, i) => {
+      const raw = values[i].trim();
+      if (report === '19') {
+        const word = values[0].trim();
+        readEcsValue(out, code, key, raw, units, source, word);
+      } else {
+        readValue(out, code, key, raw, units);
+      }
+    });
   });
   return out;
 }
@@ -116,6 +123,84 @@ function pickLayout(
   return candidates
     .map(([, fields]) => fields.split(' '))
     .find((fields) => fields.length === count);
+}
+
+/** What identifies the unit that sent a report. */
+export interface DmuSource {
+  /** The REP block's second field (`64` in `REP019,64,01,1`). */
+  variant?: string;
+  /** DMU software id from the CE line (`W22012`). */
+  software?: string;
+}
+
+/** REP block variants whose report 19 sends burner pressure in steps of 0.2 psia. */
+const DOUBLE_STEP_PS3 = new Set(['65', '84']);
+
+/**
+ * One value of the ECS report (19), where some fields depend on the sending unit. `word` is the
+ * first value of the line: on an X line, the pressure controller status word. Anything not
+ * covered here is read like any other report's value.
+ */
+function readEcsValue(
+  out: DmuBodyRead,
+  line: string,
+  key: string,
+  raw: string,
+  units: DmuUnits,
+  source: DmuSource,
+  word: string,
+) {
+  if (raw === '' || /^[-X_]+$/.test(raw)) return;
+  // a tentative key follows the same rules and keeps its mark
+  const tentative = key.endsWith('?');
+  const id = key.replace(/\?$/, '');
+  const field = DMU_FIELDS[id];
+  const code = id.replace(/_\d+$/, '');
+  const number = /^([N-])?(\d+)$/.exec(raw);
+  const n = number ? (number[1] ? -1 : 1) * Number(number[2]) : undefined;
+  const add = (value: number | string, unit?: string) => {
+    const p: MaintenanceParameter = { name: field!.label, value, code, line };
+    if (unit) p.unit = unit;
+    if (tentative) p.tentative = true;
+    out.parameters.push(p);
+  };
+  const unread = () => out.unread.push(`${line} ${code} ${raw}`);
+
+  // engine serial numbers may hold letters
+  // (a leading `N` is a letter here, not a minus sign)
+  if (
+    code === 'ESN' &&
+    !/^\d+$/.test(raw) &&
+    /^(?=.*\d)[0-9A-Z]{6}$/.test(raw)
+  ) {
+    return add(raw);
+  }
+  if (n !== undefined) {
+    if (code === 'P3' && DOUBLE_STEP_PS3.has(source.variant ?? '')) {
+      return add((n * 2) / 10, field!.unit);
+    }
+    // fan and core speeds cannot reach 130 %: the digits of two lines were joined
+    if ((code === 'N1' || code === 'N2') && Math.abs(n) > 1300) return unread();
+    // tenths of lb/s from a unit set to pounds; larger numbers are on another scale
+    if (code === 'PF' && units.mass === 'lb') {
+      return n >= 0 && n <= 30 ? add(n / 10, 'lb/s') : unread();
+    }
+    // Fahrenheit cabin temperatures: whole degrees or tenths, told apart by size
+    if (field?.cabin && units.cabin === 'F') {
+      if (n >= 32 && n <= 150) return add(n, 'F');
+      return n >= 320 && n <= 1500 ? add(n / 10, 'F') : unread();
+    }
+  }
+  // W220 units give this column another meaning while bit 3 of the status
+  // word's third digit is clear
+  if (
+    code === 'PDC' &&
+    source.software?.startsWith('W220') &&
+    !(parseInt(word.charAt(2), 16) & 8)
+  ) {
+    return unread();
+  }
+  readValue(out, line, key, raw, units);
 }
 
 function readValue(

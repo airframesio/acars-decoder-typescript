@@ -218,11 +218,19 @@ export function parseDmuCe(line: string): DmuAirData | undefined {
 /**
  * Pack flow for display: hundredths of kg/s on a unit set to kilograms. A unit set to pounds
  * sends values near 10 from some aircraft and near 98 from others, both about 1 lb/s if read
- * as tenths and hundredths, so its scale is left open and the value shown as sent.
+ * as tenths and hundredths, so its scale is left open and the value shown as sent, except on the
+ * ECS report (`ecs`), where values up to 30 are tenths of lb/s.
  */
-export function dmuPackFlow(value: string, unit?: DmuMassUnit): string {
+export function dmuPackFlow(
+  value: string,
+  unit?: DmuMassUnit,
+  ecs = false,
+): string {
   if (!/^\d{2}$/.test(value)) return 'not available';
   if (unit === 'kg') return `${(Number(value) / 100).toFixed(2)} kg/s`;
+  if (ecs && unit === 'lb' && Number(value) <= 30) {
+    return `${(Number(value) / 10).toFixed(1)} lb/s`;
+  }
   return `${value} (unscaled)`;
 }
 
@@ -234,6 +242,7 @@ export function dmuCodeItems(
   result: DecodeResult,
   codes: DmuReportCodes,
   unit?: DmuMassUnit,
+  report?: string,
 ): string[] {
   const unread: string[] = [];
   const [phase, counter, , , bleed1, crossfeed, bleed2, , apu] = codes.sent;
@@ -279,7 +288,9 @@ export function dmuCodeItems(
       'pack_flow',
       'PACK',
       'Pack Flow (left / right)',
-      codes.pack_flow.map((v) => dmuPackFlow(v, unit)).join(' / '),
+      codes.pack_flow
+        .map((v) => dmuPackFlow(v, unit, report === '19'))
+        .join(' / '),
       codes.pack_flow,
     );
   }

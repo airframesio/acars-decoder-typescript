@@ -51,7 +51,8 @@ export interface MaintenanceFault {
 /** A measured value from a report body (engine trend, system parameters). */
 export interface MaintenanceParameter {
   name: string;
-  value: number;
+  /** A number; a string only for an identifier that holds letters (engine serial number). */
+  value: number | string;
   unit?: string;
   /** Field code as sent (`EGT`), where the report names its fields. */
   code?: string;
