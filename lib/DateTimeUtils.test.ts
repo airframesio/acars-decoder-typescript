@@ -64,6 +64,7 @@ describe('convertHHMMSSToTod', () => {
     ['000000', 0],
     ['0000', 0],
     ['235959', 23 * 3600 + 59 * 60 + 59],
+    ['2359', 23 * 3600 + 59 * 60],
   ])('converts %s to seconds since midnight', (time, expected) => {
     expect(DateTimeUtils.convertHHMMSSToTod(time)).toBe(expected);
   });
@@ -72,6 +73,11 @@ describe('convertHHMMSSToTod', () => {
     expect(DateTimeUtils.convertHHMMSSToTod('ABCD')).toBeNaN();
     expect(DateTimeUtils.convertHHMMSSToTod('123')).toBeNaN();
     expect(DateTimeUtils.convertHHMMSSToTod('1234567')).toBeNaN();
+    expect(DateTimeUtils.convertHHMMSSToTod('999999')).toBeNaN();
+    expect(DateTimeUtils.convertHHMMSSToTod('240000')).toBeNaN();
+    expect(DateTimeUtils.convertHHMMSSToTod('236000')).toBeNaN();
+    expect(DateTimeUtils.convertHHMMSSToTod('235960')).toBeNaN();
+    expect(DateTimeUtils.convertHHMMSSToTod('2460')).toBeNaN();
     expect(DateTimeUtils.convertHHMMSSToTod('')).toBeNaN();
   });
 });

@@ -30,7 +30,7 @@ export class DateTimeUtils {
 
   /**
    *
-   * @param time HHMMSS, HHMM, or a legacy 5-digit time
+   * @param time HHMMSS or HHMM
    * @returns seconds since midnight
    */
   public static convertHHMMSSToTod(time: string): number {
@@ -38,7 +38,7 @@ export class DateTimeUtils {
       time += '00';
     }
 
-    if (!/^\d{6}$/.test(time)) {
+    if (!/^(?:[01]\d|2[0-3])[0-5]\d[0-5]\d$/.test(time)) {
       return Number.NaN;
     }
 
