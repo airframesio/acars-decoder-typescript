@@ -25,7 +25,7 @@ export class Label_4A_01 extends DecoderPlugin {
       ResultFormatter.callsign(decodeResult, rgx[3]);
       ResultFormatter.timestamp(
         decodeResult,
-        DateTimeUtils.convertHHMMSSToTod(rgx[4] + '00'),
+        DateTimeUtils.convertHHMMSSToTod(rgx[4]),
       );
       ResultFormatter.departureAirport(decodeResult, rgx[5]);
       ResultFormatter.arrivalAirport(decodeResult, rgx[6]);

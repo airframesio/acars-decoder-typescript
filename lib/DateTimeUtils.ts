@@ -30,13 +30,18 @@ export class DateTimeUtils {
 
   /**
    *
-   * @param time HHMMSS or HHMM
+   * @param time HHMMSS, HHMM, or a legacy 5-digit time
    * @returns seconds since midnight
    */
   public static convertHHMMSSToTod(time: string): number {
     if (time.length === 4) {
       time += '00';
     }
+
+    if (!/^\d{6}$/.test(time)) {
+      return Number.NaN;
+    }
+
     const h = Number(time.substring(0, 2));
     const m = Number(time.substring(2, 4));
     const s = Number(time.substring(4, 6));
