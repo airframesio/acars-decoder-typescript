@@ -189,7 +189,7 @@ describe('Label 5Z', () => {
     expect(decodeResult.raw.message_timestamp).toBe(55532);
     expect(decodeResult.raw.departure_icao).toBe('KIAH');
     expect(decodeResult.raw.arrival_icao).toBe('KBOS');
-    expect(decodeResult.raw.arrival_runway).toBe('4R');
+    expect(decodeResult.raw.departure_runway).toBe('4R');
     expect(decodeResult.formatted.items.length).toBe(6);
     expect(decodeResult.formatted.items[0].label).toBe('Airline');
     expect(decodeResult.formatted.items[0].value).toBe('United Airlines');
@@ -203,7 +203,7 @@ describe('Label 5Z', () => {
     expect(decodeResult.formatted.items[3].value).toBe('KBOS');
     expect(decodeResult.formatted.items[4].label).toBe('Message Timestamp');
     expect(decodeResult.formatted.items[4].value).toBe('15:25:32');
-    expect(decodeResult.formatted.items[5].label).toBe('Arrival Runway');
+    expect(decodeResult.formatted.items[5].label).toBe('Departure Runway');
     expect(decodeResult.formatted.items[5].value).toBe('4R');
     expect(decodeResult.remaining.text).toBe(
       '---- BOPT/OFF C0.000/1 LNO  G1600',

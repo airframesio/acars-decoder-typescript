@@ -112,7 +112,7 @@ export class Label_5Z_Slash extends DecoderPlugin {
           decodeResult,
           DateTimeUtils.convertHHMMSSToTod(info[4]),
         );
-        ResultFormatter.arrivalRunway(decodeResult, info[5].slice(1));
+        ResultFormatter.departureRunway(decodeResult, info[5].slice(1));
         ResultFormatter.unknownArr(decodeResult, data.slice(3), '/');
       } else if (b6Short) {
         // `/B6 MEXSFO SFO R28L [F3]`: route (IATA), landing airport, runway.
