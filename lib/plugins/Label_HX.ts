@@ -1,6 +1,9 @@
 import { DecoderPlugin } from '../DecoderPlugin';
 import { DecodeResult, Message, Options } from '../DecoderPluginInterface';
+import { GATE_TOKEN } from '../utils/gate_report';
 import { ResultFormatter } from '../utils/result_formatter';
+
+const GATE_REGEX = new RegExp(`^${GATE_TOKEN}$`);
 
 export class Label_HX extends DecoderPlugin {
   name = 'label-hx';
@@ -34,9 +37,19 @@ export class Label_HX extends DecoderPlugin {
       };
       ResultFormatter.unknownArr(decodeResult, parts.slice(5), ' ');
       ResultFormatter.position(decodeResult, pos);
-    } else if (parts[2] === '43' && parts.length >= 4) {
-      ResultFormatter.departureAirport(decodeResult, parts[3]);
-      ResultFormatter.unknownArr(decodeResult, parts.slice(4), ' ');
+    } else if (parts[2] === '43' && parts.slice(3).join('').trim()) {
+      // Where the aircraft is going, then its gate there.
+      const [airport, ...rest] = parts.slice(3).join(' ').trim().split(/\s+/);
+      ResultFormatter.arrivalAirport(
+        decodeResult,
+        airport,
+        airport.length === 3 ? 'IATA' : 'ICAO',
+      );
+      if (rest.length > 0 && GATE_REGEX.test(rest[0])) {
+        ResultFormatter.arrivalGate(decodeResult, rest[0]);
+        rest.shift();
+      }
+      ResultFormatter.unknownArr(decodeResult, rest, ' ');
     } else {
       decodeResult.decoded = false;
     }
