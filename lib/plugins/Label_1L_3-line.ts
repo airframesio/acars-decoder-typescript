@@ -76,10 +76,8 @@ export class Label_1L_3Line extends DecoderPlugin {
     const lon = data.get('LON');
     if (lat && lon) {
       ResultFormatter.position(decodeResult, {
-        latitude:
-          CoordinateUtils.getDirection(lat[0]) * Number(lat.substring(1)),
-        longitude:
-          CoordinateUtils.getDirection(lon[0]) * Number(lon.substring(1)),
+        latitude: CoordinateUtils.parseHemisphereCoordinate(lat, 'N'),
+        longitude: CoordinateUtils.parseHemisphereCoordinate(lon, 'E'),
       });
       data.delete('LAT');
       data.delete('LON');

@@ -1,6 +1,7 @@
 import { DecoderPlugin } from '../DecoderPlugin';
 import { DecodeResult, Message, Options } from '../DecoderPluginInterface';
 import { ResultFormatter } from '../utils/result_formatter';
+import { CoordinateUtils } from '../utils/coordinate_utils';
 import { swaRequestHeader } from '../utils/swa_request';
 
 /** Weights and fuel are sent in thousands of pounds. */
@@ -63,8 +64,8 @@ export class Label_10_LDR extends DecoderPlugin {
     const lat = parts[5];
     const lon = parts[6];
     const position = {
-      latitude: (lat[0] === 'N' ? 1 : -1) * Number(lat.substring(1).trim()),
-      longitude: (lon[0] === 'E' ? 1 : -1) * Number(lon.substring(1).trim()),
+      latitude: CoordinateUtils.parseHemisphereCoordinate(lat, 'N'),
+      longitude: CoordinateUtils.parseHemisphereCoordinate(lon, 'E'),
     };
     ResultFormatter.position(decodeResult, position);
     if (parts[7].trim() !== '') {

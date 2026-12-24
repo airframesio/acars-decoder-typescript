@@ -11,6 +11,43 @@ describe('Label_10_POS', () => {
     plugin = new Label_10_POS(decoder);
   });
 
+  test.each([
+    ['', ''],
+    ['', 'W12'],
+    ['N12', ''],
+    ['N', 'W'],
+    ['N', 'W12'],
+    ['N12', 'W'],
+    ['N   ', 'W   '],
+    ['   ', '   '],
+    ['E12', 'N12'],
+    ['Nbad', 'W12'],
+    ['N12', 'WInfinity'],
+  ])('omits incomplete or malformed position (%s, %s)', (lat, lon) => {
+    message.text = `POS082150,${lat},${lon},---,308,26922,51,22290,529,19,-225,6`;
+    const result = plugin.decode(message);
+
+    expect(result.decoded).toBe(true);
+    expect(result.decoder.decodeLevel).toBe('partial');
+    expect(result.raw.position).toBeUndefined();
+    expect(result.formatted.items.some((item) => item.code === 'POS')).toBe(
+      false,
+    );
+    expect(result.formatted.items.length).toBeGreaterThan(0);
+  });
+
+  test('preserves explicit zero coordinates', () => {
+    const lat = 'N0';
+    const lon = 'E0';
+    message.text = `POS082150,${lat},${lon},---,308,26922,51,22290,529,19,-225,6`;
+    const result = plugin.decode(message);
+
+    expect(result.raw.position).toEqual({ latitude: 0, longitude: 0 });
+    expect(result.formatted.items.some((item) => item.code === 'POS')).toBe(
+      true,
+    );
+  });
+
   test('matches Label 10 Preamble pos qualifiers', () => {
     expect(plugin.decode).toBeDefined();
     expect(plugin.name).toBe('label-10-pos');

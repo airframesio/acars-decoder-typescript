@@ -11,6 +11,55 @@ describe('Label_10_LDR', () => {
     plugin = new Label_10_LDR(decoder);
   });
 
+  test.each([
+    ['', ''],
+    ['', 'W12'],
+    ['N12', ''],
+    ['N', 'W'],
+    ['N', 'W12'],
+    ['N12', 'W'],
+    ['N   ', 'W   '],
+    ['   ', '   '],
+    ['E12', 'N12'],
+    ['Nbad', 'W12'],
+    ['N12', 'WInfinity'],
+  ])('omits incomplete or malformed position (%s, %s)', (lat, lon) => {
+    const fields =
+      'LDR01,189,C,SWA-2600-016,0,N 38.151,W 76.623,37003, 10.2,KATL,KLGA,KLGA,22/,/,/,0,0,,,,,,,0,0,0,00,,135.1,08.6,143.7,,,'.split(
+        ',',
+      );
+    fields[5] = lat;
+    fields[6] = lon;
+    message.text = fields.join(',');
+    const result = plugin.decode(message);
+
+    expect(result.decoded).toBe(true);
+    expect(result.decoder.decodeLevel).toBe('partial');
+    expect(result.raw.position).toBeUndefined();
+    expect(result.formatted.items.some((item) => item.code === 'POS')).toBe(
+      false,
+    );
+    expect(result.formatted.items.length).toBeGreaterThan(0);
+  });
+
+  test('preserves explicit zero coordinates', () => {
+    const lat = 'N0';
+    const lon = 'E0';
+    const fields =
+      'LDR01,189,C,SWA-2600-016,0,N 38.151,W 76.623,37003, 10.2,KATL,KLGA,KLGA,22/,/,/,0,0,,,,,,,0,0,0,00,,135.1,08.6,143.7,,,'.split(
+        ',',
+      );
+    fields[5] = lat;
+    fields[6] = lon;
+    message.text = fields.join(',');
+    const result = plugin.decode(message);
+
+    expect(result.raw.position).toEqual({ latitude: 0, longitude: 0 });
+    expect(result.formatted.items.some((item) => item.code === 'POS')).toBe(
+      true,
+    );
+  });
+
   test('matches Label 10 Preamble ldr qualifiers', () => {
     expect(plugin.decode).toBeDefined();
     expect(plugin.name).toBe('label-10-ldr');
