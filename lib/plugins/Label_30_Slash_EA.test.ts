@@ -42,4 +42,59 @@ describe('Label 30 preamble /EA', () => {
     expect(decodeResult.formatted.items[1].label).toBe('Destination');
     expect(decodeResult.formatted.items[1].value).toBe('KSFO');
   });
+
+  test.each([
+    { text: '/EA1830', arrival: undefined, remaining: undefined },
+    { text: '/EA1830/DSKSFO', arrival: 'KSFO', remaining: undefined },
+    { text: '/EA1830/DSKSFO/SK24', arrival: 'KSFO', remaining: '/SK24' },
+    { text: '/EA1830/OTHER', arrival: undefined, remaining: '/OTHER' },
+    {
+      text: '/EA1830/DSKSFO/SK24/EXTRA',
+      arrival: 'KSFO',
+      remaining: '/SK24/EXTRA',
+    },
+    {
+      text: '/EA1830/OTHER/SK24/EXTRA',
+      arrival: undefined,
+      remaining: '/OTHER/SK24/EXTRA',
+    },
+  ])('decodes available fields in $text', ({ text, arrival, remaining }) => {
+    const input = { label: '30', text };
+    const result = plugin.decode(input);
+
+    expect(result.decoded).toBe(true);
+    expect(result.decoder.decodeLevel).toBe('partial');
+    expect(result.message).toBe(input);
+    expect(result.raw.eta_time).toBe(66600);
+    expect(result.raw.arrival_icao).toBe(arrival);
+    expect(result.remaining.text).toBe(remaining);
+    expect(result.formatted.items).toHaveLength(arrival ? 2 : 1);
+    expect(result.formatted.items[0].value).toBe('18:30:00');
+  });
+
+  test.each(['', '/', '//DSKSFO'])(
+    'rejects missing initial content in %j',
+    (text) => {
+      const result = plugin.decode({ label: '30', text });
+
+      expect(result.decoded).toBe(false);
+      expect(result.decoder.decodeLevel).toBe('none');
+      expect(result.remaining.text).toBe(text);
+      expect(result.raw).toEqual({});
+      expect(result.formatted.items).toEqual([]);
+    },
+  );
+
+  test.each(['/EA1830', '/EA1830/DSKSFO'])(
+    'decodes short report %j through MessageDecoder',
+    (text) => {
+      const result = new MessageDecoder().decode({ label: '30', text });
+
+      expect(result.decoded).toBe(true);
+      expect(result.decoder.name).toBe('label-30-slash-ea');
+      expect(result.raw.eta_time).toBe(66600);
+      expect(result.remaining.text).toBeUndefined();
+      expect(result.error).toBeUndefined();
+    },
+  );
 });
