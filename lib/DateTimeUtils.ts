@@ -37,6 +37,11 @@ export class DateTimeUtils {
     if (time.length === 4) {
       time += '00';
     }
+
+    if (!/^(?:[01]\d|2[0-3])[0-5]\d[0-5]\d$/.test(time)) {
+      return Number.NaN;
+    }
+
     const h = Number(time.substring(0, 2));
     const m = Number(time.substring(2, 4));
     const s = Number(time.substring(4, 6));
