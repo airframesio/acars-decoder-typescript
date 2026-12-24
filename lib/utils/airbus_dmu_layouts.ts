@@ -51,7 +51,7 @@ export const DMU_FIELDS: Record<string, DmuFieldDef> = {
   AILL: { label: 'Left Aileron Position', decimals: 1, unit: 'degrees' },
   AILR: { label: 'Right Aileron Position', decimals: 1, unit: 'degrees' },
   ALT: { label: 'Standard Altitude', unit: 'ft' },
-  ALT_2: { label: 'Altitude' },
+  ALT_2: { label: 'Altitude', unit: 'ft' },
   AOA: { label: 'Corrected Angle of Attack', decimals: 1, unit: 'degrees' },
   AP: { label: 'Auto Pilot Status', kind: 'text' },
   APU: { label: 'APU Bleed Valve State' },
@@ -363,7 +363,7 @@ export const DMU_FIELDS: Record<string, DmuFieldDef> = {
     decimals: 2,
     unit: 'g',
   },
-  VSCB: { label: 'Cabin V/s' },
+  VSCB: { label: 'Cabin V/s', unit: 'ft/min' },
   VSV: { label: 'Variable stator vane position (VSV)' },
   VW: { label: 'Cabin Temperature Reg. Valve Position Group 2', unit: '%' },
   WB: { label: 'Bleed Air Flow', decimals: 2, unit: 'kg/s', mass: 'flow' },
@@ -375,8 +375,8 @@ export const DMU_FIELDS: Record<string, DmuFieldDef> = {
   Y2: { label: 'Programmed Post-event Interval', unit: 's' },
   YAW: { label: 'Body Axis Yaw Rate', decimals: 1, unit: 'degrees/s' },
   YAW_2: { label: 'Yaw Rate', decimals: 1, unit: 'degrees/s' },
-  ZCB: { label: 'Cabin Altitude' },
-  ZLD: { label: 'Landing Elevation' },
+  ZCB: { label: 'Cabin Altitude', unit: 'ft' },
+  ZLD: { label: 'Landing Elevation', unit: 'ft' },
 };
 
 export const DMU_REPORTS: Record<string, DmuReportDef> = {
@@ -651,22 +651,26 @@ export const DMU_REPORTS: Record<string, DmuReportDef> = {
     lines: [
       ['EC', 'ESN EHRS ECYC AP Y1 NL'],
       ['EE', 'ESN EHRS ECYC AP'],
-      ['E1 N1 2E 2N', 'N1 N2 PF COT RI RO PBV FCV'],
-      ['S1 T1 2S 2T', 'P3 T3_2 TW TP TPO P ALT_2 PS'],
-      ['V1 2V', 'TAT SAT ZCB ZLD SC1 SC2 SC3 RV'],
+      // one line per sample (1-9, 0, then 1x and 2x) and side
+      [
+        'E1 E2 E3 E4 E5 E6 E7 E8 E9 E0 N1 N2 N3 N4 N5 N6 N7 N8 N9 N0 1E 1N 2E 2N',
+        'N1 N2 PF COT RI RO PBV FCV',
+      ],
+      [
+        'S1 S2 S3 S4 S5 S6 S7 S8 S9 S0 T1 T2 T3 T4 T5 T6 T7 T8 T9 T0 1S 1T 2S 2T',
+        'P3 T3_2 TW TP TPO P ALT_2 PS',
+      ],
+      ['V1 V2 V3 V4 V5 V6 V7 V8 V9 V0 1V 2V', 'TAT SAT ZCB ZLD SC1 SC2 SC3 RV'],
       ['X0 X1 X2 X3 X4 X5 X6 X7 X8 X9 1X 2X', 'PCSW VSCB PDC VF VW VA OVP CPC'],
       [
-        'E2 E3 E4 E5 E6 E7 E8 E9 E0 1E 3E 4E 5E 6E 7E 8E 9E 0E N2 N3 N4 N5 N6 N7 N8 N9 N0 1N 3N 4N 5N 6N 7N 8N 9N 0N',
+        '3E 4E 5E 6E 7E 8E 9E 0E 3N 4N 5N 6N 7N 8N 9N 0N',
         'N1? N2? PF? COT? RI? RO? PBV? FCV?',
       ],
       [
-        'S2 S3 S4 S5 S6 S7 S8 S9 S0 1S 3S 4S 5S 6S 7S 8S 9S 0S T2 T3 T4 T5 T6 T7 T8 T9 T0 1T 3T 4T 5T 6T 7T 8T 9T 0T',
+        '3S 4S 5S 6S 7S 8S 9S 0S 3T 4T 5T 6T 7T 8T 9T 0T',
         'P3? T3_2? TW? TP? TPO? P? ALT_2? PS?',
       ],
-      [
-        'V2 V3 V4 V5 V6 V7 V8 V9 V0 1V 3V 4V 5V 6V 7V 8V 9V 0V',
-        'TAT? SAT? ZCB? ZLD? SC1? SC2? SC3? RV?',
-      ],
+      ['3V 4V 5V 6V 7V 8V 9V 0V', 'TAT? SAT? ZCB? ZLD? SC1? SC2? SC3? RV?'],
     ],
   },
 };

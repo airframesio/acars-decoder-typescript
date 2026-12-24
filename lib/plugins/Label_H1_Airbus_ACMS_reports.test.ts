@@ -253,7 +253,7 @@ describe('Label H1 Airbus ACMS standard report bodies', () => {
     expect(param(result, 'X1', 'OVP')?.value).toBe(7);
   });
 
-  test('reads ECS reports on every engine type, leaving Fahrenheit cabin temperatures', () => {
+  test('reads ECS reports on every engine type, from a unit set to pounds and Fahrenheit', () => {
     const result = decode(
       'A320,043429,1,1,TB000000/REP019,85,01,4/CCN385FR,DEC01,060740,KEWR,KATL,1157/' +
         'C0TFC04FFT2A0007/C106,47202,8100,10,0010,0,0100,10,X/CE-333,35992,264,796,1526,306,F22T2A/' +
@@ -262,16 +262,118 @@ describe('Label H1 Airbus ACMS standard report bodies', () => {
     );
     expect(param(result, 'E1', 'N1')?.value).toBe(81.5);
     expect(param(result, 'V1', 'TAT')?.value).toBe(-33.8);
-    // pack flow from a unit set to pounds, and cabin temperatures in Fahrenheit, are left
-    expect(param(result, 'E1', 'PF')).toBeUndefined();
-    expect(param(result, 'V1', 'SC1')).toBeUndefined();
-    // an engine serial with a letter is not a number
-    expect(param(result, 'EC', 'ESN')).toBeUndefined();
-    expect(result.remaining.text).toBe(
-      'TB000000,85,01,4/EC ESN 59A432/EC AP 73/E1 PF 10/' +
-        'V1 SC1 712/V1 SC2 703/V1 SC3 705/:',
+    // pounds: pack flow in tenths of lb/s; Fahrenheit tenths
+    expect(param(result, 'E1', 'PF')).toMatchObject({
+      value: 1,
+      unit: 'lb/s',
+    });
+    expect(param(result, 'V1', 'SC1')).toMatchObject({
+      value: 71.2,
+      unit: 'F',
+    });
+    // a serial number with a letter stays a string
+    expect(param(result, 'EC', 'ESN')?.value).toBe('59A432');
+    expect(result.remaining.text).toBe('TB000000,85,01,4/EC AP 73/:');
+  });
+
+  const ecs = (variant: string, software: string, body: string) =>
+    decode(
+      `A320,043429,1,1,TB000000/REP019,${variant},01,1/CCN385FR,DEC01,060740,KEWR,KATL,1157/` +
+        `C0TFC04FFT2A0007/C106,47202,8100,10,0010,0,0100,10,X/CE-333,35992,264,796,6530,306,${software}/` +
+        `${body}/:`,
+    );
+
+  test.each([
+    ['64', 76.3],
+    ['65', 152.6],
+    ['84', 152.6],
+  ])('scales burner pressure for REP block variant %s', (variant, psia) => {
+    const result = ecs(variant, 'W22012', 'S10763,4380,014,014,190,42,33000,2');
+    expect(param(result, 'S1', 'P3')?.value).toBe(psia);
+  });
+
+  test.each([
+    ['W22012', '1481', 8],
+    ['W22012', '3501', undefined],
+    ['W22012', '2901', undefined],
+    ['W52053', '3501', 8],
+  ])(
+    'reads cabin differential pressure from %s with status %s',
+    (software, status, psi) => {
+      const result = ecs(
+        '64',
+        software,
+        `X1${status},00000,080,013,035,037,007,2`,
+      );
+      expect(param(result, 'X1', 'PDC')?.value).toBe(psi);
+      expect(result.remaining.text.includes('X1 PDC 080')).toBe(
+        psi === undefined,
+      );
+    },
+  );
+
+  // whole degrees or tenths by size; anything in between is left as sent
+  test.each([
+    ['067', 67],
+    ['150', 150],
+    ['151', undefined],
+    ['319', undefined],
+    ['320', 32],
+    ['1500', 150],
+    ['1501', undefined],
+    ['000', undefined],
+  ])('reads the Fahrenheit cabin temperature %s', (sent, degrees) => {
+    const result = decode(
+      'A320,043429,1,1,TB000000/REP019,85,01,4/CCN385FR,DEC01,060740,KEWR,KATL,1157/' +
+        `V1-338,-608,06896,00992,${sent},703,705,0/:`,
+    );
+    expect(param(result, 'V1', 'SC1')?.value).toBe(degrees);
+  });
+
+  test('leaves a fan speed no engine reaches', () => {
+    const result = ecs('64', 'W22012', 'E70783786,0849,46,137,006,000,044,0');
+    expect(param(result, 'E7', 'N1')).toBeUndefined();
+    expect(param(result, 'E7', 'N2')?.value).toBe(84.9);
+    expect(result.remaining.text).toContain('E7 N1 0783786');
+  });
+
+  test('reads sample line 2S as a published layout', () => {
+    const result = ecs('64', 'W22012', '2S2380,5122,013,011,190,41,35000,2');
+    expect(param(result, '2S', 'P3')?.value).toBe(238);
+    expect(param(result, '2S', 'P3')?.tentative).toBeUndefined();
+  });
+
+  test('applies the unit rules to tentative sample lines', () => {
+    const result = ecs('65', 'W22012', '3S100,5122,013,011,190,41,35000,2');
+    expect(param(result, '3S', 'P3')).toMatchObject({
+      value: 20,
+      tentative: true,
+    });
+  });
+
+  test.each([
+    ['4', '1.0 lb/s / 1.0 lb/s'],
+    ['1', '0.10 kg/s / 0.10 kg/s'],
+    ['0', '10 (unscaled) / 10 (unscaled)'],
+  ])('takes pack flow from REP unit %s without a CE line', (unit, shown) => {
+    const result = decode(
+      `A320,043429,1,1,TB000000/REP019,85,01,${unit}/CCN385FR,DEC01,060740,KEWR,KATL,1157/` +
+        'C106,47202,8100,10,0010,0,0100,10,X/:',
+    );
+    expect(result.formatted.items.find((i) => i.code === 'PACK')?.value).toBe(
+      shown,
     );
   });
+
+  test.each(['A12345', '12A456', 'N12345'])(
+    'never reads the serial number %s as a negative number',
+    (serial) => {
+      const result = ecs('85', 'F22T2A', `EC${serial},03278,01687,73,15,012`);
+      expect(param(result, 'EC', 'ESN')?.value).toBe(
+        serial === 'A12345' ? undefined : serial,
+      );
+    },
+  );
 
   test('does not read A330 reports with the A318-A321 layouts', () => {
     // the first lines of an A330 load report: report number 15, laid out otherwise

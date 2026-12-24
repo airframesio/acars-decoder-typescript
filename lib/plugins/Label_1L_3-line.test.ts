@@ -11,6 +11,43 @@ describe('Label_1L 3-line', () => {
     plugin = new Label_1L_3Line(decoder);
   });
 
+  test.each([
+    ['', ''],
+    ['', 'W12'],
+    ['N12', ''],
+    ['N', 'W'],
+    ['N', 'W12'],
+    ['N12', 'W'],
+    ['N   ', 'W   '],
+    ['   ', '   '],
+    ['E12', 'N12'],
+    ['Nbad', 'W12'],
+    ['N12', 'WInfinity'],
+  ])('omits incomplete or malformed position (%s, %s)', (lat, lon) => {
+    message.text = `header/ALT 35000\r\nLAT ${lat}\r\nLON ${lon}`;
+    const result = plugin.decode(message);
+
+    expect(result.decoded).toBe(true);
+    expect(result.decoder.decodeLevel).toBe('partial');
+    expect(result.raw.position).toBeUndefined();
+    expect(result.formatted.items.some((item) => item.code === 'POS')).toBe(
+      false,
+    );
+    expect(result.formatted.items.length).toBeGreaterThan(0);
+  });
+
+  test('preserves explicit zero coordinates', () => {
+    const lat = 'N0';
+    const lon = 'E0';
+    message.text = `header/ALT 35000\r\nLAT ${lat}\r\nLON ${lon}`;
+    const result = plugin.decode(message);
+
+    expect(result.raw.position).toEqual({ latitude: 0, longitude: 0 });
+    expect(result.formatted.items.some((item) => item.code === 'POS')).toBe(
+      true,
+    );
+  });
+
   test('matches qualifiers', () => {
     expect(plugin.decode).toBeDefined();
     expect(plugin.name).toBe('label-1l-3-line');
