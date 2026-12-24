@@ -6,6 +6,11 @@ All notable changes to this project will be documented in this file.
 
 ### Fixed
 
+- `Label_H1_Airbus_ACMS`: a report is read again when its `CC` line has no readable registration
+  but is otherwise intact: masked (`CCXXXXXX,XXXXX,...`), or with a comma in place of one character
+  of the registration (`CCN4,62J,...`). The line stays in `remaining` and gives no tail. REP051,
+  which has a line of its own named `CC`, is read again too. Damaged `CC` lines still reject the
+  report.
 - Airbus ACMS report 19 (ECS): burner pressure from REP block variants `65` and `84` is scaled in
   steps of 0.2 psia (it read half its value). Cabin differential pressure is no longer published
   from W220 units while their status word shows that the column holds something else.

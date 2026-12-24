@@ -223,6 +223,40 @@ export function parseCcFields(fields: string[]): CcBlock {
 }
 
 /**
+ * True when a CC block without a readable registration or date is still an
+ * intact line, so the report below it can be trusted. Two forms are sent:
+ *
+ *   - masked: `XXXXXX,XXXXX,170902,XXXX,XXXX,XXXX` (time and flight may be set)
+ *   - a comma in place of one character of the registration, which gives one
+ *     field too many: `N4,62J,NOV05,000825,KBOS,EGLL,1620`. The character is
+ *     lost, so the registration can not be restored.
+ *
+ * Any other value means the line was damaged on the way (`B....R,52,000068`).
+ *
+ * @param fields CC fields split on `,`, without the `CC` prefix.
+ * @returns true when every field after the registration has its usual shape.
+ */
+export function isUnreadableButIntactCc(fields: string[]): boolean {
+  const comma = fields.length === 7;
+  if (!comma && fields.length !== 6) return false;
+  const registration = fields.slice(0, comma ? 2 : 1);
+  const [date, time, origin, destination, flight] = fields.slice(
+    registration.length,
+  );
+  return (
+    (comma
+      ? registration.every((f) => f !== '') &&
+        // the lost character still counts for the length and shape
+        isTail(registration.join('0')) &&
+        (isCcDate(date) || isMasked(date))
+      : isMasked(registration[0]) && isMasked(date)) &&
+    (isCcTime(time) || isMasked(time)) &&
+    [origin, destination].every((f) => CC_ICAO.test(f) || isMasked(f)) &&
+    (/^\d{1,4}[A-Z]?$/.test(flight) || isMasked(flight))
+  );
+}
+
+/**
  * True for the strict six-field flight shape used to accept a repaired split
  * registration: valid tail, month-day date, six-digit time, two four-letter
  * ICAO codes and a non-empty flight.
