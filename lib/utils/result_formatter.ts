@@ -265,6 +265,9 @@ export class ResultFormatter {
   }
 
   static currentFuel(decodeResult: DecodeResult, value: number) {
+    if (!Number.isFinite(value)) {
+      return;
+    }
     decodeResult.raw.fuel_on_board = value;
     decodeResult.formatted.items.push({
       type: 'fuel_on_board',
@@ -275,6 +278,9 @@ export class ResultFormatter {
   }
 
   static burnedFuel(decodeResult: DecodeResult, value: number) {
+    if (!Number.isFinite(value)) {
+      return;
+    }
     decodeResult.raw.fuel_burned = value;
     decodeResult.formatted.items.push({
       type: 'fuel_burned',
@@ -285,6 +291,9 @@ export class ResultFormatter {
   }
 
   static remainingFuel(decodeResult: DecodeResult, value: number) {
+    if (!Number.isFinite(value)) {
+      return;
+    }
     decodeResult.raw.fuel_remaining = value;
     decodeResult.formatted.items.push({
       type: 'fuel_remaining',
@@ -295,6 +304,9 @@ export class ResultFormatter {
   }
 
   static outFuel(decodeResult: DecodeResult, value: number) {
+    if (!Number.isFinite(value)) {
+      return;
+    }
     decodeResult.raw.out_fuel = value;
     decodeResult.formatted.items.push({
       type: 'lbs',
@@ -305,6 +317,9 @@ export class ResultFormatter {
   }
 
   static offFuel(decodeResult: DecodeResult, value: number) {
+    if (!Number.isFinite(value)) {
+      return;
+    }
     decodeResult.raw.off_fuel = value;
     decodeResult.formatted.items.push({
       type: 'lbs',
@@ -315,6 +330,9 @@ export class ResultFormatter {
   }
 
   static onFuel(decodeResult: DecodeResult, value: number) {
+    if (!Number.isFinite(value)) {
+      return;
+    }
     decodeResult.raw.on_fuel = value;
     decodeResult.formatted.items.push({
       type: 'lbs',
@@ -325,6 +343,9 @@ export class ResultFormatter {
   }
 
   static inFuel(decodeResult: DecodeResult, value: number) {
+    if (!Number.isFinite(value)) {
+      return;
+    }
     decodeResult.raw.in_fuel = value;
     decodeResult.formatted.items.push({
       type: 'lbs',
@@ -335,6 +356,9 @@ export class ResultFormatter {
   }
 
   static startFuel(decodeResult: DecodeResult, value: number) {
+    if (!Number.isFinite(value)) {
+      return;
+    }
     decodeResult.raw.start_fuel = value;
     decodeResult.formatted.items.push({
       type: 'lbs',

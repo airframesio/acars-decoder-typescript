@@ -534,3 +534,44 @@ describe('ResultFormatter.totalAirTemp', () => {
     expect(decodeResult.raw.total_air_temperature).toBe(expected);
   });
 });
+
+describe('ResultFormatter fuel validation', () => {
+  const cases = [
+    ['currentFuel', 'fuel_on_board', ''],
+    ['burnedFuel', 'fuel_burned', ''],
+    ['remainingFuel', 'fuel_remaining', ''],
+    ['outFuel', 'out_fuel', ' lbs'],
+    ['offFuel', 'off_fuel', ' lbs'],
+    ['onFuel', 'on_fuel', ' lbs'],
+    ['inFuel', 'in_fuel', ' lbs'],
+    ['startFuel', 'start_fuel', ' lbs'],
+  ] as const;
+
+  describe.each(cases)('%s', (method, field, suffix) => {
+    test.each([
+      NaN,
+      Infinity,
+      -Infinity,
+      parseInt('***', 10),
+      Number('---'),
+      100 * parseInt('', 10),
+    ])('ignores invalid fuel %s without changing the result', (value) => {
+      const result = makeDecodeResult();
+      ResultFormatter[method](result, value);
+      expect(result.raw).toEqual({});
+      expect(result.formatted.items).toEqual([]);
+    });
+
+    test.each([0, 42, 42.5])('preserves valid fuel %s', (value) => {
+      const result = makeDecodeResult();
+      ResultFormatter[method](result, value);
+      expect(result.raw[field]).toBe(value);
+      expect(result.formatted.items).toHaveLength(1);
+      expect(result.formatted.items[0].value).toBe(`${value}${suffix}`);
+
+      const before = JSON.stringify(result);
+      ResultFormatter[method](result, NaN);
+      expect(JSON.stringify(result)).toBe(before);
+    });
+  });
+});
