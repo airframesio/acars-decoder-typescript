@@ -32,7 +32,7 @@
   "author": "Kevin Elliott <kevin@welikeinc.com>",
   "license": "MIT",
   "dependencies": {
-    "pako": "^2.2.0"
+    "pako": "^3.0.3"
   },
   "devDependencies": {
     "@babel/core": "^8.1.3",
@@ -41,7 +41,7 @@
     "@eslint/js": "^9.39.2",
     "@stylistic/eslint-plugin": "^6.0.1",
     "@types/jest": "^30.0.0",
-    "@types/pako": "^2.0.4",
+    "@types/pako": "^3.0.0",
     "@types/node": "^26.1.2",
     "@typescript-eslint/eslint-plugin": "^8.74.0",
     "@typescript-eslint/parser": "^8.74.0",
