@@ -32,11 +32,14 @@ describe('Label H1 WRN', () => {
     expect(decodeResult.formatted.description).toBe('Warning Message');
     expect(decodeResult.message).toBe(message);
     expect(decodeResult.raw.message_timestamp).toBe(1709513880);
-    expect(decodeResult.formatted.items.length).toBe(3);
-    expect(decodeResult.formatted.items[0].type).toBe('warning');
-    expect(decodeResult.formatted.items[0].code).toBe('WRN');
-    expect(decodeResult.formatted.items[0].label).toBe('Warning Message');
-    expect(decodeResult.formatted.items[0].value).toBe(
+    expect(decodeResult.formatted.items[0].type).toBe('time');
+    expect(decodeResult.formatted.items[0].code).toBe('TIMESTAMP');
+    expect(decodeResult.formatted.items[0].label).toBe('Message Timestamp');
+    expect(decodeResult.formatted.items.length).toBe(4);
+    expect(decodeResult.formatted.items[1].type).toBe('warning');
+    expect(decodeResult.formatted.items[1].code).toBe('WRN');
+    expect(decodeResult.formatted.items[1].label).toBe('Warning Message');
+    expect(decodeResult.formatted.items[1].value).toBe(
       'FUEL L TK PUMP 1 2 LO PR ',
     );
     expect(decodeResult.remaining.text).toBeUndefined();
@@ -54,11 +57,14 @@ describe('Label H1 WRN', () => {
     expect(decodeResult.formatted.description).toBe('Warning Message');
     expect(decodeResult.message).toBe(message);
     expect(decodeResult.raw.message_timestamp).toBe(1709483100);
-    expect(decodeResult.formatted.items.length).toBe(3);
-    expect(decodeResult.formatted.items[0].type).toBe('warning');
-    expect(decodeResult.formatted.items[0].code).toBe('WRN');
-    expect(decodeResult.formatted.items[0].label).toBe('Warning Message');
-    expect(decodeResult.formatted.items[0].value).toBe(
+    expect(decodeResult.formatted.items[0].type).toBe('time');
+    expect(decodeResult.formatted.items[0].code).toBe('TIMESTAMP');
+    expect(decodeResult.formatted.items[0].label).toBe('Message Timestamp');
+    expect(decodeResult.formatted.items.length).toBe(4);
+    expect(decodeResult.formatted.items[1].type).toBe('warning');
+    expect(decodeResult.formatted.items[1].code).toBe('WRN');
+    expect(decodeResult.formatted.items[1].label).toBe('Warning Message');
+    expect(decodeResult.formatted.items[1].value).toBe(
       'NAV ADS-B RPTG 1 FAULT ',
     );
     expect(decodeResult.remaining.text).toBe('PNRC12860AA07');
@@ -76,11 +82,14 @@ describe('Label H1 WRN', () => {
     expect(decodeResult.formatted.description).toBe('Warning Message');
     expect(decodeResult.message).toBe(message);
     expect(decodeResult.raw.message_timestamp).toBe(1709503500);
-    expect(decodeResult.formatted.items.length).toBe(3);
-    expect(decodeResult.formatted.items[0].type).toBe('warning');
-    expect(decodeResult.formatted.items[0].code).toBe('WRN');
-    expect(decodeResult.formatted.items[0].label).toBe('Warning Message');
-    expect(decodeResult.formatted.items[0].value).toBe('F/CTL ELAC 1 FAULT ');
+    expect(decodeResult.formatted.items[0].type).toBe('time');
+    expect(decodeResult.formatted.items[0].code).toBe('TIMESTAMP');
+    expect(decodeResult.formatted.items[0].label).toBe('Message Timestamp');
+    expect(decodeResult.formatted.items.length).toBe(4);
+    expect(decodeResult.formatted.items[1].type).toBe('warning');
+    expect(decodeResult.formatted.items[1].code).toBe('WRN');
+    expect(decodeResult.formatted.items[1].label).toBe('Warning Message');
+    expect(decodeResult.formatted.items[1].value).toBe('F/CTL ELAC 1 FAULT ');
     expect(decodeResult.remaining.text).toBe('PNRC12860AA07');
   });
 
@@ -95,11 +104,14 @@ describe('Label H1 WRN', () => {
     expect(decodeResult.formatted.description).toBe('Warning Message');
     expect(decodeResult.message).toBe(message);
     expect(decodeResult.raw.message_timestamp).toBe(1709485080);
-    expect(decodeResult.formatted.items.length).toBe(3);
-    expect(decodeResult.formatted.items[0].type).toBe('warning');
-    expect(decodeResult.formatted.items[0].code).toBe('WRN');
-    expect(decodeResult.formatted.items[0].label).toBe('Warning Message');
-    expect(decodeResult.formatted.items[0].value).toBe('ENG 1 A.ICE ');
+    expect(decodeResult.formatted.items[0].type).toBe('time');
+    expect(decodeResult.formatted.items[0].code).toBe('TIMESTAMP');
+    expect(decodeResult.formatted.items[0].label).toBe('Message Timestamp');
+    expect(decodeResult.formatted.items.length).toBe(4);
+    expect(decodeResult.formatted.items[1].type).toBe('warning');
+    expect(decodeResult.formatted.items[1].code).toBe('WRN');
+    expect(decodeResult.formatted.items[1].label).toBe('Warning Message');
+    expect(decodeResult.formatted.items[1].value).toBe('ENG 1 A.ICE ');
     expect(decodeResult.remaining.text).toBe('PNRC12860AA07');
   });
 
@@ -114,11 +126,14 @@ describe('Label H1 WRN', () => {
     expect(decodeResult.formatted.description).toBe('Warning Message');
     expect(decodeResult.message).toBe(message);
     expect(decodeResult.raw.message_timestamp).toBe(1709467440);
-    expect(decodeResult.formatted.items.length).toBe(3);
-    expect(decodeResult.formatted.items[0].type).toBe('warning');
-    expect(decodeResult.formatted.items[0].code).toBe('WRN');
-    expect(decodeResult.formatted.items[0].label).toBe('Warning Message');
-    expect(decodeResult.formatted.items[0].value).toBe('NAV GPS1 FAULT ');
+    expect(decodeResult.formatted.items[0].type).toBe('time');
+    expect(decodeResult.formatted.items[0].code).toBe('TIMESTAMP');
+    expect(decodeResult.formatted.items[0].label).toBe('Message Timestamp');
+    expect(decodeResult.formatted.items.length).toBe(4);
+    expect(decodeResult.formatted.items[1].type).toBe('warning');
+    expect(decodeResult.formatted.items[1].code).toBe('WRN');
+    expect(decodeResult.formatted.items[1].label).toBe('Warning Message');
+    expect(decodeResult.formatted.items[1].value).toBe('NAV GPS1 FAULT ');
     expect(decodeResult.remaining.text).toBeUndefined();
   });
 
@@ -141,7 +156,8 @@ describe('Label H1 WRN', () => {
     expect(decodeResult.decoded).toBe(true);
     expect(decodeResult.raw.ata).toBe('29-00-00');
     expect(decodeResult.raw.ata_chapter).toBe('29');
-    expect(decodeResult.formatted.items[1]).toEqual({
+    expect(decodeResult.formatted.items[0].code).toBe('TIMESTAMP');
+    expect(decodeResult.formatted.items[2]).toEqual({
       type: 'ata',
       code: 'ATA',
       label: 'ATA Reference',
