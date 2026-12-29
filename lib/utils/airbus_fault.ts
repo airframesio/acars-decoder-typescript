@@ -49,7 +49,7 @@ export function decodeAirbusFault(
   if (isNaN(epoch)) {
     ResultFormatter.unknown(result, date, '/');
   } else {
-    result.raw.message_timestamp = epoch;
+    ResultFormatter.timestamp(result, epoch);
   }
 
   const recordText = text.substring(at + 1);
