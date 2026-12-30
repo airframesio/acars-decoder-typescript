@@ -80,7 +80,7 @@ describe('Label 4A', () => {
     expect(decodeResult.remaining.text).toBe('268044858,46904221');
     expect(decodeResult.formatted.items.length).toBe(4);
     expect(decodeResult.formatted.items[0].code).toBe('POS');
-    expect(decodeResult.formatted.items[0].value).toBe('45.129 N, 93.113 W');
+    expect(decodeResult.formatted.items[0].value).toBe('45.215 N, 93.188 W');
     expect(decodeResult.formatted.items[1].code).toBe('ALT');
     expect(decodeResult.formatted.items[1].value).toBe('12300 feet');
     expect(decodeResult.formatted.items[2].code).toBe('ROUTE');
@@ -89,6 +89,79 @@ describe('Label 4A', () => {
     );
     expect(decodeResult.formatted.items[3].code).toBe('OATEMP');
     expect(decodeResult.formatted.items[3].value).toBe('4 degrees');
+  });
+
+  // Messages from the label 4A page of acars-message-documentation
+  test.each([
+    // https://app.airframes.io/messages/3451983935
+    [
+      'N50412E005316KON39 ,084417370GUBAX ,085553,M57,159003254,85609571',
+      50.68667,
+      5.52667,
+      'KON39',
+    ],
+    // https://app.airframes.io/messages/3454406011
+    [
+      'N55051W001184LON49 ,170628360NAT01 ,170757,M53,224043875,84223361',
+      55.085,
+      -1.30667,
+      'LON49',
+    ],
+    // https://app.airframes.io/messages/3462078219
+    [
+      'N42165W087534(1080 ),214529114BRTMN ,214803,P04,308018979,46205471',
+      42.275,
+      -87.89,
+      '(1080 )',
+    ],
+  ])(
+    'variant 2 reads degrees and decimal minutes in %s',
+    (text, latitude, longitude, waypoint) => {
+      message.text = text;
+      const decodeResult = plugin.decode(message);
+
+      expect(decodeResult.raw.position?.latitude).toBeCloseTo(latitude, 5);
+      expect(decodeResult.raw.position?.longitude).toBeCloseTo(longitude, 5);
+      expect(decodeResult.raw.route?.waypoints?.[0].name).toBe(waypoint);
+    },
+  );
+
+  test('variant 2 reads a southern and eastern position', () => {
+    // made-up message from issue #691
+    message.text = 'S30300E081450AAAAA ,010203330BBBBB ,011500,M50,250100,1234';
+    const decodeResult = plugin.decode(message);
+
+    expect(decodeResult.decoded).toBe(true);
+    expect(decodeResult.raw.position?.latitude).toBeCloseTo(-30.5, 5);
+    expect(decodeResult.raw.position?.longitude).toBeCloseTo(81.75, 5);
+    expect(decodeResult.remaining.text).toBe('250100,1234');
+  });
+
+  test.each([
+    ['minutes of 60 or more', 'N45600W093113'],
+    ['a latitude over 90 degrees', 'N90001W093113'],
+    ['a missing latitude digit', 'N4512W093113'],
+    ['a missing longitude digit', 'N45129W09311'],
+  ])('variant 2 publishes no position for %s', (_, coords) => {
+    message.text = `${coords}MSP/07 ,204436123VECTORS,,P04,268044858,46904221`;
+    const decodeResult = plugin.decode(message);
+
+    expect(decodeResult.decoded).toBe(true);
+    expect(decodeResult.decoder.decodeLevel).toBe('partial');
+    expect(decodeResult.raw.position).toBeUndefined();
+    expect(decodeResult.remaining.text).toBe(`${coords},268044858,46904221`);
+    // the rest of the message is still read
+    expect(decodeResult.raw.altitude).toBe(12300);
+    expect(decodeResult.raw.route?.waypoints?.[0].name).toBe('MSP/07');
+  });
+
+  test('variant 2 reads a waypoint that starts with digits', () => {
+    message.text =
+      'N45129W0931135530N ,204436123VECTORS,,P04,268044858,46904221';
+    const decodeResult = plugin.decode(message);
+
+    expect(decodeResult.raw.position?.latitude).toBeCloseTo(45.215, 5);
+    expect(decodeResult.raw.route?.waypoints?.[0].name).toBe('5530N');
   });
 
   test('decodes variant 3', () => {
@@ -112,6 +185,18 @@ describe('Label 4A', () => {
     expect(decodeResult.formatted.items[3].code).toBe('POS');
     expect(decodeResult.formatted.items[3].value).toBe('41.093 N, 72.677 W');
   });
+
+  test.each(['SEE NOTE,A,B,C,D,E', 'HELLO,A,B,C,D,E'])(
+    'does not decode six fields of free text: %s',
+    (text) => {
+      message.text = text;
+      const decodeResult = plugin.decode(message);
+
+      expect(decodeResult.decoded).toBe(false);
+      expect(decodeResult.decoder.decodeLevel).toBe('none');
+      expect(decodeResult.remaining.text).toBe(text);
+    },
+  );
 
   test('decodes <invalid>', () => {
     // https://app.airframes.io/messages/3449413366

@@ -20,6 +20,17 @@ All notable changes to this project will be documented in this file.
   `N45600` was read as 46° N. The field is left in `remaining` and the decode is partial
   (labels 15, 16, 1L, 20, 22, 44, 4N, 83 and ARINC 702 positions).
 - Label 44 reports with text left in `remaining` decode as partial, no longer full.
+- `Label_4A`: six-field free text (`SEE NOTE,...`) is no longer read as a position report.
+
+### Fixed (output values change)
+
+- `Label_4A`: the position in `N45129W093113MSP/07 ,...` is degrees and decimal minutes in tenths
+  (45° 12.9′ N, 93° 11.3′ W = 45.215, -93.188). It was read as thousandths of a degree
+  (45.129, -93.113). A position that cannot be read is left in `remaining`, and one with a digit
+  missing no longer cuts the first letter off the waypoint.
+
+Stored positions from earlier versions for these label 4A reports will move even though the
+message text is the same.
 
 ### Added
 

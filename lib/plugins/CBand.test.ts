@@ -30,8 +30,8 @@ describe('CBand', () => {
     expect(decodeResult.decoder.name).toBe('c-band-label-4a');
     expect(decodeResult.formatted.description).toBe('Latest New Format');
     expect(decodeResult.raw.flight_number).toBe('LH0752');
-    expect(decodeResult.raw.position.latitude).toBe(22.456);
-    expect(decodeResult.raw.position.longitude).toBe(77.014);
+    expect(decodeResult.raw.position.latitude).toBeCloseTo(22.76, 5);
+    expect(decodeResult.raw.position.longitude).toBeCloseTo(77.02333, 5);
     expect(decodeResult.raw.route.waypoints.length).toBe(2);
     expect(decodeResult.raw.route.waypoints[0].name).toBe('OSE35');
     expect(decodeResult.raw.route.waypoints[1].name).toBe('VEX36');
