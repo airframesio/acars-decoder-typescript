@@ -1,6 +1,5 @@
 import { DecoderPlugin } from '../DecoderPlugin';
 import { DecodeResult, Message, Options } from '../DecoderPluginInterface';
-import { CoordinateUtils } from '../utils/coordinate_utils';
 import { ResultFormatter } from '../utils/result_formatter';
 
 export class Label_4N extends DecoderPlugin {
@@ -26,11 +25,9 @@ export class Label_4N extends DecoderPlugin {
       decodeResult.raw.day = text.substring(0, 2);
       ResultFormatter.departureAirport(decodeResult, text.substring(8, 11));
       ResultFormatter.arrivalAirport(decodeResult, text.substring(13, 16));
-      ResultFormatter.position(
+      ResultFormatter.positionDecimalMinutes(
         decodeResult,
-        CoordinateUtils.decodeStringCoordinatesDecimalMinutes(
-          text.substring(30, 45).replace(/^(.)0/, '$1'),
-        ),
+        text.substring(30, 45).replace(/^(.)0/, '$1'),
       );
       ResultFormatter.altitude(
         decodeResult,

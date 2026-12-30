@@ -575,3 +575,27 @@ describe('ResultFormatter fuel validation', () => {
     });
   });
 });
+
+describe('ResultFormatter.positionDecimalMinutes', () => {
+  test.each(['N45600W093113', 'NABCDEWFGHIJK', 'N-----W------'])(
+    'keeps %s, which cannot be read, in remaining',
+    (value) => {
+      const result = makeDecodeResult();
+      ResultFormatter.positionDecimalMinutes(result, value);
+
+      expect(result.raw.position).toBeUndefined();
+      expect(result.remaining.text).toBe(value);
+    },
+  );
+
+  test.each(['', '   ', '*************', '-------------'])(
+    'reads the placeholder "%s" as not sent',
+    (value) => {
+      const result = makeDecodeResult();
+      ResultFormatter.positionDecimalMinutes(result, value);
+
+      expect(result.raw.position).toBeUndefined();
+      expect(result.remaining.text).toBeUndefined();
+    },
+  );
+});

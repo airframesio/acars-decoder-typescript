@@ -1,7 +1,6 @@
 import { DateTimeUtils } from '../DateTimeUtils';
 import { DecoderPlugin } from '../DecoderPlugin';
 import { DecodeResult, Message, Options } from '../DecoderPluginInterface';
-import { CoordinateUtils } from '../utils/coordinate_utils';
 import { ResultFormatter } from '../utils/result_formatter';
 
 export class Label_1L_660 extends DecoderPlugin {
@@ -42,12 +41,7 @@ export class Label_1L_660 extends DecoderPlugin {
       return decodeResult;
     }
 
-    const position = CoordinateUtils.decodeStringCoordinatesDecimalMinutes(
-      parts[0],
-    );
-    if (position) {
-      ResultFormatter.position(decodeResult, position);
-    }
+    ResultFormatter.positionDecimalMinutes(decodeResult, parts[0]);
     const hhmmss = parts[1].substring(0, 6);
     ResultFormatter.timestamp(
       decodeResult,
@@ -58,7 +52,7 @@ export class Label_1L_660 extends DecoderPlugin {
     const next = parts[1].substring(9);
     ResultFormatter.route(decodeResult, { waypoints: [{ name: next.trim() }] });
 
-    decodeResult.remaining.text = parts.slice(2).join(',');
+    ResultFormatter.unknownArr(decodeResult, parts.slice(2));
 
     decodeResult.decoded = true;
     decodeResult.decoder.decodeLevel = 'partial';

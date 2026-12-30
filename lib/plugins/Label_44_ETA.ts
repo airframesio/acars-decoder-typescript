@@ -1,7 +1,6 @@
 import { DateTimeUtils } from '../DateTimeUtils';
 import { DecoderPlugin } from '../DecoderPlugin';
 import { DecodeResult, Message, Options } from '../DecoderPluginInterface';
-import { CoordinateUtils } from '../utils/coordinate_utils';
 import { ResultFormatter } from '../utils/result_formatter';
 
 // ETA Report — has a different field layout from the other Label 44 events
@@ -30,10 +29,7 @@ export class Label_44_ETA extends DecoderPlugin {
 
     this.debug(options, 'ETA Report: fields', data);
 
-    ResultFormatter.position(
-      result,
-      CoordinateUtils.decodeStringCoordinatesDecimalMinutes(data[1]),
-    );
+    ResultFormatter.positionDecimalMinutes(result, data[1]);
     ResultFormatter.altitude(result, 100 * Number(data[2]));
     ResultFormatter.departureAirport(result, data[3]);
     ResultFormatter.arrivalAirport(result, data[4]);
@@ -54,7 +50,7 @@ export class Label_44_ETA extends DecoderPlugin {
       ResultFormatter.unknownArr(result, data.slice(9));
     }
 
-    this.setDecodeLevel(result, true, 'full');
+    this.setDecodeLevel(result, true);
     return result;
   }
 }

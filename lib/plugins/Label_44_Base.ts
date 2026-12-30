@@ -1,6 +1,5 @@
 import { DecoderPlugin } from '../DecoderPlugin';
 import { DecodeResult, Message, Options } from '../DecoderPluginInterface';
-import { CoordinateUtils } from '../utils/coordinate_utils';
 import { ResultFormatter } from '../utils/result_formatter';
 
 /**
@@ -43,10 +42,7 @@ export abstract class Label_44_Base extends DecoderPlugin {
     this.debug(options, `${this.description}: fields`, data);
 
     // Common fields shared by all Label 44 event decoders
-    ResultFormatter.position(
-      result,
-      CoordinateUtils.decodeStringCoordinatesDecimalMinutes(data[1]),
-    );
+    ResultFormatter.positionDecimalMinutes(result, data[1]);
     ResultFormatter.departureAirport(result, data[2]);
     ResultFormatter.arrivalAirport(result, data[3]);
     ResultFormatter.month(result, Number(data[4].substring(0, 2)));
@@ -55,7 +51,7 @@ export abstract class Label_44_Base extends DecoderPlugin {
     // Subclass-specific fields
     this.decodeEventFields(result, data, options);
 
-    this.setDecodeLevel(result, true, 'full');
+    this.setDecodeLevel(result, true);
     return result;
   }
 

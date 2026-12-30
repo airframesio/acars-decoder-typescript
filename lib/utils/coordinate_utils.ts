@@ -49,44 +49,45 @@ export class CoordinateUtils {
   }
 
   /**
-   * Decode a string of coordinates into an object with latitude and longitude in degrees and decimal minutes
+   * Decode a string of coordinates into an object with latitude and longitude in degrees and decimal minutes:
+   * N38241W081357 is 38°24.1′ N, 81°35.7′ W. Leading zeros may be sent as
+   * spaces (W 81357) and a space may separate the two halves.
+   *
    * @param stringCoords - The string of coordinates to decode
    *
-   * @returns An object with latitude and longitude properties
+   * @returns An object with latitude and longitude properties, or undefined
+   * when the field is malformed or a value is out of range
    */
   public static decodeStringCoordinatesDecimalMinutes(
     stringCoords: string,
   ): { latitude: number; longitude: number } | undefined {
-    // format: N12345W123456 or N12345 W123456
-    const firstChar = stringCoords.charAt(0);
-    let middleChar = stringCoords.charAt(6);
-    let longitudeChars = stringCoords.substring(7, 13);
-    if (middleChar === ' ') {
-      middleChar = stringCoords.charAt(7);
-      longitudeChars = stringCoords.substring(8, 14);
-    }
-
-    if (
-      (firstChar !== 'N' && firstChar !== 'S') ||
-      (middleChar !== 'W' && middleChar !== 'E')
-    ) {
+    const m = /^([NS])([ \d]{5}) ?([EW])([ \d]{6})\s*$/.exec(stringCoords);
+    if (!m) {
       return undefined;
     }
-
-    const latRaw = Number(stringCoords.substring(1, 6));
-    const lonRaw = Number(longitudeChars);
-    const latDeg = Math.trunc(latRaw / 1000);
-    const latMin = (latRaw % 1000) / 10;
-    const lonDeg = Math.trunc(lonRaw / 1000);
-    const lonMin = (lonRaw % 1000) / 10;
-
+    const [, latDir, latDigits, lonDir, lonDigits] = m;
+    const lat = CoordinateUtils.packedDecimalMinutesToDegrees(latDigits);
+    const lon = CoordinateUtils.packedDecimalMinutesToDegrees(lonDigits);
+    if (lat === undefined || lon === undefined || lat > 90 || lon > 180) {
+      return undefined;
+    }
     return {
-      latitude:
-        (latDeg + latMin / 60) * CoordinateUtils.getDirection(firstChar),
-      longitude:
-        (lonDeg + lonMin / 60) * CoordinateUtils.getDirection(middleChar),
+      latitude: lat * CoordinateUtils.getDirection(latDir),
+      longitude: lon * CoordinateUtils.getDirection(lonDir),
     };
   }
+
+  private static packedDecimalMinutesToDegrees(
+    digits: string,
+  ): number | undefined {
+    if (!/^ *\d+$/.test(digits)) {
+      return undefined;
+    }
+    const packed = Number(digits);
+    const minutes = (packed % 1000) / 10;
+    return minutes < 60 ? Math.trunc(packed / 1000) + minutes / 60 : undefined;
+  }
+
   /**
    * Decode coordinates written as packed degrees, minutes and seconds:
    * N394138W752038 is 39°41′38″ N, 75°20′38″ W. The latitude is DDMMSS

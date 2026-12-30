@@ -35,7 +35,16 @@ describe('RouteUtils', () => {
           longitude: -12.575,
         }),
       ).toBe('FIX');
-      expect(RouteUtils.getWaypoint('FIX,NABCDEW012345').latitude).toBeNaN();
+      expect(RouteUtils.getWaypoint('FIX,NABCDEW012345')).toEqual({
+        name: 'FIX',
+      });
+      expect(RouteUtils.getWaypoint('FIX,N38600W081357')).toEqual({
+        name: 'FIX',
+      });
+      // not a position: nothing is left out
+      expect(RouteUtils.getWaypoint('FIX,OTHER')).toEqual({
+        name: 'FIX,OTHER',
+      });
       expect(
         RouteUtils.waypointToString(
           RouteUtils.getWaypoint('FIX,NABCDEW012345'),

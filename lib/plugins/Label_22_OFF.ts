@@ -1,7 +1,6 @@
 import { DateTimeUtils } from '../DateTimeUtils';
 import { DecoderPlugin } from '../DecoderPlugin';
 import { DecodeResult, Message, Options } from '../DecoderPluginInterface';
-import { CoordinateUtils } from '../utils/coordinate_utils';
 import { ResultFormatter } from '../utils/result_formatter';
 
 // Position Report
@@ -78,12 +77,10 @@ export class Label_22_OFF extends DecoderPlugin {
       }
 
       ResultFormatter.flightNumber(decodeResult, fields[0]);
-      const position = CoordinateUtils.decodeStringCoordinatesDecimalMinutes(
+      ResultFormatter.positionDecimalMinutes(
+        decodeResult,
         fields[1].substring(0, 14),
       );
-      if (position) {
-        ResultFormatter.position(decodeResult, position);
-      }
       ResultFormatter.day(decodeResult, Number(fields[1].substring(14, 16)));
       ResultFormatter.timestamp(
         decodeResult,
