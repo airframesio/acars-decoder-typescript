@@ -99,6 +99,7 @@ describe('Label_20_POS', () => {
       ['a latitude over 90 degrees', 'N91000E151105'],
       ['a longitude over 180 degrees', 'S33561E181000'],
       ['a malformed field', 'N4433W093335'],
+      ['letters in place of digits', 'NABCDEWFGHIJK'],
     ])('publishes no position for %s', (__, coords) => {
       message.text = `POS${coords}${rest}`;
       const res = plugin.decode(message);
