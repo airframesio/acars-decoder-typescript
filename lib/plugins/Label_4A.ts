@@ -8,7 +8,7 @@ import { Waypoint } from '../types/waypoint';
 // 'N45129W093113MSP/07 ': a position (degrees, minutes and tenths), then a
 // waypoint. The second form is a position with a digit missing.
 const POSITION_WAYPOINT_REGEX =
-  /^([NS][ \d]{5} ?[EW][ \d]{6}|[NS]\d+[EW]\d+)(.*)$/;
+  /^([NS][ \d]{5} ?[EW][ \d]{6}|[NS]\d+[EW]\d{1,6})(.*)$/;
 
 export class Label_4A extends DecoderPlugin {
   name = 'label-4a';

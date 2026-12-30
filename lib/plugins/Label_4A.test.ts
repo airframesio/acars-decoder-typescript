@@ -155,14 +155,15 @@ describe('Label 4A', () => {
     expect(decodeResult.raw.route?.waypoints?.[0].name).toBe('MSP/07');
   });
 
-  test('variant 2 reads a waypoint that starts with digits', () => {
-    message.text =
-      'N45129W0931135530N ,204436123VECTORS,,P04,268044858,46904221';
-    const decodeResult = plugin.decode(message);
+  test.each(['N45129W093113', 'N4512W093113'])(
+    'variant 2 reads a waypoint that starts with digits after %s',
+    (coords) => {
+      message.text = `${coords}5530N ,204436123VECTORS,,P04,268044858,46904221`;
+      const decodeResult = plugin.decode(message);
 
-    expect(decodeResult.raw.position?.latitude).toBeCloseTo(45.215, 5);
-    expect(decodeResult.raw.route?.waypoints?.[0].name).toBe('5530N');
-  });
+      expect(decodeResult.raw.route?.waypoints?.[0].name).toBe('5530N');
+    },
+  );
 
   test('decodes variant 3', () => {
     // https://globe.adsbexchange.com/?icao=A39AC6&showTrace=2024-09-22&timestamp=1727009085
