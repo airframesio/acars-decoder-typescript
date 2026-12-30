@@ -20,6 +20,7 @@ All notable changes to this project will be documented in this file.
   `N45600` was read as 46° N. The field is left in `remaining` and the decode is partial
   (labels 15, 16, 1L, 20, 22, 44, 4N, 83 and ARINC 702 positions).
 - Label 44 reports with text left in `remaining` decode as partial, no longer full.
+- ARINC 702 routes: an unknown field is added to `remaining` and no longer clears what was there.
 - `Label_4A`: six-field free text (`SEE NOTE,...`) is no longer read as a position report.
 
 ### Fixed (output values change)

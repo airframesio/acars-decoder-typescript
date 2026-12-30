@@ -49,6 +49,19 @@ describe('POS position field', () => {
     expect(decodeResult.raw.altitude).toBe(34000);
     expect(decodeResult.remaining.text).toBe('N33625W079428');
   });
+
+  test.each([
+    'POSN33625W079428/RP:ZZ:XE657',
+    'POS/PSN33625W079428/RP:ZZ:X34AF',
+  ])(
+    'an unknown route field does not clear the kept position: %s',
+    (message) => {
+      const decodeResult = makeDecodeResult();
+
+      Arinc702Helper.decodeH1Message(decodeResult, message);
+      expect(decodeResult.remaining.text).toBe('N33625W079428:ZZ:X');
+    },
+  );
 });
 
 describe('DC date code field', () => {

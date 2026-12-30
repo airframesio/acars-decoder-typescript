@@ -62,11 +62,8 @@ export class FlightPlanUtils {
         // case 'WS': // something about routes, has altitude, so current parsing won't work
         // break;
         default:
-          if (allKnownFields) {
-            decodeResult.remaining.text = '';
-            allKnownFields = false;
-          }
-          decodeResult.remaining.text += `:${fpei}:${value}`;
+          allKnownFields = false;
+          decodeResult.remaining.text = `${decodeResult.remaining.text ?? ''}:${fpei}:${value}`;
           decodeResult.decoder.decodeLevel = 'partial';
       }
     }
