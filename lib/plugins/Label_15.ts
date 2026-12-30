@@ -1,7 +1,6 @@
 import { DateTimeUtils } from '../DateTimeUtils';
 import { DecoderPlugin } from '../DecoderPlugin';
 import { DecodeResult, Message, Options } from '../DecoderPluginInterface';
-import { CoordinateUtils } from '../utils/coordinate_utils';
 import { ResultFormatter } from '../utils/result_formatter';
 
 // General Aviation Position Report
@@ -20,11 +19,9 @@ export class Label_15 extends DecoderPlugin {
 
     if (message.text.startsWith('(2') && message.text.endsWith('(Z')) {
       const between = message.text.substring(2, message.text.length - 2);
-      ResultFormatter.position(
+      ResultFormatter.positionDecimalMinutes(
         decodeResult,
-        CoordinateUtils.decodeStringCoordinatesDecimalMinutes(
-          between.substring(0, 13),
-        ),
+        between.substring(0, 13),
       );
       if (between.length === 25) {
         // short variant

@@ -1,7 +1,6 @@
 import { DateTimeUtils } from '../DateTimeUtils';
 import { DecoderPlugin } from '../DecoderPlugin';
 import { DecodeResult, Message, Options } from '../DecoderPluginInterface';
-import { CoordinateUtils } from '../utils/coordinate_utils';
 import { ResultFormatter } from '../utils/result_formatter';
 
 const WS_REGEX = /\s+/;
@@ -68,12 +67,10 @@ export class Label_83 extends DecoderPlugin {
     } else if (text.startsWith('001PR')) {
       // variant 3
       decodeResult.raw.day = text.substring(5, 7);
-      const position = CoordinateUtils.decodeStringCoordinatesDecimalMinutes(
+      ResultFormatter.positionDecimalMinutes(
+        decodeResult,
         text.substring(13, 28).replace(ALL_DOTS_REGEX, ''),
       );
-      if (position) {
-        ResultFormatter.position(decodeResult, position);
-      }
       ResultFormatter.altitude(decodeResult, Number(text.substring(28, 33)));
       ResultFormatter.unknown(decodeResult, text.substring(33));
     } else {

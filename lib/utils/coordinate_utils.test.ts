@@ -59,6 +59,44 @@ describe('CoordinateUtils', () => {
         CoordinateUtils.decodeStringCoordinatesDecimalMinutes('N38241Z081357'),
       ).toBeUndefined();
     });
+
+    test.each([
+      ['N38448W 77216', 38.74667, -77.36],
+      ['N51289W   123', 51.48167, -0.205],
+      ['S  123E 32456', -0.205, 32.76],
+    ])('reads leading zeros sent as spaces in %s', (coords, lat, lon) => {
+      const result =
+        CoordinateUtils.decodeStringCoordinatesDecimalMinutes(coords);
+      expect(result!.latitude).toBeCloseTo(lat, 5);
+      expect(result!.longitude).toBeCloseTo(lon, 5);
+    });
+
+    test.each([
+      ['N45599W093599', 45.99833, -93.99833],
+      ['N90000E180000', 90, 180],
+      ['S90000W180000', -90, -180],
+    ])('accepts the limit %s', (coords, latitude, longitude) => {
+      const result =
+        CoordinateUtils.decodeStringCoordinatesDecimalMinutes(coords);
+      expect(result!.latitude).toBeCloseTo(latitude, 5);
+      expect(result!.longitude).toBeCloseTo(longitude, 5);
+    });
+
+    test.each([
+      ['latitude minutes of 60 or more', 'N45600W093113'],
+      ['longitude minutes of 60 or more', 'S45129E093600'],
+      ['a latitude over 90 degrees', 'N90001W093113'],
+      ['a longitude over 180 degrees', 'S45129E180001'],
+      ['a missing digit', 'N45129W09311'],
+      ['an extra digit', 'N45129W0931130'],
+      ['a space inside the degrees', 'N45129W0 3113'],
+      ['blank digits', 'N     W      '],
+      ['an empty string', ''],
+    ])('returns undefined for %s', (_, coords) => {
+      expect(
+        CoordinateUtils.decodeStringCoordinatesDecimalMinutes(coords),
+      ).toBeUndefined();
+    });
   });
 
   describe('coordinateString', () => {

@@ -87,4 +87,23 @@ describe('Label 44 Preamble POS', () => {
     expect(decodeResult.raw.arrival_icao).toBeUndefined();
     expect(decodeResult.raw.fuel_in_tons).toBeUndefined();
   });
+
+  test('keeps a position that cannot be read and decodes as partial', () => {
+    message.text = 'POS02,N38638W121179,GRD,KMHR,KPDX,0807,0003,0112,005.1';
+    const decodeResult = plugin.decode(message);
+
+    expect(decodeResult.decoded).toBe(true);
+    expect(decodeResult.decoder.decodeLevel).toBe('partial');
+    expect(decodeResult.raw.position).toBeUndefined();
+    expect(decodeResult.remaining.text).toBe('N38638W121179');
+  });
+
+  test('a blanked position is not kept', () => {
+    message.text = 'POS02,*************,GRD,KMHR,KPDX,0807,0003,0112,005.1';
+    const decodeResult = plugin.decode(message);
+
+    expect(decodeResult.decoder.decodeLevel).toBe('full');
+    expect(decodeResult.raw.position).toBeUndefined();
+    expect(decodeResult.remaining.text).toBeUndefined();
+  });
 });

@@ -1,6 +1,5 @@
 import { DecoderPlugin } from '../DecoderPlugin';
 import { DecodeResult, Message, Options } from '../DecoderPluginInterface';
-import { CoordinateUtils } from '../utils/coordinate_utils';
 import { ResultFormatter } from '../utils/result_formatter';
 
 // Honeywell Label 16 Position Report
@@ -27,11 +26,9 @@ export class Label_16_Honeywell extends DecoderPlugin {
     ) {
       const between = message.text.substring(2, message.text.length - 2);
       ResultFormatter.unknown(decodeResult, between.substring(0, 4), ''); // Session ID
-      ResultFormatter.position(
+      ResultFormatter.positionDecimalMinutes(
         decodeResult,
-        CoordinateUtils.decodeStringCoordinatesDecimalMinutes(
-          between.substring(4, 17),
-        ),
+        between.substring(4, 17),
       );
       if (between.charAt(17) === '-') {
         // Waypoint mode

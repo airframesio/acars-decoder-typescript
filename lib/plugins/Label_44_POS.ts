@@ -1,7 +1,6 @@
 import { DateTimeUtils } from '../DateTimeUtils';
 import { DecoderPlugin } from '../DecoderPlugin';
 import { DecodeResult, Message, Options } from '../DecoderPluginInterface';
-import { CoordinateUtils } from '../utils/coordinate_utils';
 import { ResultFormatter } from '../utils/result_formatter';
 
 // General Aviation Position Report
@@ -27,11 +26,9 @@ export class Label_44_POS extends DecoderPlugin {
     if (results?.groups) {
       this.debug(options, 'Position Report: groups', results.groups);
 
-      ResultFormatter.position(
+      ResultFormatter.positionDecimalMinutes(
         decodeResult,
-        CoordinateUtils.decodeStringCoordinatesDecimalMinutes(
-          results.groups.unsplit_coords,
-        ),
+        results.groups.unsplit_coords,
       );
       const flight_level =
         results.groups.flight_level_or_ground == 'GRD' ||
@@ -79,7 +76,7 @@ export class Label_44_POS extends DecoderPlugin {
       }
       ResultFormatter.altitude(decodeResult, flight_level * 100);
 
-      this.setDecodeLevel(decodeResult, true, 'full');
+      this.setDecodeLevel(decodeResult, true);
       return decodeResult;
     }
 

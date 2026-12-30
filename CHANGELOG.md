@@ -15,6 +15,11 @@ All notable changes to this project will be documented in this file.
   steps of 0.2 psia (it read half its value). Cabin differential pressure is no longer published
   from W220 units while their status word shows that the column holds something else.
 - Report 19: an N1 or N2 above 130 %, seen where two blocks were joined mid-line, is left unread.
+- Positions in degrees and decimal minutes (`N38241W081357`) whose minutes are 60 or more, or that
+  are out of range, are no longer published. The minutes used to roll over into the next degree:
+  `N45600` was read as 46° N. The field is left in `remaining` and the decode is partial
+  (labels 15, 16, 1L, 20, 22, 44, 4N, 83 and ARINC 702 positions).
+- Label 44 reports with text left in `remaining` decode as partial, no longer full.
 
 ### Added
 

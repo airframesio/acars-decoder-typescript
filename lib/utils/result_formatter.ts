@@ -70,6 +70,20 @@ export class ResultFormatter {
     });
   }
 
+  /**
+   * A position in degrees and decimal minutes (N38241W081357). One that cannot
+   * be read is kept in remaining, unless it has no digits (blank or `*`).
+   */
+  static positionDecimalMinutes(decodeResult: DecodeResult, value: string) {
+    const position =
+      CoordinateUtils.decodeStringCoordinatesDecimalMinutes(value);
+    if (position) {
+      ResultFormatter.position(decodeResult, position);
+    } else if (/\d/.test(value)) {
+      ResultFormatter.unknown(decodeResult, value);
+    }
+  }
+
   static altitude(decodeResult: DecodeResult, value: number) {
     if (isNaN(value)) {
       return;

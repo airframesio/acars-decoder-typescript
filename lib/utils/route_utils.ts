@@ -78,17 +78,12 @@ export class RouteUtils {
     }
 
     const waypoint = leg.split(',');
-    if (waypoint.length == 2) {
-      const position = CoordinateUtils.decodeStringCoordinatesDecimalMinutes(
-        waypoint[1],
-      );
-      if (position) {
-        return {
-          name: waypoint[0],
-          latitude: position.latitude,
-          longitude: position.longitude,
-        };
-      }
+    if (waypoint.length == 2 && /^[NS].{5} ?[EW]/.test(waypoint[1])) {
+      // a position that cannot be read leaves just the name
+      return {
+        name: waypoint[0],
+        ...CoordinateUtils.decodeStringCoordinatesDecimalMinutes(waypoint[1]),
+      };
     }
     if (leg.length == 13 || leg.length == 14) {
       //looks like coordinates

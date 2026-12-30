@@ -247,12 +247,7 @@ export class Arinc702Helper {
   }
 
   public static processPS(decodeResult: DecodeResult, data: string[]) {
-    const position = CoordinateUtils.decodeStringCoordinatesDecimalMinutes(
-      data[0],
-    );
-    if (position) {
-      ResultFormatter.position(decodeResult, position);
-    }
+    ResultFormatter.positionDecimalMinutes(decodeResult, data[0]);
     if (data.length === 9) {
       // variant 7
       processRoute(decodeResult, data[3], data[1], data[5], data[4], undefined);
@@ -286,12 +281,7 @@ export class Arinc702Helper {
     data: string[],
     fuelOnBoard?: number,
   ) {
-    const position = CoordinateUtils.decodeStringCoordinatesDecimalMinutes(
-      data[0],
-    );
-    if (position) {
-      ResultFormatter.position(decodeResult, position);
-    }
+    ResultFormatter.positionDecimalMinutes(decodeResult, data[0]);
     if (data.length === SOUTHWEST_POSITION_FIELDS) {
       processSouthwestPosition(decodeResult, data);
       return;
